@@ -33,6 +33,7 @@ internal static class Program
         OpenCodeConfigTests();
         DpapiTests();
         SettingsRoundTripTests();
+        ProxySeedTests();
         StatsPersistenceTests();
         LocalProxyTests();
 
@@ -230,6 +231,25 @@ internal static class Program
     }
 
     // ------------------------------------------------------------------ helpers
+
+    /// <summary>
+    /// A fresh install must reach Token Harbor, but a proxy somebody configured by hand
+    /// must never be overwritten. These checks pin the stub detection that decides both.
+    /// </summary>
+    private static void ProxySeedTests()
+    {
+        Check("прокси: заглушка example.invalid распознаётся", ProxySeed.IsStub("https://example.invalid/api/proxy"), "ок");
+        Check("прокси: заглушка секрета распознаётся", ProxySeed.IsStub("replace-with-your-own-proxy-secret"), "ок");
+        Check("прокси: пустая строка — заглушка", ProxySeed.IsStub(""), "ок");
+        Check("прокси: рабочий адрес не считается заглушкой",
+            !ProxySeed.IsStub("https://th.example.com/api/proxy"), "ок");
+
+        // A plain test build carries no metadata, so it must leave settings untouched.
+        var settings = new AppSettings();
+        string baseUrl = settings.ProxyBase;
+        Check("прокси: без вшитого адреса настройки не меняются", !ProxySeed.Apply(settings), "ок");
+        Check("прокси: без вшитого адреса заглушка на месте", settings.ProxyBase == baseUrl, settings.ProxyBase);
+    }
 
     /// <summary>
     /// OpenCode always streams, and Token Harbor reports tokens in the last SSE chunk.

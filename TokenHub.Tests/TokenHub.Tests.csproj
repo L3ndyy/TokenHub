@@ -25,5 +25,6 @@
     <Compile Include="..\TokenHub\Services\StatsStore.cs" Link="StatsStore.cs" />
     <Compile Include="..\TokenHub\Services\LocalProxy.cs" Link="LocalProxy.cs" />
     <Compile Include="..\TokenHub\Services\Palette.cs" Link="Palette.cs" />
+    <Compile Include="..\TokenHub\Services\ProxySeed.cs" Link="ProxySeed.cs" />
   </ItemGroup>
 </Project>

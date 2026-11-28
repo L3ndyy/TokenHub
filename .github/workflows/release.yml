@@ -142,6 +142,10 @@ jobs:
 
       - name: Build the installer
         shell: pwsh
+        env:
+          # The proxy the installer hands to a fresh machine. Kept as a repository
+          # secret so the address never lands in this public repository or its logs.
+          TOKENHUB_PROXY_SEED: ${{ secrets.TOKENHUB_PROXY_SEED }}
         run: |
           $version = if ($env:GITHUB_REF_NAME) { $env:GITHUB_REF_NAME.TrimStart('v') } else { '' }
           if ($version) {

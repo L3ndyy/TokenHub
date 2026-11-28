@@ -541,7 +541,12 @@
                                         </Grid.ColumnDefinitions>
                                         <TextBox x:Name="TxtSecret" Style="{StaticResource Field}" Grid.Column="0" TextChanged="ProxyField_Changed"
                                                  AutomationProperties.Name="Секрет прокси" />
-                                        <Button Grid.Column="1" Style="{StaticResource SubtleButton}" Content="Копировать" Margin="8,0,0,0" Click="CopySecret_Click" />
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="8,0,0,0">
+                                            <Button x:Name="BtnRevealSecret" Style="{StaticResource SubtleButton}" Content="Показать"
+                                                    Click="RevealSecret_Click"
+                                                    AutomationProperties.Name="Показать секрет прокси" />
+                                            <Button Style="{StaticResource SubtleButton}" Content="Копировать" Margin="8,0,0,0" Click="CopySecret_Click" />
+                                        </StackPanel>
                                     </Grid>
 
                                     <TextBlock Text="Куда проксируем" Style="{StaticResource Caption}" Margin="0,12,0,4" />

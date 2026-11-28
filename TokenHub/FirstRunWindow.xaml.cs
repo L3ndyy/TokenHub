@@ -93,11 +93,19 @@ public partial class FirstRunWindow : Window
             {
                 TxtStatus.Text = "Проверяю ключ…";
                 var probe = await Probes.KeyAsync(App.Settings, key);
-                if (!probe.Ok)
+
+                // A route that is down is not a bad key: say so, keep the key, and let the
+                // pool verify it once the connection works.
+                if (!probe.Ok && !probe.Network)
                 {
                     TxtStatus.Text = "Ключ не подошёл — " + probe.Summary + ". " +
                                     "Проверьте его в личном кабинете tokenharbor.ai.";
                     return;
+                }
+
+                if (!probe.Ok)
+                {
+                    EventLog.Write("Первый запуск: ключ сохранён, проверить не удалось — " + probe.Detail);
                 }
             }
 

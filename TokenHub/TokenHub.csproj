@@ -8,7 +8,7 @@
     <UseWPF>true</UseWPF>
     <AssemblyName>TokenHub</AssemblyName>
     <RootNamespace>TokenHub</RootNamespace>
-    <Version>1.3.5</Version>
+    <Version>1.3.6</Version>
     <AssemblyTitle>TokenHub</AssemblyTitle>
     <Product>TokenHub</Product>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
@@ -21,6 +21,16 @@
     <!-- The skill collection ships inside the exe: the single-file build has no side files. -->
     <EmbeddedResource Include="Assets\skills.zip" LogicalName="skills.zip" />
     <EmbeddedResource Include="Assets\skills.ru.json" LogicalName="skills.ru.json" WithCulture="false" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TokenHubProxySeed)' != ''">
+    <!--
+      The working proxy this build ships with, as "base|secret|upstream". Empty in the
+      source tree on purpose: the installer build passes it from a repository secret, so
+      the address is not committed to this (public) repository, and a fresh install can
+      reach Token Harbor from a blocked region without anyone typing it in.
+    -->
+    <AssemblyMetadata Include="TokenHubProxySeed" Value="$(TokenHubProxySeed)" />
   </ItemGroup>
 
   <ItemGroup>

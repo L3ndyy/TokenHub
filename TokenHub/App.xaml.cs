@@ -67,6 +67,13 @@ public partial class App : Application
         Settings = SettingsStore.Load();
         Theme.Apply(Settings.Theme, Settings.Accent);
 
+        // A build that carries a proxy hands it to a fresh install; the example.invalid
+        // stub in the source tree is what made a new machine fail its key check.
+        if (ProxySeed.Apply(Settings))
+        {
+            EventLog.Write("Встроенный прокси применён: адрес из сборки вместо заглушки.");
+        }
+
         // Daily token totals live next to the settings file this process owns.
         UsageStore.Configure(SettingsStore.FilePath);
         StatsStore.Configure(SettingsStore.FilePath);

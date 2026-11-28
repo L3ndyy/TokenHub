@@ -15,6 +15,10 @@
 # Without them — and on a runner with no certificate — the build stays unsigned and
 # says so, so an ordinary run keeps working.
 #
+# The proxy the app ships with comes from the TOKENHUB_PROXY_SEED environment variable
+# ("base|secret|upstream"). It is passed to the compiler so it lands in the binary
+# instead of this repository; leave it empty for a build that only knows the stub.
+#
 # Uses IExpress, which ships with Windows; nothing has to be installed first.
 param(
     [string]$Version = '',
@@ -97,7 +101,8 @@ Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $stage, $dist | Out-Null
 
 # 1. The app: one self-contained executable, no .NET runtime required.
-dotnet publish $appProject -c $Configuration -p:PublishProfile=SingleFile --nologo
+dotnet publish $appProject -c $Configuration -p:PublishProfile=SingleFile `
+    -p:TokenHubProxySeed="$env:TOKENHUB_PROXY_SEED" --nologo
 if ($LASTEXITCODE -ne 0) { throw 'Сборка приложения не удалась.' }
 
 # 2. The optional Windows service, also a single self-contained file.

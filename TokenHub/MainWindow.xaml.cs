@@ -90,9 +90,8 @@ public partial class MainWindow : Window
         var settings = App.Settings;
 
         TxtProxyBase.Text = settings.ProxyBase;
-        TxtSecret.Text = settings.ProxySecret;
+        ApplyProxyDisplay();
         TxtUpstream.Text = settings.Upstream;
-        TxtBaseUrl.Text = settings.BaseUrl;
         TxtChecks.Text = string.Empty;
 
         TglAutostart.IsChecked = Launcher.IsAutostartEnabled();

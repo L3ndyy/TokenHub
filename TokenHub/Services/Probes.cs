@@ -3,7 +3,12 @@ using System.Net.Http.Headers;
 
 namespace TokenHub.Services;
 
-public sealed record ProbeResult(bool Ok, string Summary, string Detail);
+/// <summary>
+/// Outcome of a network check. <paramref name="Network"/> tells "the route is down" apart
+/// from "the server answered and said no", which are very different things to a user
+/// whose key is perfectly fine but whose region is blocked.
+/// </summary>
+public sealed record ProbeResult(bool Ok, string Summary, string Detail, bool Network = false);
 
 /// <summary>Network checks: the proxy itself, the upstream, and the local key pool.</summary>
 public static class Probes
@@ -78,7 +83,7 @@ public static class Probes
         }
         catch (Exception ex)
         {
-            return new ProbeResult(false, $"{label}: ошибка сети", ex.Message);
+            return new ProbeResult(false, $"{label}: ошибка сети", ex.Message, Network: true);
         }
     }
 
