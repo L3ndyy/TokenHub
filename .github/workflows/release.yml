@@ -147,6 +147,12 @@ jobs:
           # secret so the address never lands in this public repository or its logs.
           TOKENHUB_PROXY_SEED: ${{ secrets.TOKENHUB_PROXY_SEED }}
         run: |
+          # A release has to reach Token Harbor from a blocked region. Without the seed the
+          # build silently carries the example.invalid stub, and a fresh install then looks
+          # like a broken key — so a missing secret stops the pipeline instead.
+          if (-not $env:TOKENHUB_PROXY_SEED) {
+            throw 'TOKENHUB_PROXY_SEED is empty: the installer would ship the example.invalid stub.'
+          }
           $version = if ($env:GITHUB_REF_NAME) { $env:GITHUB_REF_NAME.TrimStart('v') } else { '' }
           if ($version) {
             powershell -ExecutionPolicy Bypass -File installer\build-installer.ps1 -Version $version
