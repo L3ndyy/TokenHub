@@ -109,7 +109,7 @@ public partial class MainWindow
         KeysList.Children.Clear();
         foreach (var key in visible)
         {
-            KeysList.Children.Add(BuildKeyRow(key, settings.Keys.IndexOf(key)));
+            KeysList.Children.Add(BuildKeyRow(key));
         }
 
         if (settings.Keys.Count == 0)
@@ -117,7 +117,7 @@ public partial class MainWindow
             KeysList.Children.Add(EmptyState(
                 "\uE72E",
                 "Ключей пока нет",
-                "Добавьте первый ключ Token Harbor — пул заработает сразу. Ключи лежат на этом компьютере в зашифрованном виде.",
+                "Добавьте первый ключ Token Harbor или NVIDIA — пул заработает сразу. Ключи лежат на этом компьютере в зашифрованном виде.",
                 EmptyStateButton("Добавить ключ", "AccentButton", AddKey_Click),
                 EmptyStateButton("Импорт ключей", "SubtleButton", ImportKeys_Click, 8)));
         }
@@ -164,8 +164,14 @@ public partial class MainWindow
         }
     }
 
-    private UIElement BuildKeyRow(ApiKeyEntry key, int index)
+    private UIElement BuildKeyRow(ApiKeyEntry key)
     {
+        // «Главный» and reordering are per provider: the pool tries each API's keys in
+        // their own order, so the first NVIDIA key cannot be the main Token Harbor one.
+        string provider = Providers.Normalize(key.Provider, key.Key);
+        bool primary = App.Settings.Keys
+            .FirstOrDefault(k => Providers.Normalize(k.Provider, k.Key) == provider)?.Id == key.Id;
+
         Kind state = key.Invalid
             ? Kind.Fail
             : key.ExhaustedUntilUtc > DateTime.UtcNow ? Kind.Fail
@@ -194,7 +200,7 @@ public partial class MainWindow
 
         var titleRow = new StackPanel { Orientation = Orientation.Horizontal };
 
-        if (index == 0)
+        if (primary)
         {
             titleRow.Children.Add(new Border
             {
@@ -248,7 +254,9 @@ public partial class MainWindow
             },
         });
 
-        string statusLine = $"{key.Masked} · {key.LastStatus}";
+        string statusLine = provider == Providers.Nvidia
+            ? $"NVIDIA · {key.Masked} · {key.LastStatus}"
+            : $"{key.Masked} · {key.LastStatus}";
         if (key.ExhaustedUntilUtc is DateTime pausedUntil && pausedUntil > DateTime.UtcNow)
         {
             statusLine += $" · пауза до {pausedUntil.ToLocalTime():HH:mm}";
@@ -307,7 +315,7 @@ public partial class MainWindow
             VerticalAlignment = VerticalAlignment.Center,
         };
 
-        if (index > 0)
+        if (!primary)
         {
             buttons.Children.Add(IconRowButton("\uE718", "Сделать главным", key.Id, MakePrimary_Click, key.Label));
         }
@@ -441,7 +449,7 @@ public partial class MainWindow
         keys.Insert(index, moved);
         SettingsStore.Save(App.Settings);
 
-        Status($"Порядок обновлён — главный ключ «{keys[0].Label}»", Kind.Ok);
+        Status("Порядок ключей обновлён", Kind.Ok);
 
         RenderKeys();
         RefreshPoolState();
@@ -461,8 +469,12 @@ public partial class MainWindow
             return;
         }
 
+        // Move to the front of its own provider's group, not the whole list: the other
+        // API's keys keep their order.
+        string provider = Providers.Normalize(move.Provider, move.Key);
         keys.Remove(move);
-        keys.Insert(0, move);
+        int at = keys.FindIndex(k => Providers.Normalize(k.Provider, k.Key) == provider);
+        keys.Insert(at < 0 ? keys.Count : at, move);
 
         // The main key is tried first, so it must not be parked.
         move.Enabled = true;
@@ -509,10 +521,12 @@ public partial class MainWindow
     private async void AddKey_Click(object sender, RoutedEventArgs e)
     {
         string raw = TxtNewKey.Text.Trim();
+        bool tokenHarbor = raw.StartsWith("thk_", StringComparison.OrdinalIgnoreCase);
+        bool nvidia = raw.StartsWith("nvapi-", StringComparison.OrdinalIgnoreCase);
 
-        if (raw.Length < 20 || !raw.StartsWith("thk_", StringComparison.OrdinalIgnoreCase))
+        if (raw.Length < 20 || (!tokenHarbor && !nvidia))
         {
-            Status("Ключ должен начинаться с thk_ и быть скопирован целиком", Kind.Fail);
+            Status("Ключ должен начинаться с thk_ (Token Harbor) или nvapi- (NVIDIA) и быть скопирован целиком", Kind.Fail);
             return;
         }
 
@@ -523,10 +537,13 @@ public partial class MainWindow
             return;
         }
 
+        string provider = nvidia ? Providers.Nvidia : Providers.TokenHarbor;
+        int sameKind = App.Settings.Keys.Count(k => Providers.Normalize(k.Provider, k.Key) == provider);
         var entry = new ApiKeyEntry
         {
             Key = raw,
-            Label = $"Ключ {App.Settings.Keys.Count + 1}",
+            Provider = provider,
+            Label = provider == Providers.Nvidia ? $"NVIDIA {sameKind + 1}" : $"Ключ {sameKind + 1}",
         };
         App.Settings.Keys.Add(entry);
         SettingsStore.Save(App.Settings);
@@ -736,7 +753,7 @@ public partial class MainWindow
 
         var dialog = new Microsoft.Win32.SaveFileDialog
         {
-            Title = "Экспорт ключей Token Harbor",
+            Title = "Экспорт ключей Token Harbor и NVIDIA",
             FileName = $"tokenhub-keys-{DateTime.Now:yyyyMMdd}.json",
             Filter = "JSON (*.json)|*.json|Все файлы (*.*)|*.*",
             DefaultExt = ".json",
@@ -756,6 +773,7 @@ public partial class MainWindow
                 {
                     Key = k.Key,
                     Label = k.Label,
+                    Provider = Providers.Normalize(k.Provider, k.Key),
                     Enabled = k.Enabled,
                 }).ToList(),
                 Profiles = (settings.Profiles ?? new List<ProjectProfile>())
@@ -779,7 +797,7 @@ public partial class MainWindow
     {
         var dialog = new Microsoft.Win32.OpenFileDialog
         {
-            Title = "Импорт ключей Token Harbor",
+            Title = "Импорт ключей Token Harbor и NVIDIA",
             Filter = "JSON (*.json)|*.json|Все файлы (*.*)|*.*",
             CheckFileExists = true,
         };
@@ -804,7 +822,9 @@ public partial class MainWindow
             foreach (var record in bundle!.Keys ?? new List<KeyRecord>())
             {
                 string value = (record.Key ?? string.Empty).Trim();
-                if (value.Length < 20 || !value.StartsWith("thk_", StringComparison.OrdinalIgnoreCase))
+                if (value.Length < 20
+                    || (!value.StartsWith("thk_", StringComparison.OrdinalIgnoreCase)
+                        && !value.StartsWith("nvapi-", StringComparison.OrdinalIgnoreCase)))
                 {
                     continue;
                 }
@@ -814,11 +834,13 @@ public partial class MainWindow
                     continue;
                 }
 
+                string provider = Providers.Normalize(record.Provider, value);
                 App.Settings.Keys.Add(new ApiKeyEntry
                 {
                     Key = value,
+                    Provider = provider,
                     Label = string.IsNullOrWhiteSpace(record.Label)
-                        ? $"Ключ {App.Settings.Keys.Count + 1}"
+                        ? $"{(provider == Providers.Nvidia ? "NVIDIA" : "Ключ")} {App.Settings.Keys.Count + 1}"
                         : record.Label.Trim(),
                     Enabled = record.Enabled,
                 });

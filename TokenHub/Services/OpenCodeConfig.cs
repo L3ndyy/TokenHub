@@ -81,6 +81,13 @@ public static class OpenCodeConfig
 
         var backup = Backup();
         options["baseURL"] = baseUrl;
+
+        string? poolRoot = PoolRoot(baseUrl);
+        if (poolRoot is not null)
+        {
+            EnsureNvidia(node!, poolRoot, GetApiKey());
+        }
+
         File.WriteAllText(FilePath, node!.ToJsonString(WriteOptions));
         return backup;
     }
@@ -104,6 +111,12 @@ public static class OpenCodeConfig
         if (!string.IsNullOrWhiteSpace(model))
         {
             node!["model"] = model;
+        }
+
+        string? poolRoot = PoolRoot(baseUrl);
+        if (poolRoot is not null)
+        {
+            EnsureNvidia(node!, poolRoot, apiKey);
         }
 
         File.WriteAllText(FilePath, node!.ToJsonString(WriteOptions));
@@ -178,6 +191,12 @@ public static class OpenCodeConfig
             node["model"] = model;
         }
 
+        string? poolRoot = PoolRoot(baseUrl);
+        if (poolRoot is not null)
+        {
+            EnsureNvidia(node, poolRoot, apiKey);
+        }
+
         File.WriteAllText(target, node.ToJsonString(WriteOptions));
         return backup;
     }
@@ -188,6 +207,64 @@ public static class OpenCodeConfig
         ["deepseek-v4-flash:free"] = new JsonObject { ["name"] = "DeepSeek V4 Flash (free)" },
         ["deepseek-v4.1-flash"] = new JsonObject { ["name"] = "DeepSeek V4.1 Flash (paid)" },
     };
+
+    /// <summary>
+    /// Chat models the pool serves on the NVIDIA route. The full id is the map key on
+    /// purpose: NVIDIA expects the vendor prefix in the request body.
+    /// </summary>
+    private static JsonObject NvidiaModels() => new()
+    {
+        ["nvidia/nemotron-3-ultra-550b-a55b"] = new JsonObject { ["name"] = "Nemotron 3 Ultra 550B" },
+        ["nvidia/nemotron-3.5-super-vl-120b-a12b"] = new JsonObject { ["name"] = "Nemotron 3.5 Super VL 120B" },
+        ["nvidia/nemotron-3.5-lightning-30b-a3b"] = new JsonObject { ["name"] = "Nemotron 3.5 Lightning 30B" },
+        ["minimaxai/minimax-m3.1-flash"] = new JsonObject { ["name"] = "MiniMax M3.1 Flash" },
+    };
+
+    /// <summary>
+    /// Root of the local pool when <paramref name="baseUrl"/> points at it; null for the
+    /// direct address, which has no NVIDIA route behind it.
+    /// </summary>
+    private static string? PoolRoot(string baseUrl)
+    {
+        bool local = baseUrl.StartsWith("http://127.0.0.1", StringComparison.OrdinalIgnoreCase)
+                     || baseUrl.StartsWith("http://localhost", StringComparison.OrdinalIgnoreCase);
+        if (!local)
+        {
+            return null;
+        }
+
+        int slash = baseUrl.LastIndexOf("/v1", StringComparison.OrdinalIgnoreCase);
+        return slash > 0 ? baseUrl[..slash] : null;
+    }
+
+    /// <summary>
+    /// Adds the NVIDIA provider beside Token Harbor. Both go through the same local pool,
+    /// so an NVIDIA key never lands in opencode.json — only the pool credential does.
+    /// </summary>
+    private static void EnsureNvidia(JsonNode node, string poolRoot, string? apiKey)
+    {
+        var provider = node["provider"] as JsonObject ?? new JsonObject();
+        node["provider"] = provider;
+
+        var nvidia = provider["nvidia"] as JsonObject ?? new JsonObject();
+        provider["nvidia"] = nvidia;
+
+        nvidia["npm"] = "@ai-sdk/openai-compatible";
+        nvidia["name"] = "NVIDIA";
+
+        var options = nvidia["options"] as JsonObject ?? new JsonObject();
+        nvidia["options"] = options;
+        options["baseURL"] = $"{poolRoot}/nvidia/v1";
+        if (!string.IsNullOrWhiteSpace(apiKey))
+        {
+            options["apiKey"] = apiKey;
+        }
+
+        if (nvidia["models"] is not JsonObject)
+        {
+            nvidia["models"] = NvidiaModels();
+        }
+    }
 
     /// <summary>Model ids the provider block advertises, without the provider prefix.</summary>
     public static IReadOnlyList<string> KnownModels() =>

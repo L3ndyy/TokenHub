@@ -20,6 +20,9 @@ internal sealed class KeyRecord
 
     public string? Label { get; set; }
 
+    /// <summary>tokenharbor or nvidia; missing in older exports means tokenharbor.</summary>
+    public string? Provider { get; set; }
+
     public bool Enabled { get; set; } = true;
 }
 

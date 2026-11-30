@@ -4,9 +4,42 @@ using System.Text.Json.Serialization;
 
 namespace TokenHub.Services;
 
+/// <summary>
+/// The APIs a key can belong to. The pool keeps one OpenCode provider per API, so a
+/// Token Harbor key and an NVIDIA key never answer for each other's models.
+/// </summary>
+public static class Providers
+{
+    public const string TokenHarbor = "tokenharbor";
+    public const string Nvidia = "nvidia";
+
+    /// <summary>Old settings predate the field; those keys are Token Harbor keys.</summary>
+    public static string Normalize(string? provider, string? key)
+    {
+        if (!string.IsNullOrWhiteSpace(provider))
+        {
+            return provider.Trim().ToLowerInvariant();
+        }
+
+        return key is not null && key.StartsWith("nvapi-", StringComparison.OrdinalIgnoreCase)
+            ? Nvidia
+            : TokenHarbor;
+    }
+
+    /// <summary>Reads the provider off a pasted key: <c>nvapi-</c> means NVIDIA.</summary>
+    public static string OfKey(string key) =>
+        key.StartsWith("nvapi-", StringComparison.OrdinalIgnoreCase) ? Nvidia : TokenHarbor;
+
+    public static string Name(string? provider) =>
+        Normalize(provider, null) == Nvidia ? "NVIDIA" : "Token Harbor";
+}
+
 public sealed class ApiKeyEntry
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
+
+    /// <summary>Which API this key belongs to: <see cref="Providers.TokenHarbor"/> or <see cref="Providers.Nvidia"/>.</summary>
+    public string Provider { get; set; } = Providers.TokenHarbor;
 
     /// <summary>Encrypted with DPAPI on disk, plain text only in memory (item T1).</summary>
     [JsonConverter(typeof(ProtectedStringConverter))]
@@ -70,6 +103,13 @@ public sealed class AppSettings
     public string ProxyBase { get; set; } = "https://example.invalid/api/proxy";
     public string ProxySecret { get; set; } = "replace-with-your-own-proxy-secret";
     public string Upstream { get; set; } = "https://tokenharbor.ai";
+
+    /// <summary>
+    /// NVIDIA's OpenAI-compatible API. It is region-blocked from Russia too, so the pool
+    /// sends it through the same proxy under the /nvidia prefix; this is the fallback
+    /// when no proxy is configured (VPN only).
+    /// </summary>
+    public const string NvidiaUpstream = "https://integrate.api.nvidia.com";
 
     /// <summary>
     /// Keys are tried top-down; the first one is the main key. An exhausted key is
@@ -156,6 +196,21 @@ public sealed class AppSettings
 
     [JsonIgnore]
     public string LocalBaseUrl => $"http://127.0.0.1:{LocalPort}/v1";
+
+    /// <summary>Where a key of this provider is checked when the pool is bypassed.</summary>
+    public string DirectBaseUrlFor(string? provider)
+    {
+        if (Providers.Normalize(provider, null) != Providers.Nvidia)
+        {
+            return DirectBaseUrl;
+        }
+
+        // NVIDIA is region-blocked from Russia too, so it goes through the same proxy
+        // secret under the /nvidia prefix. Without a proxy it is reachable via VPN only.
+        return string.IsNullOrWhiteSpace(ProxyBase)
+            ? $"{NvidiaUpstream}/v1"
+            : $"{ProxyBase.TrimEnd('/')}/{ProxySecret}/nvidia/v1";
+    }
 
     /// <summary>The address OpenCode should use right now.</summary>
     [JsonIgnore]

@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace TokenHub.Services;
 
-/// <summary>Checks a Token Harbor key against the real API (through the Vercel proxy).</summary>
+/// <summary>Checks a key against its own API (Token Harbor or NVIDIA, through the proxy).</summary>
 public static class KeyProbe
 {
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(30) };
@@ -12,7 +12,11 @@ public static class KeyProbe
     public static async Task<(bool Ok, string Status)> CheckAsync(ApiKeyEntry key)
     {
         var settings = App.Settings;
-        string url = $"{settings.DirectBaseUrl}/models";
+
+        // NVIDIA keys are checked against NVIDIA, not against Token Harbor: the two APIs
+        // share the OpenAI shape but not the accounts.
+        string provider = Providers.Normalize(key.Provider, key.Key);
+        string url = $"{settings.DirectBaseUrlFor(provider).TrimEnd('/')}/models";
 
         try
         {

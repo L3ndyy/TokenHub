@@ -275,7 +275,7 @@
                                         <DockPanel>
                                             <Ellipse x:Name="DotProxy" DockPanel.Dock="Right" Width="10" Height="10"
                                                      Fill="{DynamicResource Br.Muted}" VerticalAlignment="Center" />
-                                            <TextBlock Text="Прокси Token Harbor" Style="{StaticResource CardTitle}" />
+                                            <TextBlock Text="Прокси Token Harbor и NVIDIA" Style="{StaticResource CardTitle}" />
                                         </DockPanel>
                                         <TextBlock x:Name="HomeProxyStatus" Style="{StaticResource Body}" Margin="0,8,0,0" Text="Проверка…" />
                                         <TextBlock x:Name="HomeProxyDetail" Style="{StaticResource Caption}" Margin="0,4,0,0" Text="" />
@@ -495,7 +495,7 @@
                         <!-- ============ NETWORK ============ -->
                         <StackPanel x:Name="PanelNetwork" Margin="18,10,0,0" Visibility="Collapsed">
                             <TextBlock Text="Сеть и прокси" Style="{StaticResource Title}" />
-                            <TextBlock Style="{StaticResource Subtitle}" Text="Маршрут запросов к Token Harbor" />
+                            <TextBlock Style="{StaticResource Subtitle}" Text="Маршрут запросов к Token Harbor и NVIDIA" />
 
                             <Border Style="{StaticResource Card}" Margin="0,18,0,0">
                                 <StackPanel>
@@ -571,7 +571,7 @@
 
                         <!-- ============ KEYS ============ -->
                         <StackPanel x:Name="PanelKeys" Margin="18,10,0,0" Visibility="Collapsed">
-                            <TextBlock Text="Ключи Token Harbor" Style="{StaticResource Title}" />
+                            <TextBlock Text="Ключи Token Harbor и NVIDIA" Style="{StaticResource Title}" />
                             <TextBlock Style="{StaticResource Subtitle}" Text="Пул ключей с автопереключением" />
 
                             <Border Style="{StaticResource Card}" Margin="0,18,0,0">
@@ -638,17 +638,18 @@
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <TextBox x:Name="TxtNewKey" Style="{StaticResource Field}" Grid.Column="0"
-                                                 AutomationProperties.Name="Новый ключ Token Harbor" />
+                                                 AutomationProperties.Name="Новый ключ Token Harbor или NVIDIA" />
                                         <Button Grid.Column="1" Style="{StaticResource AccentButton}" Content="Добавить"
                                                 Margin="8,0,0,0" Click="AddKey_Click"
                                                 AutomationProperties.Name="Добавить ключ в пул" />
                                     </Grid>
                                     <TextBlock Style="{StaticResource Caption}" Margin="0,8,0,0" TextWrapping="Wrap">
-                                        Ключ вида thk_live_… — карточка Universal Key на
+                                        Token Harbor — ключ вида thk_live_… (Universal Key на
                                         <Hyperlink Click="OpenTokenHarbor_Click"
                                                    Foreground="{DynamicResource Br.Accent}">tokenharbor.ai</Hyperlink>.
+                                        NVIDIA — ключ вида nvapi-… с build.nvidia.com.
                                         Ключ показывается один раз, поэтому скопируйте его сразу.
-                                        После добавления он проверяется автоматически.
+                                        После добавления он проверяется автоматически; оба идут через встроенный прокси.
                                     </TextBlock>
                                 </StackPanel>
                             </Border>

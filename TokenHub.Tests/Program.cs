@@ -36,6 +36,7 @@ internal static class Program
         ProxySeedTests();
         StatsPersistenceTests();
         LocalProxyTests();
+        ProviderTests();
 
         Console.WriteLine();
         Console.WriteLine($"Пройдено: {_passed}, провалено: {_failed}");
@@ -424,6 +425,17 @@ internal static class Program
             Check("мастер: прописывает модель и список моделей",
                 model == "tokenharbor/deepseek-v4.1-flash:free" && models == 3, $"{model} / {models}");
 
+            // A pool address also opens the NVIDIA route, with the pool credential — an
+            // NVIDIA key itself never lands in opencode.json.
+            string? nvidiaUrl = node["provider"]?["nvidia"]?["options"]?["baseURL"]?.GetValue<string>();
+            string? nvidiaKey = node["provider"]?["nvidia"]?["options"]?["apiKey"]?.GetValue<string>();
+            int nvidiaModels = (node["provider"]?["nvidia"]?["models"] as System.Text.Json.Nodes.JsonObject)?.Count ?? 0;
+            Check("мастер: рядом появляется провайдер NVIDIA",
+                nvidiaUrl == "http://127.0.0.1:8477/nvidia/v1" && nvidiaModels == 4,
+                $"{nvidiaUrl} / {nvidiaModels}");
+            Check("мастер: провайдер NVIDIA получает ключ пула, а не ключ NVIDIA",
+                nvidiaKey == "thk_test", nvidiaKey);
+
             // Pretend the user already had another provider and an MCP server.
             node["mcp"] = new System.Text.Json.Nodes.JsonObject
             {
@@ -457,6 +469,47 @@ internal static class Program
                 // Temp folder is harmless.
             }
         }
+    }
+
+    /// <summary>
+    /// The pool serves two APIs that share the OpenAI shape but not their accounts. The
+    /// provider tag keeps them apart, and the /nvidia path prefix is what selects it.
+    /// </summary>
+    private static void ProviderTests()
+    {
+        Console.WriteLine("Провайдеры ключей");
+
+        Check("ключ nvapi- распознан как NVIDIA",
+            Providers.OfKey("nvapi-abc") == Providers.Nvidia, Providers.OfKey("nvapi-abc"));
+        Check("ключ thk_ распознан как Token Harbor",
+            Providers.OfKey("thk_live_abc") == Providers.TokenHarbor, Providers.OfKey("thk_live_abc"));
+
+        Check("старые настройки без провайдера — Token Harbor",
+            Providers.Normalize(null, "нечто-иное") == Providers.TokenHarbor,
+            Providers.Normalize(null, "нечто-иное"));
+        Check("запись о провайдере важнее вида ключа",
+            Providers.Normalize("nvidia", "thk_live_x") == Providers.Nvidia,
+            Providers.Normalize("nvidia", "thk_live_x"));
+
+        Check("маршрут /nvidia/v1/models — NVIDIA",
+            LocalProxy.Route("/nvidia/v1/models") == (Providers.Nvidia, "/v1/models"),
+            LocalProxy.Route("/nvidia/v1/models"));
+        Check("маршрут /v1/models остаётся Token Harbor",
+            LocalProxy.Route("/v1/models") == (Providers.TokenHarbor, "/v1/models"),
+            LocalProxy.Route("/v1/models"));
+
+        var direct = new AppSettings { ProxyBase = string.Empty, ProxySecret = string.Empty };
+        Check("без прокси NVIDIA идёт напрямую",
+            direct.DirectBaseUrlFor(Providers.Nvidia) == "https://integrate.api.nvidia.com/v1",
+            direct.DirectBaseUrlFor(Providers.Nvidia));
+
+        var proxied = new AppSettings { ProxyBase = "https://p.example/api/proxy", ProxySecret = "sec" };
+        Check("с прокси NVIDIA идёт через тот же секрет",
+            proxied.DirectBaseUrlFor(Providers.Nvidia) == "https://p.example/api/proxy/sec/nvidia/v1",
+            proxied.DirectBaseUrlFor(Providers.Nvidia));
+        Check("ключ Token Harbor через прокси без /nvidia",
+            proxied.DirectBaseUrlFor(Providers.TokenHarbor) == "https://p.example/api/proxy/sec/v1",
+            proxied.DirectBaseUrlFor(Providers.TokenHarbor));
     }
 
     // ---------------------------------------------------------------- skills import

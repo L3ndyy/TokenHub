@@ -271,13 +271,19 @@ public sealed class LocalProxy
     private async Task HandleAsync(HttpContext context)
     {
         var cancelled = context.RequestAborted;
-        string path = context.Request.Path.Value ?? "/";
+        string requestPath = context.Request.Path.Value ?? "/";
         string clientAuth = context.Request.Headers.Authorization.ToString();
+
+        // NVIDIA answers on the same listener under /nvidia/v1: the prefix picks both the
+        // upstream and the key list. Token Harbor keeps the bare /v1 paths that existing
+        // opencode.json files already contain, so nothing breaks for current installs.
+        var (provider, path) = Route(requestPath);
 
         // Loopback only, but every local process — and any web page in a browser —
         // can reach that address. A foreign Host or Origin means the request was not
         // meant for us, and a request without the pool credential is refused outright.
-        if (!IsLocalRequest(context) || !IsAuthorized(clientAuth, context.Request.Method, path))
+        if (!IsLocalRequest(context)
+            || !IsAuthorized(clientAuth, context.Request.Method, requestPath))
         {
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
             await WriteJsonAsync(context, ErrorJson("forbidden", "Запрос отклонён локальным прокси TokenHub."));
@@ -295,7 +301,9 @@ public sealed class LocalProxy
 
         var settings = Settings;
 
-        if (settings.FreeOnly
+        // «Только бесплатные» is a Token Harbor concept: NVIDIA has no :free suffix.
+        if (provider == Providers.TokenHarbor
+            && settings.FreeOnly
             && !string.IsNullOrEmpty(model)
             && !model.EndsWith(":free", StringComparison.OrdinalIgnoreCase))
         {
@@ -306,7 +314,7 @@ public sealed class LocalProxy
             return;
         }
 
-        string url = BuildUrl(path, context.Request.QueryString.Value);
+        string url = BuildUrl(provider, path, context.Request.QueryString.Value);
         var tried = new HashSet<string>();
 
         // Walk every usable key, then (when nothing is ready) probe the key closest to
@@ -316,7 +324,7 @@ public sealed class LocalProxy
         for (int attempt = 0; attempt <= settings.Keys.Count; attempt++)
         {
             bool allowProbe = settings.AutoFailover && attempt > 0;
-            var key = NextCandidate(tried, model, allowProbe);
+            var key = NextCandidate(provider, tried, model, allowProbe);
             string? authorization = key is null ? null : $"Bearer {key.Key}";
 
             using var request = BuildRequest(context, url, body, authorization);
@@ -333,9 +341,9 @@ public sealed class LocalProxy
             }
             catch (OperationCanceledException) when (!cancelled.IsCancellationRequested)
             {
-                SetError("Token Harbor не ответил за 2 минуты");
+                SetError("Сервер не ответил за 2 минуты");
                 context.Response.StatusCode = StatusCodes.Status504GatewayTimeout;
-                await WriteJsonAsync(context, ErrorJson("proxy_timeout", "Token Harbor не ответил за 2 минуты."));
+                await WriteJsonAsync(context, ErrorJson("proxy_timeout", "Сервер не ответил за 2 минуты."));
                 return;
             }
             catch (Exception ex) when (!cancelled.IsCancellationRequested)
@@ -413,7 +421,7 @@ public sealed class LocalProxy
         }
 
         string reason = string.IsNullOrEmpty(LastError) ? string.Empty : $" Последняя ошибка: {LastError}.";
-        string message = "Все ключи Token Harbor исчерпаны или недействительны." + reason +
+        string message = $"Все ключи {Providers.Name(provider)} исчерпаны или недействительны." + reason +
                          " Добавьте рабочий ключ в TokenHub.";
 
         SetError(message);
@@ -497,7 +505,8 @@ public sealed class LocalProxy
         if (string.IsNullOrWhiteSpace(authorization))
         {
             return HttpMethods.IsGet(method)
-                   && path is "/v1/models" or "/__status" or "/status";
+                   && (path.EndsWith("/models", StringComparison.OrdinalIgnoreCase)
+                       || path is "/__status" or "/status");
         }
 
         string token = authorization.Trim();
@@ -727,14 +736,17 @@ public sealed class LocalProxy
 
     // ------------------------------------------------------------------ key pool
 
-    private ApiKeyEntry? NextCandidate(HashSet<string> tried, string? model, bool allowProbe)
+    private ApiKeyEntry? NextCandidate(string provider, HashSet<string> tried, string? model, bool allowProbe)
     {
         var settings = Settings;
 
         lock (_gate)
         {
             var pool = settings.Keys
-                .Where(k => k.Enabled && k.Allows(model) && !tried.Contains(k.Id))
+                .Where(k => k.Enabled
+                            && Providers.Normalize(k.Provider, k.Key) == provider
+                            && k.Allows(model)
+                            && !tried.Contains(k.Id))
                 .ToList();
 
             // Keys that can serve right now always win.
@@ -961,9 +973,20 @@ public sealed class LocalProxy
 
     // ------------------------------------------------------------------ helpers
 
-    private string BuildUrl(string path, string? query)
+    private string BuildUrl(string provider, string path, string? query)
     {
         var settings = Settings;
+
+        if (provider == Providers.Nvidia)
+        {
+            // Same proxy, same secret, different upstream: the /nvidia prefix selects
+            // NVIDIA on the proxy side.
+            string nvidiaRoot = string.IsNullOrWhiteSpace(settings.ProxyBase)
+                ? AppSettings.NvidiaUpstream.TrimEnd('/')
+                : $"{settings.ProxyBase.TrimEnd('/')}/{settings.ProxySecret}/nvidia";
+
+            return $"{nvidiaRoot}{path}{query}";
+        }
 
         // The region proxy is optional: without it the same route goes straight to
         // Token Harbor, exactly like the "напрямую" mode does.
@@ -972,6 +995,21 @@ public sealed class LocalProxy
             : $"{settings.ProxyBase.TrimEnd('/')}/{settings.ProxySecret}";
 
         return $"{root}{path}{query}";
+    }
+
+    /// <summary>
+    /// Splits a public request path into its provider and the upstream path. Kept pure so
+    /// the routing rule is covered by a test instead of only by a live proxy run.
+    /// </summary>
+    internal static (string Provider, string Path) Route(string requestPath)
+    {
+        if (requestPath.StartsWith("/nvidia/", StringComparison.OrdinalIgnoreCase))
+        {
+            // "/nvidia/v1/models" -> NVIDIA + "/v1/models"
+            return (Providers.Nvidia, requestPath["/nvidia".Length..]);
+        }
+
+        return (Providers.TokenHarbor, requestPath);
     }
 
     private void SetError(string message)
