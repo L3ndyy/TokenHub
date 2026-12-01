@@ -294,6 +294,13 @@ public static class SettingsStore
                 foreach (var key in loaded.Keys)
                 {
                     key.BlockedModels ??= new List<string>();
+
+                    // Older installs named the key after the upstream API; the public
+                    // build calls both providers Token Hub.
+                    if (key.Label.StartsWith("NVIDIA", StringComparison.OrdinalIgnoreCase))
+                    {
+                        key.Label = "Token Hub" + key.Label["NVIDIA".Length..];
+                    }
                 }
 
                 // A value that is still ciphertext here could not be decrypted (written on

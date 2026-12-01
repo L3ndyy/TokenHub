@@ -65,7 +65,7 @@
     </Window.Resources>
 
     <Border Background="{DynamicResource Br.Layer}" BorderBrush="{DynamicResource Br.CardBorder}" BorderThickness="1">
-        <Grid x:Name="Shell">
+        <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="48" />
                 <RowDefinition Height="*" />
@@ -200,7 +200,7 @@
                     </RadioButton>
                 </StackPanel>
 
-                <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" Padding="0,6,20,14">
+                <ScrollViewer x:Name="ContentHost" Grid.Column="1" VerticalScrollBarVisibility="Auto" Padding="0,6,20,14">
                     <Grid>
 
                         <!-- ============ HOME ============ -->

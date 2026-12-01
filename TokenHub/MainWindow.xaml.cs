@@ -66,8 +66,10 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// A short fade-and-rise so the window arrives instead of blinking into place.
-    /// Skipped for screenshots, tray starts and when Windows asks for reduced motion.
+    /// The window arrives instead of blinking into place: the logo settles from a hair
+    /// smaller, the rail items trickle in one after another and the page rises into
+    /// position. Short enough to stay out of the way, and skipped for screenshots, tray
+    /// starts and when Windows asks for reduced motion.
     /// </summary>
     private void PlayStartupAnimation()
     {
@@ -80,17 +82,58 @@ public partial class MainWindow : Window
         BeginAnimation(UIElement.OpacityProperty,
             new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220)) { EasingFunction = ease });
 
-        if (Shell is null)
+        if (LogoTile is not null)
         {
-            return;
+            var scale = new ScaleTransform(0.8, 0.8);
+            LogoTile.RenderTransformOrigin = new Point(0.5, 0.5);
+            LogoTile.RenderTransform = scale;
+            foreach (var property in new[]
+                     {
+                         ScaleTransform.ScaleXProperty,
+                         ScaleTransform.ScaleYProperty,
+                     })
+            {
+                scale.BeginAnimation(property,
+                    new DoubleAnimation(0.8, 1, TimeSpan.FromMilliseconds(500)) { EasingFunction = ease });
+            }
         }
 
-        var rise = new TranslateTransform(0, 14);
-        Shell.RenderTransform = rise;
-        rise.BeginAnimation(TranslateTransform.YProperty,
-            new DoubleAnimation(14, 0, TimeSpan.FromMilliseconds(360)) { EasingFunction = ease });
-        Shell.BeginAnimation(UIElement.OpacityProperty,
-            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(260)) { EasingFunction = ease });
+        if (NavRail is not null)
+        {
+            int index = 0;
+            foreach (var item in NavRail.Children.OfType<RadioButton>())
+            {
+                var start = TimeSpan.FromMilliseconds(50 + 30 * index++);
+                var shift = new TranslateTransform(0, 8);
+                item.RenderTransform = shift;
+                item.BeginAnimation(UIElement.OpacityProperty,
+                    new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(260))
+                    {
+                        BeginTime = start, EasingFunction = ease,
+                    });
+                shift.BeginAnimation(TranslateTransform.YProperty,
+                    new DoubleAnimation(8, 0, TimeSpan.FromMilliseconds(320))
+                    {
+                        BeginTime = start, EasingFunction = ease,
+                    });
+            }
+        }
+
+        if (ContentHost is not null)
+        {
+            var rise = new TranslateTransform(0, 10);
+            ContentHost.RenderTransform = rise;
+            ContentHost.BeginAnimation(UIElement.OpacityProperty,
+                new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(300))
+                {
+                    BeginTime = TimeSpan.FromMilliseconds(70), EasingFunction = ease,
+                });
+            rise.BeginAnimation(TranslateTransform.YProperty,
+                new DoubleAnimation(10, 0, TimeSpan.FromMilliseconds(360))
+                {
+                    BeginTime = TimeSpan.FromMilliseconds(70), EasingFunction = ease,
+                });
+        }
     }
 
     private static string? FindProjectRoot()
