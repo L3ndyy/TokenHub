@@ -9,6 +9,7 @@
 !/TokenHub/
 !/TokenHub.PoolService/
 !/TokenHub.Tests/
+!/panel/
 
 # Build output
 **/bin/
@@ -25,3 +26,6 @@ installer/dist/
 .proxy-secret
 .vs/
 .vscode/
+panel/node_modules/
+panel/.next/
+panel/.vercel/

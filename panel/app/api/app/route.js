@@ -1,0 +1,96 @@
+import { normaliseFingerprint, query } from "../../../lib/db";
+import { hashAccessKey } from "../../../lib/db";
+
+export const dynamic = "force-dynamic";
+
+export async function POST(request) {
+  const key = String(request.headers.get("x-tokenhub-key") ?? "").trim();
+  if (!key.startsWith("thub_")) {
+    return Response.json({ ok: false, error: "no_key" }, { status: 401 });
+  }
+
+  const rows = await query(
+    `select id, label, enabled from access_keys where key_hash = $1`,
+    [hashAccessKey(key)],
+  );
+
+  const access = rows[0];
+  if (!access || !access.enabled) {
+    return Response.json({ ok: false, error: "denied" }, { status: 403 });
+  }
+
+  let body = {};
+  try {
+    body = await request.json();
+  } catch {
+    body = {};
+  }
+
+  const version = String(body.version ?? "").slice(0, 32);
+  await query(
+    `update access_keys set last_seen_at = now(), app_version = $2 where id = $1`,
+    [access.id, version],
+  );
+
+  // The app sends only fingerprints and masks: a raw provider key never leaves the PC.
+  const incoming = Array.isArray(body.keys) ? body.keys.slice(0, 500) : [];
+  const states = {};
+
+  for (const item of incoming) {
+    const fingerprint = normaliseFingerprint(item?.fingerprint);
+    if (!fingerprint) {
+      continue;
+    }
+
+    const provider = String(item?.provider ?? "tokenharbor").slice(0, 32);
+    const label = String(item?.label ?? "").slice(0, 120);
+
+    const saved = await query(
+      `insert into api_keys (access_key_id, fingerprint, provider, label)
+       values ($1, $2, $3, $4)
+       on conflict (access_key_id, fingerprint)
+       do update set last_seen_at = now(), provider = excluded.provider, label = excluded.label
+       returning enabled`,
+      [access.id, fingerprint, provider, label],
+    );
+
+    states[fingerprint] = saved[0].enabled;
+  }
+
+  const messages = await query(
+    `select id, title, body, severity, created_at
+       from messages
+      where active and (target is null or target = $1)
+      order by created_at desc
+      limit 20`,
+    [access.id],
+  );
+
+  const skills = await query(
+    `select slug, title, description, body, version
+       from skills
+      where active
+      order by title
+      limit 100`,
+  );
+
+  return Response.json({
+    ok: true,
+    label: access.label,
+    states,
+    messages: messages.map((m) => ({
+      id: m.id,
+      title: m.title,
+      body: m.body,
+      severity: m.severity,
+      createdAt: m.created_at,
+    })),
+    skills: skills.map((s) => ({
+      slug: s.slug,
+      title: s.title,
+      description: s.description,
+      body: s.body,
+      version: s.version,
+    })),
+  });
+}

@@ -65,7 +65,9 @@
     </Window.Resources>
 
     <Border Background="{DynamicResource Br.Layer}" BorderBrush="{DynamicResource Br.CardBorder}" BorderThickness="1">
+        <!-- the gate lives outside Shell, so locking the app cannot lock the gate itself -->
         <Grid>
+        <Grid x:Name="Shell">
             <Grid.RowDefinitions>
                 <RowDefinition Height="48" />
                 <RowDefinition Height="*" />
@@ -245,6 +247,15 @@
                                                    Text="Файлы службы TokenHubPool на диске старше этой версии. Пул продолжит работать, но обновите файлы службы, чтобы новые исправления попали и в неё." />
                                     </StackPanel>
                                 </DockPanel>
+                            </Border>
+
+                            <!-- notes from the admin panel, shown above the service cards -->
+                            <Border x:Name="CardMessages" Style="{StaticResource Card}" Margin="0,12,0,0"
+                                    Visibility="Collapsed">
+                                <StackPanel>
+                                    <TextBlock Text="Сообщения" Style="{StaticResource CardTitle}" />
+                                    <StackPanel x:Name="MessagesHost" Margin="0,10,0,0" />
+                                </StackPanel>
                             </Border>
 
                             <Grid Margin="0,18,0,0">
@@ -765,6 +776,18 @@
                             <TextBlock Text="Скиллы" Style="{StaticResource Title}" />
                             <TextBlock Style="{StaticResource Subtitle}" Text="Готовые наборы инструкций для OpenCode" />
 
+                            <!-- skills published from the panel; installing one writes it into
+                                 the same folder the shipped catalogue goes to -->
+                            <Border x:Name="CardPanelSkills" Style="{StaticResource Card}" Margin="0,18,0,0"
+                                    Visibility="Collapsed">
+                                <StackPanel>
+                                    <TextBlock Text="Скиллы из панели" Style="{StaticResource CardTitle}" />
+                                    <TextBlock x:Name="TxtPanelSkillsNote" Style="{StaticResource Caption}"
+                                               Margin="0,4,0,0" TextWrapping="Wrap" Text="" />
+                                    <StackPanel x:Name="PanelSkillsHost" Margin="0,12,0,0" />
+                                </StackPanel>
+                            </Border>
+
                             <Border x:Name="CardSkillsImport" Style="{StaticResource Card}" Margin="0,18,0,0"
                                     AllowDrop="True" DragOver="SkillsImport_DragOver" DragLeave="SkillsImport_DragLeave"
                                     Drop="SkillsImport_Drop">
@@ -1063,6 +1086,43 @@
                     <ProgressBar x:Name="BusyRing" Width="90" Height="3" IsIndeterminate="True"
                                  HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed" />
                 </Grid>
+            </Border>
+        </Grid>
+
+            <!-- ================= access gate ================= -->
+            <!-- Without a panel key nothing else in the window is reachable: the gate sits
+                 over the whole shell and the proxy is never started (App.OnStartup). -->
+            <Border x:Name="BlockLayer" Panel.ZIndex="40" Visibility="Collapsed"
+                    Background="{DynamicResource Br.Popup}">
+                <StackPanel Width="470" VerticalAlignment="Center" HorizontalAlignment="Center">
+                    <Border Width="44" Height="44" CornerRadius="{StaticResource Rad.Md}"
+                            Background="{DynamicResource Br.Accent}" HorizontalAlignment="Left">
+                        <TextBlock Text="TH" FontWeight="SemiBold" FontSize="14"
+                                   Foreground="{DynamicResource Br.OnAccent}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+
+                    <TextBlock x:Name="TxtGateTitle" Text="Нужен ключ доступа" Style="{StaticResource Title}"
+                               Margin="0,18,0,0" />
+                    <TextBlock x:Name="TxtGateLead" Style="{StaticResource Subtitle}" Margin="0,6,0,0" TextWrapping="Wrap"
+                               Text="Token Hub работает только с ключом доступа: он выдаётся в панели управления и привязывает эту установку к вашему аккаунту." />
+
+                    <Border Style="{StaticResource Card}" Margin="0,18,0,0">
+                        <StackPanel>
+                            <TextBlock Text="Ключ доступа" Style="{StaticResource CardTitle}" />
+                            <TextBox x:Name="TxtAccessKey" Style="{StaticResource Field}" Margin="0,10,0,0"
+                                     AutomationProperties.Name="Ключ доступа" />
+                            <TextBlock x:Name="TxtAccessHint" Style="{StaticResource Caption}" Margin="0,8,0,0"
+                                       TextWrapping="Wrap" Text="Вставьте ключ целиком — он начинается с thub_." />
+                            <Button x:Name="BtnActivate" Style="{StaticResource AccentButton}" Content="Активировать"
+                                    Margin="0,12,0,0" HorizontalAlignment="Left" Click="Activate_Click"
+                                    AutomationProperties.Name="Активировать приложение" />
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Style="{StaticResource Caption}" Margin="0,14,0,0" TextWrapping="Wrap"
+                               Text="Панель управления: https://tokenhub-panel.vercel.app" />
+                </StackPanel>
             </Border>
         </Grid>
     </Border>

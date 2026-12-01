@@ -502,6 +502,13 @@ public sealed class LocalProxy
     /// </summary>
     private bool IsAuthorized(string authorization, string method, string path)
     {
+        // A revoked panel key switches the whole proxy off, including the health
+        // endpoints: a locked app must not keep serving traffic.
+        if (Settings.PanelBlocked)
+        {
+            return false;
+        }
+
         if (string.IsNullOrWhiteSpace(authorization))
         {
             return HttpMethods.IsGet(method)

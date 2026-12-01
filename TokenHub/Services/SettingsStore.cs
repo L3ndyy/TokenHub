@@ -112,6 +112,22 @@ public sealed class AppSettings
     public string Upstream { get; set; } = "https://tokenharbor.ai";
 
     /// <summary>
+    /// The panel key this installation was activated with. Without one the app stays on
+    /// the activation screen: the panel is what grants access.
+    /// </summary>
+    [JsonConverter(typeof(ProtectedStringConverter))]
+    public string AccessKey { get; set; } = string.Empty;
+
+    /// <summary>The name the panel knows this key by; shown so the owner sees whom it belongs to.</summary>
+    public string AccessLabel { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Set when the panel no longer recognises this installation. The proxy refuses
+    /// every request while it is on, so a revoked app really is off.
+    /// </summary>
+    public bool PanelBlocked { get; set; }
+
+    /// <summary>
     /// NVIDIA's OpenAI-compatible API. It is region-blocked from Russia too, so the pool
     /// sends it through the same proxy under the /nvidia prefix; this is the fallback
     /// when no proxy is configured (VPN only).
@@ -308,6 +324,7 @@ public static class SettingsStore
                 // URL: drop it, and the shipped route fills the gap again.
                 loaded.ProxyBase = Unreadable(loaded.ProxyBase);
                 loaded.ProxySecret = Unreadable(loaded.ProxySecret);
+                loaded.AccessKey = Unreadable(loaded.AccessKey);
 
                 if (!string.Equals(candidate, path, StringComparison.OrdinalIgnoreCase))
                 {

@@ -1,0 +1,313 @@
+using System.IO;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
+using TokenHub.Services;
+
+namespace TokenHub;
+
+/// <summary>
+/// The panel side of the window: the access gate, the notes and skills the panel
+/// publishes, and the timer that keeps all three in sync.
+/// </summary>
+public partial class MainWindow
+{
+    private DispatcherTimer? _panelTimer;
+    private IReadOnlyList<string> _panelMessagesHash = Array.Empty<string>();
+
+    // ---------------------------------------------------------------- gate
+
+    /// <summary>
+    /// Covers the window until the panel knows this installation. Called on every load,
+    /// so a key revoked while the app runs brings the gate back.
+    /// </summary>
+    private void ApplyAccessGate()
+    {
+        bool blocked = string.IsNullOrWhiteSpace(App.Settings.AccessKey) || App.Settings.PanelBlocked;
+        BlockLayer.Visibility = blocked ? Visibility.Visible : Visibility.Collapsed;
+        Shell.IsEnabled = !blocked;
+
+        if (!blocked)
+        {
+            return;
+        }
+
+        TxtGateTitle.Text = App.Settings.PanelBlocked ? "Доступ отозван" : "Нужен ключ доступа";
+        BlockLayer.IsHitTestVisible = true;
+        TxtAccessHint.Text = App.Settings.PanelBlocked
+            ? "Введите действующий ключ доступа, чтобы продолжить."
+            : "Вставьте ключ целиком — он начинается с thub_.";
+        TxtAccessKey.Focus();
+    }
+
+    private async void Activate_Click(object sender, RoutedEventArgs e)
+    {
+        string key = TxtAccessKey.Text.Trim();
+        if (key.Length == 0)
+        {
+            TxtAccessHint.Text = "Вставьте ключ доступа.";
+            return;
+        }
+
+        BtnActivate.IsEnabled = false;
+        TxtAccessHint.Text = "Проверяем ключ...";
+
+        var (ok, label, error) = await PanelClient.ActivateAsync(key);
+
+        BtnActivate.IsEnabled = true;
+
+        if (!ok)
+        {
+            TxtAccessHint.Text = error;
+            return;
+        }
+
+        App.Settings.AccessKey = key;
+        App.Settings.AccessLabel = label;
+        App.Settings.PanelBlocked = false;
+        SettingsStore.Save(App.Settings);
+
+        TxtAccessKey.Text = string.Empty;
+        Unlock();
+        await RefreshPanelAsync();
+
+        Journal(
+            string.IsNullOrWhiteSpace(label) ? "Доступ активирован" : $"Доступ активирован: {label}",
+            Kind.Ok);
+    }
+
+    /// <summary>Takes the gate away and brings the pool up, as a normal start would.</summary>
+    private void Unlock()
+    {
+        BlockLayer.Visibility = Visibility.Collapsed;
+        Shell.IsEnabled = true;
+        _ = App.StartServicesAsync();
+    }
+
+    // ---------------------------------------------------------------- sync
+
+    private void StartPanelSync()
+    {
+        if (_panelTimer is null)
+        {
+            // Ten minutes is often enough for a note or a revocation to land, and cheap
+            // enough to leave running while the window sits in the tray.
+            _panelTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(10) };
+            _panelTimer.Tick += (_, _) => _ = RefreshPanelAsync();
+            _panelTimer.Start();
+
+            PanelClient.Changed += () => Dispatcher.BeginInvoke(
+                DispatcherPriority.Background,
+                new Action(RenderPanelState));
+        }
+
+        _ = RefreshPanelAsync();
+    }
+
+    private async Task RefreshPanelAsync()
+    {
+        if (string.IsNullOrWhiteSpace(App.Settings.AccessKey))
+        {
+            return;
+        }
+
+        var before = App.Settings.Keys.Select(k => (k.Id, k.Enabled)).ToList();
+        bool blockedBefore = App.Settings.PanelBlocked;
+        await PanelClient.SyncAsync(App.Settings, Updater.CurrentVersion);
+        var after = App.Settings.Keys.Select(k => (k.Id, k.Enabled)).ToList();
+
+        if (!before.SequenceEqual(after) || blockedBefore != App.Settings.PanelBlocked)
+        {
+            // A key switched off in the panel was switched off here too.
+            SettingsStore.Save(App.Settings);
+            RefreshLocalState();
+            RenderKeys();
+        }
+
+        RenderPanelState();
+
+        if (PanelClient.Denied)
+        {
+            Lock("Доступ отозван");
+        }
+        else if (App.Settings.PanelBlocked == false && BlockLayer.Visibility == Visibility.Visible)
+        {
+            // The panel knows this installation again (the key was switched back on),
+            // so the window may open and the pool may serve traffic again.
+            UnlockIfNeeded();
+        }
+    }
+
+    private void UnlockIfNeeded()
+    {
+        if (BlockLayer.Visibility != Visibility.Visible)
+        {
+            return;
+        }
+
+        Unlock();
+    }
+
+    /// <summary>Puts the gate back when the panel stops recognising this installation.</summary>
+    private void Lock(string title)
+    {
+        BlockLayer.Visibility = Visibility.Visible;
+        BlockLayer.IsHitTestVisible = true;
+        Shell.IsEnabled = false;
+        TxtGateTitle.Text = title;
+        TxtAccessHint.Text = "Введите действующий ключ доступа, чтобы продолжить.";
+        Journal(title, Kind.Fail);
+        _ = LocalProxy.Instance.StopAsync();
+    }
+
+    private void RenderPanelState()
+    {
+        RenderPanelMessages();
+        RenderPanelSkills();
+    }
+
+    // ---------------------------------------------------------------- messages
+
+    private void RenderPanelMessages()
+    {
+        var messages = PanelClient.Latest?.Messages ?? Array.Empty<PanelMessage>();
+
+        if (messages.Count == 0)
+        {
+            CardMessages.Visibility = Visibility.Collapsed;
+            MessagesHost.Children.Clear();
+            return;
+        }
+
+        CardMessages.Visibility = Visibility.Visible;
+
+        var signature = messages.Select(m => $"{m.Title}|{m.Body}|{m.Severity}").ToList();
+        if (signature.SequenceEqual(_panelMessagesHash))
+        {
+            return;
+        }
+
+        _panelMessagesHash = signature;
+        MessagesHost.Children.Clear();
+
+        foreach (var message in messages)
+        {
+            var text = new StackPanel();
+            text.Children.Add(new TextBlock
+            {
+                Text = message.Title,
+                FontWeight = FontWeights.SemiBold,
+                TextWrapping = TextWrapping.Wrap,
+            });
+
+            if (!string.IsNullOrWhiteSpace(message.Body))
+            {
+                text.Children.Add(new TextBlock
+                {
+                    Text = message.Body,
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(0, 4, 0, 0),
+                    Foreground = (Brush)Application.Current.Resources["Br.TextSecondary"],
+                });
+            }
+
+            MessagesHost.Children.Add(new Border
+            {
+                BorderThickness = new Thickness(3, 0, 0, 0),
+                BorderBrush = (Brush)Application.Current.Resources[
+                    message.Severity == "critical" ? "Br.Danger" : "Br.Accent"],
+                Padding = new Thickness(12, 0, 0, 0),
+                Margin = new Thickness(0, 0, 0, 10),
+                Child = text,
+            });
+        }
+    }
+
+    // ---------------------------------------------------------------- skills
+
+    private void RenderPanelSkills()
+    {
+        var skills = PanelClient.Latest?.Skills ?? Array.Empty<PanelSkill>();
+
+        if (skills.Count == 0)
+        {
+            CardPanelSkills.Visibility = Visibility.Collapsed;
+            PanelSkillsHost.Children.Clear();
+            return;
+        }
+
+        CardPanelSkills.Visibility = Visibility.Visible;
+        TxtPanelSkillsNote.Text =
+            $"Опубликовано в панели: {skills.Count}. Установка кладёт скилл в {Skills.Folder} — " +
+            "перезапускать приложение не нужно.";
+
+        PanelSkillsHost.Children.Clear();
+
+        foreach (var skill in skills)
+        {
+            bool installed = Skills.IsInstalled(skill.Slug);
+
+            var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            info.Children.Add(new TextBlock
+            {
+                Text = skill.Title,
+                FontWeight = FontWeights.SemiBold,
+                TextWrapping = TextWrapping.Wrap,
+            });
+            info.Children.Add(new TextBlock
+            {
+                Text = $"{skill.Slug} · версия {skill.Version}"
+                    + (string.IsNullOrWhiteSpace(skill.Description) ? string.Empty : $" · {skill.Description}"),
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 2, 0, 0),
+                Foreground = (Brush)Application.Current.Resources["Br.TextSecondary"],
+            });
+
+            var button = new Button
+            {
+                Style = (Style)Application.Current.Resources[
+                    installed ? "SubtleButton" : "AccentButton"],
+                Content = installed ? "Обновить" : "Установить",
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(12, 0, 0, 0),
+            };
+            button.Click += (_, _) => InstallPanelSkill(skill);
+
+            var row = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
+            DockPanel.SetDock(button, Dock.Right);
+            row.Children.Add(button);
+            row.Children.Add(info);
+            PanelSkillsHost.Children.Add(row);
+        }
+    }
+
+    /// <summary>
+    /// Writes a panel skill next to the shipped ones, in the shape OpenCode expects:
+    /// one folder per skill with a SKILL.md inside.
+    /// </summary>
+    private void InstallPanelSkill(PanelSkill skill)
+    {
+        try
+        {
+            string folder = Path.Combine(Skills.Folder, skill.Slug);
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(
+                Path.Combine(folder, "SKILL.md"),
+                string.IsNullOrWhiteSpace(skill.Body) ? $"# {skill.Title}\n" : skill.Body,
+                new UTF8Encoding(false));
+
+            Skills.Reload();
+            RenderSkills();
+            RefreshSkillsState();
+            UpdateSkillsHint();
+            RenderPanelSkills();
+            Journal($"Скилл «{skill.Title}» установлен из панели", Kind.Ok);
+        }
+        catch (Exception ex)
+        {
+            Journal("Не удалось установить скилл: " + ex.Message, Kind.Fail);
+        }
+    }
+}

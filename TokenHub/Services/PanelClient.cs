@@ -1,0 +1,270 @@
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+
+namespace TokenHub.Services;
+
+/// <summary>A note an administrator published for this installation.</summary>
+public sealed class PanelMessage
+{
+    public string Title { get; init; } = string.Empty;
+    public string Body { get; init; } = string.Empty;
+    public string Severity { get; init; } = "info";
+}
+
+/// <summary>A skill published from the panel, installable into the local skills folder.</summary>
+public sealed class PanelSkill
+{
+    public string Slug { get; init; } = string.Empty;
+    public string Title { get; init; } = string.Empty;
+    public string Description { get; init; } = string.Empty;
+    public string Body { get; init; } = string.Empty;
+    public int Version { get; init; }
+}
+
+/// <summary>Everything one sync returned, kept so the UI can redraw without the network.</summary>
+public sealed class PanelSnapshot
+{
+    public string Label { get; init; } = string.Empty;
+    public IReadOnlyList<PanelMessage> Messages { get; init; } = Array.Empty<PanelMessage>();
+    public IReadOnlyList<PanelSkill> Skills { get; init; } = Array.Empty<PanelSkill>();
+    public IReadOnlyDictionary<string, bool> States { get; init; } =
+        new Dictionary<string, bool>(StringComparer.Ordinal);
+}
+
+/// <summary>
+/// Talks to the Token Hub panel: proves the access key, hands over key fingerprints and
+/// picks up messages, skills and per-key switches. Only fingerprints and labels leave
+/// the machine — a provider key itself never does.
+/// </summary>
+public static class PanelClient
+{
+    public const string BaseUrl = "https://tokenhub-panel.vercel.app";
+
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(15) };
+
+    /// <summary>Everything the panel said last time a sync succeeded.</summary>
+    public static PanelSnapshot? Latest { get; private set; }
+
+    /// <summary>True once the panel refused the access key, so the app can lock itself.</summary>
+    public static bool Denied { get; private set; }
+
+    public static string? LastError { get; private set; }
+
+    /// <summary>Raised after a sync or a failed sync so the window can redraw.</summary>
+    public static event Action? Changed;
+
+    /// <summary>The key never leaves this machine in the clear, so it is identified by a hash.</summary>
+    public static string Fingerprint(string key) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key))).ToLowerInvariant();
+
+    /// <summary>
+    /// Checks an access key against the panel. Returns the label the panel knows it by so
+    /// the window can greet the owner by name.
+    /// </summary>
+    public static async Task<(bool Ok, string Label, string Error)> ActivateAsync(string key)
+    {
+        try
+        {
+            using var response = await PostAsync(key, Array.Empty<ApiKeyEntry>(), string.Empty);
+            string text = await response.Content.ReadAsStringAsync();
+
+            if (response.IsSuccessStatusCode)
+            {
+                using var document = JsonDocument.Parse(text);
+                string label = document.RootElement.TryGetProperty("label", out var value)
+                    ? value.GetString() ?? string.Empty
+                    : string.Empty;
+                return (true, label, string.Empty);
+            }
+
+            return (false, string.Empty, response.StatusCode switch
+            {
+                System.Net.HttpStatusCode.Unauthorized => "Ключ не подходит: проверьте, что он скопирован целиком.",
+                System.Net.HttpStatusCode.Forbidden => "Ключ выключен: попросите администратора включить его.",
+                _ => $"Панель ответила ошибкой {(int)response.StatusCode}.",
+            });
+        }
+        catch (Exception ex)
+        {
+            LastError = ex.Message;
+            return (false, string.Empty, "Нет связи с панелью. Проверьте интернет и повторите.");
+        }
+    }
+
+    /// <summary>
+    /// Sends the current key list and stores what comes back. Never throws: a panel that
+    /// is down must not take the app with it.
+    /// </summary>
+    public static async Task<PanelSnapshot?> SyncAsync(AppSettings settings, string version)
+    {
+        string key = settings.AccessKey.Trim();
+        if (key.Length == 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            using var response = await PostAsync(key, settings.Keys, version);
+            string text = await response.Content.ReadAsStringAsync();
+
+            if (response.StatusCode is System.Net.HttpStatusCode.Unauthorized
+                or System.Net.HttpStatusCode.Forbidden)
+            {
+                Denied = true;
+                settings.PanelBlocked = true;
+                LastError = "Доступ отозван";
+                Changed?.Invoke();
+                return null;
+            }
+
+            if (!response.IsSuccessStatusCode)
+            {
+                LastError = $"Панель ответила ошибкой {(int)response.StatusCode}.";
+                Changed?.Invoke();
+                return null;
+            }
+
+            Denied = false;
+            settings.PanelBlocked = false;
+            LastError = null;
+            Latest = Parse(text);
+            ApplyStates(settings, Latest.States);
+            Changed?.Invoke();
+            return Latest;
+        }
+        catch (Exception ex)
+        {
+            // Offline is normal: the app keeps working on the last known snapshot.
+            LastError = ex.Message;
+            Changed?.Invoke();
+            return null;
+        }
+    }
+
+    /// <summary>Forgets the access key, so the next launch asks for one again.</summary>
+    public static void Forget(AppSettings settings)
+    {
+        settings.AccessKey = string.Empty;
+        settings.AccessLabel = string.Empty;
+        Latest = null;
+        Denied = false;
+        LastError = null;
+    }
+
+    private static Task<HttpResponseMessage> PostAsync(string key, IEnumerable<ApiKeyEntry> keys, string version)
+    {
+        var payload = new Dictionary<string, object?>();
+        var list = new List<Dictionary<string, string>>();
+
+        foreach (var entry in keys ?? Enumerable.Empty<ApiKeyEntry>())
+        {
+            if (string.IsNullOrWhiteSpace(entry.Key))
+            {
+                continue;
+            }
+
+            list.Add(new Dictionary<string, string>
+            {
+                ["fingerprint"] = Fingerprint(entry.Key),
+                ["provider"] = entry.Provider ?? Providers.TokenHarbor,
+                ["label"] = entry.Label ?? string.Empty,
+            });
+        }
+
+        payload["version"] = version;
+        payload["keys"] = list;
+
+        var request = new HttpRequestMessage(HttpMethod.Post, $"{BaseUrl}/api/app")
+        {
+            Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Add("x-tokenhub-key", key);
+        return Http.SendAsync(request);
+    }
+
+    private static PanelSnapshot Parse(string text)
+    {
+        using var document = JsonDocument.Parse(text);
+        var root = document.RootElement;
+
+        var messages = new List<PanelMessage>();
+        if (root.TryGetProperty("messages", out var messageList) && messageList.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in messageList.EnumerateArray())
+            {
+                messages.Add(new PanelMessage
+                {
+                    Title = Text(item, "title"),
+                    Body = Text(item, "body"),
+                    Severity = Text(item, "severity"),
+                });
+            }
+        }
+
+        var skills = new List<PanelSkill>();
+        if (root.TryGetProperty("skills", out var skillList) && skillList.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in skillList.EnumerateArray())
+            {
+                skills.Add(new PanelSkill
+                {
+                    Slug = Text(item, "slug"),
+                    Title = Text(item, "title"),
+                    Description = Text(item, "description"),
+                    Body = Text(item, "body"),
+                    Version = item.TryGetProperty("version", out var version) && version.TryGetInt32(out int number)
+                        ? number
+                        : 1,
+                });
+            }
+        }
+
+        var states = new Dictionary<string, bool>(StringComparer.Ordinal);
+        if (root.TryGetProperty("states", out var stateMap) && stateMap.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var property in stateMap.EnumerateObject())
+            {
+                states[property.Name] = property.Value.ValueKind != JsonValueKind.False;
+            }
+        }
+
+        return new PanelSnapshot
+        {
+            Label = Text(root, "label"),
+            Messages = messages,
+            Skills = skills,
+            States = states,
+        };
+    }
+
+    /// <summary>A key switched off in the panel stops working here on the next sync.</summary>
+    private static void ApplyStates(AppSettings settings, IReadOnlyDictionary<string, bool> states)
+    {
+        if (states.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var entry in settings.Keys)
+        {
+            if (string.IsNullOrWhiteSpace(entry.Key))
+            {
+                continue;
+            }
+
+            if (states.TryGetValue(Fingerprint(entry.Key), out bool enabled) && !enabled && entry.Enabled)
+            {
+                entry.Enabled = false;
+                entry.LastStatus = "Выключен в панели";
+            }
+        }
+    }
+
+    private static string Text(JsonElement element, string name) =>
+        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString() ?? string.Empty
+            : string.Empty;
+}
