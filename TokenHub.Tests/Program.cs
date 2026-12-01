@@ -32,6 +32,7 @@ internal static class Program
         SkillsTests();
         OpenCodeConfigTests();
         DpapiTests();
+        PanelTests();
         SettingsRoundTripTests();
         ProxySeedTests();
         StatsPersistenceTests();
@@ -163,6 +164,25 @@ internal static class Program
             added.LastStatus);
     }
 
+    /// <summary>
+    /// The panel identifies a provider key by a hash, so the hash has to be stable and
+    /// must not carry the key itself.
+    /// </summary>
+    private static void PanelTests()
+    {
+        const string key = "thub_test_fingerprint_key";
+        string hash = PanelClient.Fingerprint(key);
+        string expected = Convert.ToHexString(
+                System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(key)))
+            .ToLowerInvariant();
+
+        Check("панель: отпечаток ключа — это sha256 в нижнем регистре", hash == expected, hash);
+        Check("панель: отпечаток не содержит сам ключ",
+            hash.Length == 64 && !hash.Contains(key, StringComparison.Ordinal), $"{hash.Length} символов");
+        Check("панель: разные ключи дают разные отпечатки",
+            PanelClient.Fingerprint("thub_a") != PanelClient.Fingerprint("thub_b"), "-");
+    }
+
     private static void DpapiTests()
     {
         const string secret = "thk_live_test_abcdefghijklmnop";
@@ -189,6 +209,7 @@ internal static class Program
         {
             var settings = new AppSettings();
             settings.Keys.Add(new ApiKeyEntry { Key = secret, Label = "Тест" });
+            settings.AccessKey = "thub_roundtrip_access_key";
 
             try
             {
@@ -213,6 +234,10 @@ internal static class Program
             var back = SettingsStore.LoadFrom(path);
             Check("T1: ключ читается обратно", back.Keys.Count == 1 && back.Keys[0].Key == secret,
                 back.Keys.Count == 1 ? back.Keys[0].Key : "нет ключей");
+            Check("T1: ключ доступа шифруется и читается обратно",
+                back.AccessKey == "thub_roundtrip_access_key"
+                && !text.Contains("thub_roundtrip_access_key", StringComparison.Ordinal),
+                back.AccessKey);
 
             // Ciphertext from another PC (or from a build without DPAPI) does not decrypt.
             // It must never end up in a URL, so it is dropped instead of passed through.
@@ -811,6 +836,14 @@ internal static class Program
             CheckHttp("прокси: принимает ключ из настроек", 200, Send(http, url, "thk_live_testkey"));
             CheckHttp("прокси: отклоняет чужой ключ", 403, Send(http, url, "thk_live_wrong"));
             CheckHttp("прокси: health без ключа читается", 200, Send(http, url, null));
+
+            // A revoked panel key closes the proxy entirely, health endpoints included.
+            settings.PanelBlocked = true;
+            CheckHttp("прокси: отозванный доступ закрыт", 403, Send(http, url, "thk_pool_testtoken"));
+            CheckHttp("прокси: при отзыве закрыт и health", 403, Send(http, url, null));
+            settings.PanelBlocked = false;
+            CheckHttp("прокси: после возврата доступа снова пускает", 200,
+                Send(http, url, "thk_pool_testtoken"));
             CheckHttp("прокси: отклоняет чужой Host", 403,
                 Send(http, url, "thk_pool_testtoken", host: "evil.example"));
             CheckHttp("прокси: отклоняет чужой Origin", 403,

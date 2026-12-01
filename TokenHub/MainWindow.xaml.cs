@@ -187,6 +187,10 @@ public partial class MainWindow : Window
 
         ApplyCompactMode();
 
+        // Panel side: the gate first, then the sync that feeds messages and skills.
+        ApplyAccessGate();
+        StartPanelSync();
+
         SettingsPaths.Text =
             $"TokenHub:   {SettingsStore.FilePath}{Environment.NewLine}" +
             $"OpenCode:   {OpenCodeConfig.FilePath}{Environment.NewLine}" +

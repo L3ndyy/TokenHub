@@ -1,0 +1,187 @@
+"use server";
+
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { hashAccessKey, newAccessKey, query } from "../../lib/db";
+import {
+  cookieName,
+  isAdmin,
+  passwordMatches,
+  sessionCookie,
+} from "../../lib/auth";
+
+async function requireAdmin() {
+  if (!(await isAdmin())) {
+    redirect("/admin?error=locked");
+  }
+}
+
+export async function login(formData) {
+  if (!passwordMatches(formData.get("password"))) {
+    redirect("/admin?error=password");
+  }
+
+  (await cookies()).set(sessionCookie());
+  redirect("/admin");
+}
+
+export async function logout() {
+  (await cookies()).delete(cookieName);
+  redirect("/admin");
+}
+
+function text(formData, name, max = 4000) {
+  return String(formData.get(name) ?? "").trim().slice(0, max);
+}
+
+// ---------------------------------------------------------------- access keys
+
+export async function createAccessKey(formData) {
+  await requireAdmin();
+
+  const label = text(formData, "label", 120) || "Ключ доступа";
+  const key = newAccessKey();
+
+  await query(
+    `insert into access_keys (key_hash, hint, label) values ($1, $2, $3)`,
+    [hashAccessKey(key), key.slice(-4), label],
+  );
+
+  (await cookies()).set({
+    name: "th_new_key",
+    value: key,
+    httpOnly: true,
+    sameSite: "lax",
+    secure: true,
+    path: "/",
+    maxAge: 120,
+  });
+
+  revalidatePath("/admin");
+  redirect("/admin?created=1");
+}
+
+export async function toggleAccessKey(formData) {
+  await requireAdmin();
+  await query(`update access_keys set enabled = not enabled where id = $1`, [
+    text(formData, "id", 40),
+  ]);
+  revalidatePath("/admin");
+}
+
+export async function deleteAccessKey(formData) {
+  await requireAdmin();
+  await query(`delete from access_keys where id = $1`, [text(formData, "id", 40)]);
+  revalidatePath("/admin");
+}
+
+// ---------------------------------------------------------------- api keys
+
+export async function toggleApiKey(formData) {
+  await requireAdmin();
+  await query(`update api_keys set enabled = not enabled where id = $1`, [
+    text(formData, "id", 40),
+  ]);
+  revalidatePath("/admin");
+}
+
+export async function deleteApiKey(formData) {
+  await requireAdmin();
+  await query(`delete from api_keys where id = $1`, [text(formData, "id", 40)]);
+  revalidatePath("/admin");
+}
+
+// ---------------------------------------------------------------- messages
+
+export async function saveMessage(formData) {
+  await requireAdmin();
+
+  const id = text(formData, "id", 40);
+  const title = text(formData, "title", 160);
+  const body = text(formData, "body", 4000);
+  const severity = ["info", "warning", "critical"].includes(text(formData, "severity", 20))
+    ? text(formData, "severity", 20)
+    : "info";
+  const target = text(formData, "target", 40) || null;
+
+  if (!title) {
+    redirect("/admin?error=message");
+  }
+
+  if (id) {
+    await query(
+      `update messages set title = $2, body = $3, severity = $4, target = $5 where id = $1`,
+      [id, title, body, severity, target],
+    );
+  } else {
+    await query(
+      `insert into messages (title, body, severity, target) values ($1, $2, $3, $4)`,
+      [title, body, severity, target],
+    );
+  }
+
+  revalidatePath("/admin");
+  redirect("/admin?section=messages");
+}
+
+export async function toggleMessage(formData) {
+  await requireAdmin();
+  await query(`update messages set active = not active where id = $1`, [
+    text(formData, "id", 40),
+  ]);
+  revalidatePath("/admin");
+}
+
+export async function deleteMessage(formData) {
+  await requireAdmin();
+  await query(`delete from messages where id = $1`, [text(formData, "id", 40)]);
+  revalidatePath("/admin");
+}
+
+// ---------------------------------------------------------------- skills
+
+export async function saveSkill(formData) {
+  await requireAdmin();
+
+  const slug = text(formData, "slug", 64)
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  const title = text(formData, "title", 160);
+  const description = text(formData, "description", 400);
+  const body = text(formData, "body", 40_000);
+
+  if (!slug || !title) {
+    redirect("/admin?error=skill");
+  }
+
+  await query(
+    `insert into skills (slug, title, description, body)
+     values ($1, $2, $3, $4)
+     on conflict (slug) do update
+        set title = excluded.title,
+            description = excluded.description,
+            body = excluded.body,
+            version = skills.version + 1,
+            updated_at = now()`,
+    [slug, title, description, body],
+  );
+
+  revalidatePath("/admin");
+  redirect("/admin?section=skills");
+}
+
+export async function toggleSkill(formData) {
+  await requireAdmin();
+  await query(`update skills set active = not active where id = $1`, [
+    text(formData, "id", 40),
+  ]);
+  revalidatePath("/admin");
+}
+
+export async function deleteSkill(formData) {
+  await requireAdmin();
+  await query(`delete from skills where id = $1`, [text(formData, "id", 40)]);
+  revalidatePath("/admin");
+}

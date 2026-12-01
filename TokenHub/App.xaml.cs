@@ -78,8 +78,25 @@ public partial class App : Application
         UsageStore.Configure(SettingsStore.FilePath);
         StatsStore.Configure(SettingsStore.FilePath);
 
+        // The panel is what grants access. Without a key the window comes up on the
+        // activation screen and nothing local serves traffic: no proxy, no pool.
+        bool activated = !string.IsNullOrWhiteSpace(Settings.AccessKey) && !Settings.PanelBlocked;
+        if (!activated && ScreenshotPath is null)
+        {
+            EventLog.Write("Ключ доступа не найден: приложение ждёт активации.");
+        }
+        else if (!activated && ScreenshotPath is not null)
+        {
+            // The screenshot build still renders the locked window, which is the point
+            // of the CI smoke test.
+            EventLog.Write("Скриншот без активации: окно отрисовано в заблокированном виде.");
+        }
+
         // The pool credential is what opencode.json carries instead of a real key.
-        Settings.EnsureProxyToken();
+        if (activated)
+        {
+            Settings.EnsureProxyToken();
+        }
 
         // Item T1: rewrite once so any keys stored in plain text by older versions
         // are upgraded to DPAPI ciphertext right away.
@@ -91,8 +108,11 @@ public partial class App : Application
         ImportExistingKey();
         TryWireMemory();
 
-        LocalProxy.Instance.Configure(() => Settings, SettingsStore.Save);
-        _ = StartPoolAsync();
+        if (activated)
+        {
+            LocalProxy.Instance.Configure(() => Settings, SettingsStore.Save);
+            _ = StartPoolAsync();
+        }
 
         // An existing pool route predates NVIDIA support; repair the provider block now
         // so OpenCode sees it without the user touching the route switch.
@@ -156,6 +176,28 @@ public partial class App : Application
         catch
         {
             // Memory is optional; the rest of the app works without it.
+        }
+    }
+
+    /// <summary>
+    /// Brings the pool up after an activation that happened inside the window, so the
+    /// user does not have to relaunch the app.
+    /// </summary>
+    public static async Task StartServicesAsync()
+    {
+        Settings.EnsureProxyToken();
+        SettingsStore.Save(Settings);
+
+        LocalProxy.Instance.Configure(() => Settings, SettingsStore.Save);
+        await StartPoolAsync();
+
+        try
+        {
+            OpenCodeConfig.EnsureNvidiaBlock();
+        }
+        catch
+        {
+            // Same as on startup: a config that cannot be rewritten is not fatal.
         }
     }
 
