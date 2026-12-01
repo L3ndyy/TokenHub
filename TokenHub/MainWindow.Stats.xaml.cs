@@ -233,23 +233,23 @@ public partial class MainWindow
         DrawSparkline(month);
         DrawHistory(week);
 
-        var sb = new System.Text.StringBuilder();
         var today = UsageStore.Today;
 
-        if (answers == 0)
+        if (TxtToday is not null)
         {
-            sb.AppendLine("Пока нет ответов за неделю. Сделайте запрос в OpenCode — цифры появятся здесь.");
+            TxtToday.Text = answers == 0
+                ? "Пока нет ответов за неделю. Сделайте запрос в OpenCode — цифры появятся здесь."
+                : $"вход {Format.Compact(today.Prompt)} · выход {Format.Compact(today.Completion)}{Environment.NewLine}"
+                  + $"{today.Responses} {Format.Plural(today.Responses, "ответ", "ответа", "ответов")}";
         }
-        else
-        {
-            sb.AppendLine(
-                $"Сегодня: вход {Format.Compact(today.Prompt)} · выход {Format.Compact(today.Completion)}"
-                + $" ({today.Responses} {Format.Plural(today.Responses, "ответ", "ответа", "ответов")})");
-        }
+
+        var strategy = new System.Text.StringBuilder();
+        var keys = new System.Text.StringBuilder();
 
         if (proxy.Running)
         {
-            sb.AppendLine($"Стратегия: {StrategyName(App.Settings.KeyStrategy)} · за сессию {proxy.Requests} запросов");
+            strategy.Append($"{StrategyName(App.Settings.KeyStrategy)} · за сессию {proxy.Requests} ");
+            strategy.Append(Format.Plural(proxy.Requests, "запрос", "запроса", "запросов"));
 
             foreach (var key in App.Settings.Keys)
             {
@@ -257,19 +257,39 @@ public partial class MainWindow
                 int ok = stat?.Requests ?? 0;
                 int fail = stat?.Failures ?? 0;
                 long avg = ok + fail > 0 ? stat!.TotalMs / (ok + fail) : 0;
-                sb.AppendLine($"   • {key.Label}: успешно {ok}, ошибок {fail}, средн. {avg} мс");
+                keys.AppendLine($"• {key.Label}: {ok} ок · {fail} ош · {avg} мс");
             }
         }
         else if (PoolService.Current == PoolService.State.Running)
         {
-            sb.AppendLine("Запросы обслуживает служба Windows — окно только показывает счётчики.");
+            // The service owns the counters; the same numbers arrive over the named pipe,
+            // so the block shows the same shape instead of a bare explanation.
+            strategy.Append($"{StrategyName(App.Settings.KeyStrategy)} · за сессию {_serviceRequests} ");
+            strategy.Append(Format.Plural((int)Math.Min(_serviceRequests, int.MaxValue),
+                "запрос", "запроса", "запросов"));
+
+            foreach (var key in App.Settings.Keys)
+            {
+                if (_serviceKeyStats.TryGetValue(key.Id, out var stat))
+                {
+                    keys.AppendLine($"• {key.Label}: {stat.Requests} ок · {stat.Failures} ош · {stat.AvgMs} мс");
+                }
+            }
         }
         else
         {
-            sb.AppendLine("Локальный прокси не запущен.");
+            strategy.Append("локальный прокси не запущен");
         }
 
-        TxtPoolStats.Text = sb.ToString().TrimEnd();
+        if (TxtStrategy is not null)
+        {
+            TxtStrategy.Text = strategy.ToString();
+        }
+
+        if (TxtKeys is not null)
+        {
+            TxtKeys.Text = keys.ToString().TrimEnd();
+        }
     }
 
     /// <summary>
@@ -507,11 +527,6 @@ public partial class MainWindow
             var root = doc.RootElement;
             long req = Long(root, "requests");
             long fail = Long(root, "failovers");
-            long pin = Long(root, "promptTokens");
-            long pout = Long(root, "completionTokens");
-            long pinToday = Long(root, "promptTokensToday");
-            long poutToday = Long(root, "completionTokensToday");
-            long todayAnswers = Long(root, "usageResponsesToday");
             _serviceRequests = req;
             _serviceFailovers = fail;
 
@@ -569,11 +584,8 @@ public partial class MainWindow
             healthChanged = signature.ToString() != _serviceHealth;
             _serviceHealth = signature.ToString();
 
-            TxtPoolStats.Text =
-                $"Служба Windows:{Environment.NewLine}" +
-                $"Запросов: {req} · переключений: {fail}{Environment.NewLine}" +
-                $"Токенов за сессию: вход {pin} · выход {pout}{Environment.NewLine}" +
-                $"Токенов за сегодня: вход {pinToday} · выход {poutToday} (ответов {todayAnswers})";
+            // The live blocks are painted by RefreshStats from these counters; writing them
+            // here as well would let the pipe reply race the timer.
         }
         catch
         {

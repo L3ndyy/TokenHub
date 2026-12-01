@@ -290,15 +290,11 @@
 
                             <Border Style="{StaticResource Card}" Margin="0,16,0,0">
                                 <StackPanel>
-                                    <DockPanel>
-                                        <Button DockPanel.Dock="Right" Style="{StaticResource SubtleButton}"
-                                                Content="Сбросить счётчики" Click="ResetStats_Click" VerticalAlignment="Center"
-                                                AutomationProperties.Name="Сбросить счётчики статистики" />
-                                        <TextBlock Text="Статистика пула" Style="{StaticResource CardTitle}" />
-                                    </DockPanel>
+                                    <TextBlock Text="Статистика пула" Style="{StaticResource CardTitle}" />
 
+                                    <!-- the one number worth reading from across the room -->
                                     <StackPanel Margin="0,10,0,0">
-                                        <TextBlock x:Name="TxtSaved" Text="0 ₽" FontSize="34" FontWeight="SemiBold"
+                                        <TextBlock x:Name="TxtSaved" Text="0 ₽" FontSize="38" FontWeight="SemiBold"
                                                    Foreground="{DynamicResource Br.Text}"
                                                    Typography.NumeralAlignment="Tabular" />
                                         <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
@@ -310,27 +306,30 @@
                                         </StackPanel>
                                     </StackPanel>
 
-                                    <UniformGrid Columns="3" Margin="0,16,0,0">
+                                    <Border Height="1" Margin="0,14,0,0" Background="{DynamicResource Br.ControlBorder}" />
+
+                                    <!-- three counters on one baseline, equal columns -->
+                                    <UniformGrid Columns="3" Margin="0,12,0,0">
                                         <StackPanel>
-                                            <TextBlock x:Name="TxtStatRequests" Text="0" FontSize="20" FontWeight="SemiBold"
+                                            <TextBlock x:Name="TxtStatRequests" Text="0" FontSize="22" FontWeight="SemiBold"
                                                        Foreground="{DynamicResource Br.Text}"
                                                        Typography.NumeralAlignment="Tabular" />
                                             <TextBlock x:Name="TxtStatRequestsLabel" Text="запросов за неделю"
-                                                       Style="{StaticResource Caption}" Margin="0,2,0,0" />
+                                                       Style="{StaticResource Caption}" Margin="0,2,0,0" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <StackPanel>
-                                            <TextBlock x:Name="TxtStatTokens" Text="0" FontSize="20" FontWeight="SemiBold"
+                                            <TextBlock x:Name="TxtStatTokens" Text="0" FontSize="22" FontWeight="SemiBold"
                                                        Foreground="{DynamicResource Br.Text}"
                                                        Typography.NumeralAlignment="Tabular" />
                                             <TextBlock x:Name="TxtStatTokensLabel" Text="токенов за неделю"
-                                                       Style="{StaticResource Caption}" Margin="0,2,0,0" />
+                                                       Style="{StaticResource Caption}" Margin="0,2,0,0" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <StackPanel>
-                                            <TextBlock x:Name="TxtStatSwitches" Text="0" FontSize="20" FontWeight="SemiBold"
+                                            <TextBlock x:Name="TxtStatSwitches" Text="0" FontSize="22" FontWeight="SemiBold"
                                                        Foreground="{DynamicResource Br.Text}"
                                                        Typography.NumeralAlignment="Tabular" />
                                             <TextBlock x:Name="TxtStatSwitchesLabel" Text="переключений"
-                                                       Style="{StaticResource Caption}" Margin="0,2,0,0" />
+                                                       Style="{StaticResource Caption}" Margin="0,2,0,0" TextWrapping="Wrap" />
                                         </StackPanel>
                                     </UniformGrid>
 
@@ -346,15 +345,45 @@
                                                            HorizontalAlignment="Right" TextAlignment="Right"
                                                            VerticalAlignment="Center" />
                                             </DockPanel>
-                                            <Canvas x:Name="SparkCanvas" Height="30" Margin="0,2,0,0" ClipToBounds="True" />
+                                            <Canvas x:Name="SparkCanvas" Height="34" Margin="0,2,0,0" ClipToBounds="True" />
                                             <Border Height="1" Margin="0,6,0,0" Background="{DynamicResource Br.ControlBorder}" />
-                                            <Canvas x:Name="HistoryCanvas" Height="74" Margin="0,4,0,0" ClipToBounds="True" />
+                                            <Canvas x:Name="HistoryCanvas" Height="100" Margin="0,4,0,0" ClipToBounds="True" />
                                         </StackPanel>
                                     </Border>
 
-                                    <TextBlock x:Name="TxtPoolStats" Style="{StaticResource Mono}" Margin="0,10,0,0"
-                                               Text="Нет данных." TextWrapping="Wrap" />
-                                    <TextBlock Style="{StaticResource Caption}" Margin="0,6,0,0" TextWrapping="Wrap"
+                                    <!-- today and the routing strategy side by side -->
+                                    <Grid Margin="0,12,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="1.35*" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <Border Grid.Column="0" Margin="0,0,6,0" CornerRadius="{StaticResource Rad.Sm}"
+                                                Background="{DynamicResource Br.Control}"
+                                                BorderBrush="{DynamicResource Br.ControlBorder}" BorderThickness="1"
+                                                VerticalAlignment="Stretch">
+                                            <StackPanel Margin="10,8">
+                                                <TextBlock Text="Сегодня" Style="{StaticResource CardTitle}" />
+                                                <TextBlock x:Name="TxtToday" Style="{StaticResource Mono}" Margin="0,6,0,0"
+                                                           Text="—" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Grid.Column="1" Margin="6,0,0,0" CornerRadius="{StaticResource Rad.Sm}"
+                                                Background="{DynamicResource Br.Control}"
+                                                BorderBrush="{DynamicResource Br.ControlBorder}" BorderThickness="1"
+                                                VerticalAlignment="Stretch">
+                                            <StackPanel Margin="10,8">
+                                                <TextBlock Text="Стратегия" Style="{StaticResource CardTitle}" />
+                                                <TextBlock x:Name="TxtStrategy" Style="{StaticResource Mono}" Margin="0,6,0,0"
+                                                           Text="—" TextWrapping="Wrap" />
+                                                <TextBlock x:Name="TxtKeys" Style="{StaticResource Mono}" Margin="0,6,0,0"
+                                                           Text="" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </Border>
+                                    </Grid>
+
+                                    <TextBlock Style="{StaticResource Caption}" Margin="0,10,0,0" TextWrapping="Wrap"
                                                Text="Оценка: столько эта работа стоила бы на платной модели."
                                                ToolTip="Цифры — оценка по тарифам выбранной модели, а не счёт к оплате. Счётчики и график обновляются каждые 2 секунды, пока окно открыто." />
                                 </StackPanel>
@@ -909,6 +938,7 @@
                                 <Button Style="{StaticResource SubtleButton}" Content="Модель" Tag="SecModel" Margin="0,0,8,8" Click="SettingsAnchor_Click" />
                                 <Button Style="{StaticResource SubtleButton}" Content="Профили" Tag="SecProfiles" Margin="0,0,8,8" Click="SettingsAnchor_Click" />
                                 <Button Style="{StaticResource SubtleButton}" Content="Копия" Tag="SecBackup" Margin="0,0,8,8" Click="SettingsAnchor_Click" />
+                                <Button Style="{StaticResource SubtleButton}" Content="Сброс" Tag="SecMaintenance" Margin="0,0,8,8" Click="SettingsAnchor_Click" />
                                 <Button Style="{StaticResource SubtleButton}" Content="Файлы" Tag="SecPaths" Margin="0,0,8,8" Click="SettingsAnchor_Click" />
                             </WrapPanel>
 
@@ -1024,6 +1054,20 @@
                                         <Button Style="{StaticResource SubtleButton}" Content="Сохранить копию" Margin="0,0,8,8" Click="BackupAll_Click" />
                                         <Button Style="{StaticResource SubtleButton}" Content="Восстановить из копии" Margin="0,0,8,8" Click="RestoreAll_Click" />
                                         <Button Style="{StaticResource SubtleButton}" Content="Диагностика" Margin="0,0,8,8" Click="ExportDiagnostics_Click" />
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Border x:Name="SecMaintenance" Style="{StaticResource Card}" Margin="0,12,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="Обслуживание" Style="{StaticResource CardTitle}" />
+                                    <TextBlock Style="{StaticResource Caption}" Margin="0,8,0,0" TextWrapping="Wrap"
+                                               Text="Сброс обнуляет сегодняшние счётчики и историю по дням — график на главной начнётся заново. Ключи и настройки не затрагиваются." />
+                                    <WrapPanel Margin="0,12,0,0">
+                                        <Button Style="{StaticResource SubtleButton}"
+                                                Content="Сбросить счётчики статистики" Margin="0,0,8,8"
+                                                Click="ResetStats_Click"
+                                                AutomationProperties.Name="Сбросить счётчики статистики" />
                                     </WrapPanel>
                                 </StackPanel>
                             </Border>
