@@ -266,6 +266,55 @@ public static class OpenCodeConfig
         }
     }
 
+    /// <summary>
+    /// Repairs the NVIDIA block next to an existing local-pool route, so an install that
+    /// was set up before NVIDIA support gains it on the next start. Safe to call on every
+    /// start: it writes — and therefore backs up — only when the block actually changes.
+    /// </summary>
+    public static bool EnsureNvidiaBlock(string? path = null)
+    {
+        path ??= FilePath;
+
+        JsonNode? node;
+        try
+        {
+            node = LoadNode(path);
+        }
+        catch
+        {
+            return false;
+        }
+
+        if (node?["provider"]?["tokenharbor"]?["options"] is not JsonObject options)
+        {
+            return false;
+        }
+
+        string? baseUrl = options["baseURL"]?.GetValue<string>();
+        string? poolRoot = baseUrl is null ? null : PoolRoot(baseUrl);
+        if (poolRoot is null)
+        {
+            // Proxy or direct route: there is no local /nvidia listener behind it.
+            return false;
+        }
+
+        string before = node!["provider"]?["nvidia"]?.ToJsonString() ?? string.Empty;
+        EnsureNvidia(node!, poolRoot, options["apiKey"]?.GetValue<string>());
+        if (before == (node!["provider"]?["nvidia"]?.ToJsonString() ?? string.Empty))
+        {
+            return false;
+        }
+
+        // An explicit path (tests) has no real config to back up, same as EnsureProvider.
+        if (path == FilePath)
+        {
+            Backup();
+        }
+
+        File.WriteAllText(path, node!.ToJsonString(WriteOptions));
+        return true;
+    }
+
     /// <summary>Model ids the provider block advertises, without the provider prefix.</summary>
     public static IReadOnlyList<string> KnownModels() =>
         DefaultModels().Select(pair => pair.Key).ToList();

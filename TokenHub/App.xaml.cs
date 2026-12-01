@@ -94,6 +94,17 @@ public partial class App : Application
         LocalProxy.Instance.Configure(() => Settings, SettingsStore.Save);
         _ = StartPoolAsync();
 
+        // An existing pool route predates NVIDIA support; repair the provider block now
+        // so OpenCode sees it without the user touching the route switch.
+        try
+        {
+            OpenCodeConfig.EnsureNvidiaBlock();
+        }
+        catch
+        {
+            // A config that cannot be rewritten must not stop the app from starting.
+        }
+
         base.OnStartup(e);
     }
 

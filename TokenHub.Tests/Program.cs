@@ -453,6 +453,29 @@ internal static class Program
             Check("мастер: второй запуск сохраняет чужие провайдеры и mcp",
                 newUrl == "http://127.0.0.1:8490/v1" && ollama == "Ollama" && again["mcp"] is not null,
                 $"{newUrl} / {ollama} / mcp={(again["mcp"] is not null)}");
+
+            // An install that predates NVIDIA support carries only the pool route. The
+            // start-up repair adds the block once and then leaves the file alone.
+            File.WriteAllText(path, """
+                {
+                  "provider": {
+                    "tokenharbor": {
+                      "options": { "baseURL": "http://127.0.0.1:8477/v1", "apiKey": "thk_pool" }
+                    }
+                  }
+                }
+                """);
+
+            bool added = OpenCodeConfig.EnsureNvidiaBlock(path);
+            var repaired = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!;
+            string? repairedUrl = repaired["provider"]?["nvidia"]?["options"]?["baseURL"]?.GetValue<string>();
+            string? repairedKey = repaired["provider"]?["nvidia"]?["options"]?["apiKey"]?.GetValue<string>();
+            bool rewritten = OpenCodeConfig.EnsureNvidiaBlock(path);
+
+            Check("старый конфиг: провайдер NVIDIA добавляется на старте",
+                added && repairedUrl == "http://127.0.0.1:8477/nvidia/v1" && repairedKey == "thk_pool",
+                $"{added} / {repairedUrl} / {repairedKey}");
+            Check("старый конфиг: повторный запуск ничего не переписывает", !rewritten, rewritten.ToString());
         }
         catch (Exception ex)
         {
