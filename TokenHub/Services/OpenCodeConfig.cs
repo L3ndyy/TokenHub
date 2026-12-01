@@ -166,7 +166,7 @@ public static class OpenCodeConfig
         provider["tokenharbor"] = tokenHarbor;
 
         tokenHarbor["npm"] ??= "@ai-sdk/openai-compatible";
-        tokenHarbor["name"] ??= "Token Harbor";
+        tokenHarbor["name"] = "Token Hub";
 
         var options = tokenHarbor["options"] as JsonObject ?? new JsonObject();
         tokenHarbor["options"] = options;
@@ -205,7 +205,6 @@ public static class OpenCodeConfig
     {
         ["deepseek-v4.1-flash:free"] = new JsonObject { ["name"] = "DeepSeek V4.1 Flash (free)" },
         ["deepseek-v4-flash:free"] = new JsonObject { ["name"] = "DeepSeek V4 Flash (free)" },
-        ["deepseek-v4.1-flash"] = new JsonObject { ["name"] = "DeepSeek V4.1 Flash (paid)" },
     };
 
     /// <summary>
@@ -250,7 +249,7 @@ public static class OpenCodeConfig
         provider["nvidia"] = nvidia;
 
         nvidia["npm"] = "@ai-sdk/openai-compatible";
-        nvidia["name"] = "NVIDIA";
+        nvidia["name"] = "Token Hub";
 
         var options = nvidia["options"] as JsonObject ?? new JsonObject();
         nvidia["options"] = options;
@@ -267,9 +266,10 @@ public static class OpenCodeConfig
     }
 
     /// <summary>
-    /// Repairs the NVIDIA block next to an existing local-pool route, so an install that
-    /// was set up before NVIDIA support gains it on the next start. Safe to call on every
-    /// start: it writes — and therefore backs up — only when the block actually changes.
+    /// Keeps an existing provider block current on every start: the provider is branded
+    /// «Token Hub» instead of the upstream name, only the free models are offered, and the
+    /// NVIDIA route is repaired for installs that predate it. Writes — and therefore backs
+    /// up — only when something actually changed.
     /// </summary>
     public static bool EnsureNvidiaBlock(string? path = null)
     {
@@ -285,22 +285,35 @@ public static class OpenCodeConfig
             return false;
         }
 
-        if (node?["provider"]?["tokenharbor"]?["options"] is not JsonObject options)
+        if (node?["provider"]?["tokenharbor"] is not JsonObject tokenHub)
         {
             return false;
         }
 
-        string? baseUrl = options["baseURL"]?.GetValue<string>();
+        string before = node!.ToJsonString();
+        tokenHub["name"] = "Token Hub";
+
+        // Only the free models are offered: drop anything without the :free suffix.
+        if (tokenHub["models"] is JsonObject models)
+        {
+            foreach (string id in models
+                         .Select(pair => pair.Key)
+                         .Where(id => !id.EndsWith(":free", StringComparison.OrdinalIgnoreCase))
+                         .ToList())
+            {
+                models.Remove(id);
+            }
+        }
+
+        string? baseUrl = tokenHub["options"]?["baseURL"]?.GetValue<string>();
         string? poolRoot = baseUrl is null ? null : PoolRoot(baseUrl);
-        if (poolRoot is null)
+        if (poolRoot is not null)
         {
-            // Proxy or direct route: there is no local /nvidia listener behind it.
-            return false;
+            // A local pool has the /nvidia listener; a proxy or direct route does not.
+            EnsureNvidia(node!, poolRoot, tokenHub["options"]?["apiKey"]?.GetValue<string>());
         }
 
-        string before = node!["provider"]?["nvidia"]?.ToJsonString() ?? string.Empty;
-        EnsureNvidia(node!, poolRoot, options["apiKey"]?.GetValue<string>());
-        if (before == (node!["provider"]?["nvidia"]?.ToJsonString() ?? string.Empty))
+        if (before == node!.ToJsonString())
         {
             return false;
         }

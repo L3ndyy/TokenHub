@@ -8,7 +8,7 @@
     <UseWPF>true</UseWPF>
     <AssemblyName>TokenHub</AssemblyName>
     <RootNamespace>TokenHub</RootNamespace>
-    <Version>1.3.9</Version>
+    <Version>1.4.0</Version>
     <AssemblyTitle>TokenHub</AssemblyTitle>
     <Product>TokenHub</Product>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
@@ -23,15 +23,47 @@
     <EmbeddedResource Include="Assets\skills.ru.json" LogicalName="skills.ru.json" WithCulture="false" />
   </ItemGroup>
 
-  <ItemGroup Condition="'$(TokenHubProxySeed)' != ''">
+  <PropertyGroup Condition="'$(TokenHubProxySeed)' != ''">
+    <_TokenHubProxySeedEncoded></_TokenHubProxySeedEncoded>
+  </PropertyGroup>
+
+  <UsingTask TaskName="ObfuscateProxySeed"
+             TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
     <!--
-      The working proxy this build ships with, as "base|secret|upstream". Empty in the
-      source tree on purpose: the installer build passes it from a repository secret, so
-      the address is not committed to this (public) repository, and a fresh install can
-      reach Token Harbor from a blocked region without anyone typing it in.
+      The seed ("base|secret|upstream") is XOR-ed with a fixed key and base64-encoded, so
+      the address does not appear as readable text in the published exe: a `strings` pass
+      or a grep finds nothing. Empty in the source tree on purpose — the installer build
+      passes it from a repository secret, so it is never committed to this public repo.
     -->
-    <AssemblyMetadata Include="TokenHubProxySeed" Value="$(TokenHubProxySeed)" />
-  </ItemGroup>
+    <ParameterGroup>
+      <Value ParameterType="System.String" Required="true" />
+      <Encoded ParameterType="System.String" Output="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System" />
+      <Using Namespace="System.Text" />
+      <Code Type="Fragment" Language="cs">
+        <![CDATA[
+        var key = new byte[] { 0x54, 0x6F, 0x6B, 0x65, 0x6E, 0x48, 0x75, 0x62, 0x2F, 0x31, 0x2E, 0x34 };
+        var bytes = Encoding.UTF8.GetBytes(Value ?? string.Empty);
+        for (int i = 0; i < bytes.Length; i++) bytes[i] ^= key[i % key.Length];
+        Encoded = "obf:v1:" + Convert.ToBase64String(bytes);
+        ]]>
+      </Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="ObfuscateProxySeed"
+          BeforeTargets="GetAssemblyAttributes"
+          Condition="'$(TokenHubProxySeed)' != ''">
+    <ObfuscateProxySeed Value="$(TokenHubProxySeed)">
+      <Output TaskParameter="Encoded" PropertyName="_TokenHubProxySeedEncoded" />
+    </ObfuscateProxySeed>
+    <ItemGroup>
+      <AssemblyMetadata Include="TokenHubProxySeed" Value="$(_TokenHubProxySeedEncoded)" />
+    </ItemGroup>
+  </Target>
 
   <ItemGroup>
     <!-- Kestrel is used for the local key-pool proxy; the runtime is already installed. -->

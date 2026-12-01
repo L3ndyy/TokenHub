@@ -65,6 +65,29 @@ internal static class ProxySeed
             .FirstOrDefault(attribute => attribute.Key == MetadataKey)?
             .Value ?? string.Empty;
 
+        // The build stores the seed XOR-ed with a fixed key and base64-encoded behind a
+        // marker, so a plain `strings` pass over the published exe does not spell the
+        // address out. Older builds and hand-set metadata keep it raw.
+        const string marker = "obf:v1:";
+        if (baked.StartsWith(marker, StringComparison.Ordinal))
+        {
+            byte[] key = { 0x54, 0x6F, 0x6B, 0x65, 0x6E, 0x48, 0x75, 0x62, 0x2F, 0x31, 0x2E, 0x34 };
+            try
+            {
+                byte[] bytes = Convert.FromBase64String(baked[marker.Length..]);
+                for (int i = 0; i < bytes.Length; i++)
+                {
+                    bytes[i] ^= key[i % key.Length];
+                }
+
+                baked = System.Text.Encoding.UTF8.GetString(bytes);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
         string[] parts = baked.Split('|');
         if (parts.Length < 2)
         {

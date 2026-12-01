@@ -50,9 +50,6 @@ public partial class FirstRunWindow : Window
         }
     }
 
-    private void OpenTokenHarbor_Click(object sender, RoutedEventArgs e) =>
-        Launcher.OpenUrl("https://tokenharbor.ai");
-
     private void Later_Click(object sender, RoutedEventArgs e)
     {
         // Remember the "no", so the wizard does not open on every launch.
@@ -68,7 +65,7 @@ public partial class FirstRunWindow : Window
 
         if (key.Length > 0 && !key.StartsWith("thk_", StringComparison.OrdinalIgnoreCase))
         {
-            TxtStatus.Text = "Ключ должен начинаться с thk_ — скопируйте его из личного кабинета tokenharbor.ai.";
+            TxtStatus.Text = "Ключ должен начинаться с thk_ — скопируйте его из личного кабинета провайдера.";
             TxtKey.Focus();
             return;
         }
@@ -99,7 +96,7 @@ public partial class FirstRunWindow : Window
                 if (!probe.Ok && !probe.Network)
                 {
                     TxtStatus.Text = "Ключ не подошёл — " + probe.Summary + ". " +
-                                    "Проверьте его в личном кабинете tokenharbor.ai.";
+                                    "Проверьте его в личном кабинете провайдера.";
                     return;
                 }
 

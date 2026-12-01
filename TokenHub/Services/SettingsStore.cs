@@ -30,8 +30,11 @@ public static class Providers
     public static string OfKey(string key) =>
         key.StartsWith("nvapi-", StringComparison.OrdinalIgnoreCase) ? Nvidia : TokenHarbor;
 
-    public static string Name(string? provider) =>
-        Normalize(provider, null) == Nvidia ? "NVIDIA" : "Token Harbor";
+    /// <summary>
+    /// Display name of a provider. Both are branded «Token Hub»: the upstream names
+    /// (Token Harbor, NVIDIA) are not shown anywhere in the public build.
+    /// </summary>
+    public static string Name(string? provider) => "Token Hub";
 }
 
 public sealed class ApiKeyEntry
@@ -100,8 +103,12 @@ public sealed class AppSettings
     /// secret live in %APPDATA%\TokenHub\settings.json on the machine that owns them.
     /// Leave both empty to talk to <see cref="Upstream"/> directly.
     /// </summary>
+    [JsonConverter(typeof(ProtectedStringConverter))]
     public string ProxyBase { get; set; } = "https://example.invalid/api/proxy";
+
+    [JsonConverter(typeof(ProtectedStringConverter))]
     public string ProxySecret { get; set; } = "replace-with-your-own-proxy-secret";
+
     public string Upstream { get; set; } = "https://tokenharbor.ai";
 
     /// <summary>
@@ -248,6 +255,10 @@ public static class SettingsStore
     /// <summary>Set when the last load had to fall back to a backup or failed outright.</summary>
     public static string? LastLoadError { get; private set; }
 
+    /// <summary>DPAPI ciphertext that did not decrypt is worth no more than an empty value.</summary>
+    private static string Unreadable(string value) =>
+        value.StartsWith("enc:v1:", StringComparison.Ordinal) ? string.Empty : value;
+
     /// <summary>Set when the last save failed, so the UI can say so instead of losing keys silently.</summary>
     public static string? LastSaveError { get; private set; }
 
@@ -284,6 +295,12 @@ public static class SettingsStore
                 {
                     key.BlockedModels ??= new List<string>();
                 }
+
+                // A value that is still ciphertext here could not be decrypted (written on
+                // another PC, or by a build without DPAPI support). It must never reach a
+                // URL: drop it, and the shipped route fills the gap again.
+                loaded.ProxyBase = Unreadable(loaded.ProxyBase);
+                loaded.ProxySecret = Unreadable(loaded.ProxySecret);
 
                 if (!string.Equals(candidate, path, StringComparison.OrdinalIgnoreCase))
                 {

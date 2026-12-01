@@ -117,7 +117,7 @@ public partial class MainWindow
             KeysList.Children.Add(EmptyState(
                 "\uE72E",
                 "Ключей пока нет",
-                "Добавьте первый ключ Token Harbor или NVIDIA — пул заработает сразу. Ключи лежат на этом компьютере в зашифрованном виде.",
+                "Добавьте первый ключ доступа — пул заработает сразу. Ключи лежат на этом компьютере в зашифрованном виде.",
                 EmptyStateButton("Добавить ключ", "AccentButton", AddKey_Click),
                 EmptyStateButton("Импорт ключей", "SubtleButton", ImportKeys_Click, 8)));
         }
@@ -255,7 +255,7 @@ public partial class MainWindow
         });
 
         string statusLine = provider == Providers.Nvidia
-            ? $"NVIDIA · {key.Masked} · {key.LastStatus}"
+            ? $"Token Hub · {key.Masked} · {key.LastStatus}"
             : $"{key.Masked} · {key.LastStatus}";
         if (key.ExhaustedUntilUtc is DateTime pausedUntil && pausedUntil > DateTime.UtcNow)
         {
@@ -526,7 +526,7 @@ public partial class MainWindow
 
         if (raw.Length < 20 || (!tokenHarbor && !nvidia))
         {
-            Status("Ключ должен начинаться с thk_ (Token Harbor) или nvapi- (NVIDIA) и быть скопирован целиком", Kind.Fail);
+            Status("Ключ должен начинаться с thk_ или nvapi- и быть скопирован целиком", Kind.Fail);
             return;
         }
 
@@ -543,7 +543,7 @@ public partial class MainWindow
         {
             Key = raw,
             Provider = provider,
-            Label = provider == Providers.Nvidia ? $"NVIDIA {sameKind + 1}" : $"Ключ {sameKind + 1}",
+            Label = provider == Providers.Nvidia ? $"Token Hub {sameKind + 1}" : $"Ключ {sameKind + 1}",
         };
         App.Settings.Keys.Add(entry);
         SettingsStore.Save(App.Settings);
@@ -753,7 +753,7 @@ public partial class MainWindow
 
         var dialog = new Microsoft.Win32.SaveFileDialog
         {
-            Title = "Экспорт ключей Token Harbor и NVIDIA",
+            Title = "Экспорт ключей Token Hub",
             FileName = $"tokenhub-keys-{DateTime.Now:yyyyMMdd}.json",
             Filter = "JSON (*.json)|*.json|Все файлы (*.*)|*.*",
             DefaultExt = ".json",
@@ -797,7 +797,7 @@ public partial class MainWindow
     {
         var dialog = new Microsoft.Win32.OpenFileDialog
         {
-            Title = "Импорт ключей Token Harbor и NVIDIA",
+            Title = "Импорт ключей Token Hub",
             Filter = "JSON (*.json)|*.json|Все файлы (*.*)|*.*",
             CheckFileExists = true,
         };
@@ -840,7 +840,7 @@ public partial class MainWindow
                     Key = value,
                     Provider = provider,
                     Label = string.IsNullOrWhiteSpace(record.Label)
-                        ? $"{(provider == Providers.Nvidia ? "NVIDIA" : "Ключ")} {App.Settings.Keys.Count + 1}"
+                        ? $"{(provider == Providers.Nvidia ? "Token Hub" : "Ключ")} {App.Settings.Keys.Count + 1}"
                         : record.Label.Trim(),
                     Enabled = record.Enabled,
                 });

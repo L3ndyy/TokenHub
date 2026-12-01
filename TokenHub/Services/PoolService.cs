@@ -162,7 +162,7 @@ internal static class PoolService
                 $"xcopy /y /i /q \"{Payload}\\*\" \"{Folder}\\\"",
                 $"copy /y \"{pointer}\" \"{SourceFile}\"",
                 $"sc.exe create {Name} binPath= \"{TargetExe}\" start= auto DisplayName= \"TokenHub Pool Proxy\"",
-                $"sc.exe description {Name} \"Pool of Token Harbor API keys with automatic failover.\"",
+                $"sc.exe description {Name} \"Token Hub key pool with automatic failover.\"",
                 $"sc.exe start {Name}",
             });
         }

@@ -16,12 +16,6 @@ namespace TokenHub;
 public partial class MainWindow
 {
 
-    /// <summary>The proxy path is a password: hidden until «Показать».</summary>
-    private bool _secretHidden = true;
-
-    /// <summary>Guards the proxy fields while their text is rewritten programmatically.</summary>
-    private bool _updatingProxy;
-
     /// <summary>Jump to a settings card: the anchor row is the page's short table of contents.</summary>
     private void SettingsAnchor_Click(object sender, RoutedEventArgs e)
     {
@@ -120,10 +114,6 @@ public partial class MainWindow
         ThemeLight.IsChecked = s.Theme == "light";
         TglCompact.IsChecked = s.CompactMode;
 
-        TxtProxyBase.Text = s.ProxyBase;
-        ApplyProxyDisplay();
-        TxtUpstream.Text = s.Upstream;
-
         FillModels(s.DefaultModel);
         TglFreeOnly.IsChecked = s.FreeOnly;
 
@@ -173,14 +163,14 @@ public partial class MainWindow
         }
         else if (current.Contains(settings.Upstream, StringComparison.OrdinalIgnoreCase))
         {
-            mode = "Напрямую к Token Harbor (в России вернёт region_blocked).";
+            mode = "Напрямую к провайдеру (в России обычно недоступно).";
         }
         else
         {
             mode = "Свой адрес.";
         }
 
-        TxtMode.Text = $"Сейчас: {mode}{Environment.NewLine}Адрес: {current ?? "—"}";
+        TxtMode.Text = $"Сейчас: {mode}";
     }
 
     // ---------------------------------------------------------------- checks
@@ -197,9 +187,7 @@ public partial class MainWindow
         var health = await Probes.ProxyHealthAsync(settings);
         SetDot(DotProxy, health.Ok ? Kind.Ok : Kind.Fail);
         HomeProxyStatus.Text = health.Ok ? "Работает" : "Не отвечает";
-        HomeProxyDetail.Text = health.Ok
-            ? string.IsNullOrWhiteSpace(settings.ProxyBase) ? settings.Upstream : settings.ProxyBase
-            : health.Detail;
+        HomeProxyDetail.Text = health.Ok ? "Защищённый маршрут активен" : health.Detail;
 
         Busy(false);
         Status(
@@ -256,7 +244,7 @@ public partial class MainWindow
         LogCheck(result);
         SetDot(DotProxy, result.Ok ? Kind.Ok : Kind.Fail);
         HomeProxyStatus.Text = result.Ok ? "Работает" : "Не отвечает";
-        HomeProxyDetail.Text = result.Ok ? App.Settings.ProxyBase : result.Detail;
+        HomeProxyDetail.Text = result.Ok ? "Защищённый маршрут активен" : result.Detail;
         Busy(false);
         Status(result.Summary, result.Ok ? Kind.Ok : Kind.Fail);
     }
@@ -317,67 +305,5 @@ public partial class MainWindow
         {
             Status("Не удалось изменить конфиг: " + ex.Message, Kind.Fail);
         }
-    }
-
-    private void CopyBaseUrl_Click(object sender, RoutedEventArgs e)
-    {
-        Copy(App.Settings.BaseUrl);
-        Status("Адрес скопирован", Kind.Ok);
-    }
-
-    private void CopySecret_Click(object sender, RoutedEventArgs e)
-    {
-        Copy(App.Settings.ProxySecret);
-        Status("Секрет скопирован", Kind.Ok);
-    }
-
-    private void ProxyField_Changed(object sender, TextChangedEventArgs e)
-    {
-        if (_loading || _updatingProxy)
-        {
-            return;
-        }
-
-        App.Settings.ProxyBase = TxtProxyBase.Text.Trim();
-        App.Settings.ProxySecret = TxtSecret.Text.Trim();
-        App.Settings.Upstream = TxtUpstream.Text.Trim();
-        SettingsStore.Save(App.Settings);
-
-        _updatingProxy = true;
-        TxtBaseUrl.Text = _secretHidden ? HideSecret(App.Settings.BaseUrl) : App.Settings.BaseUrl;
-        _updatingProxy = false;
-
-        RefreshModeText();
-    }
-
-    // ---------------------------------------------------------------- proxy display
-
-    private const string Dots = "••••••••••••";
-
-    /// <summary>
-    /// The proxy path doubles as a password, so it is hidden by default — a screenshot or
-    /// a stream should not hand it out. «Показать» reveals it, and only then is the field
-    /// editable again.
-    /// </summary>
-    private void ApplyProxyDisplay()
-    {
-        _updatingProxy = true;
-        TxtSecret.IsReadOnly = _secretHidden;
-        TxtSecret.Text = _secretHidden ? Dots : App.Settings.ProxySecret;
-        TxtBaseUrl.Text = _secretHidden ? HideSecret(App.Settings.BaseUrl) : App.Settings.BaseUrl;
-        BtnRevealSecret.Content = _secretHidden ? "Показать" : "Скрыть";
-        _updatingProxy = false;
-    }
-
-    private void RevealSecret_Click(object sender, RoutedEventArgs e)
-    {
-        _secretHidden = !_secretHidden;
-        ApplyProxyDisplay();
-    }
-
-    private string HideSecret(string value)
-    {
-        string secret = App.Settings.ProxySecret;
-        return string.IsNullOrEmpty(secret) ? value : value.Replace(secret, Dots, StringComparison.Ordinal);
     }
 }

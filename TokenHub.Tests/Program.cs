@@ -213,6 +213,15 @@ internal static class Program
             var back = SettingsStore.LoadFrom(path);
             Check("T1: ключ читается обратно", back.Keys.Count == 1 && back.Keys[0].Key == secret,
                 back.Keys.Count == 1 ? back.Keys[0].Key : "нет ключей");
+
+            // Ciphertext from another PC (or from a build without DPAPI) does not decrypt.
+            // It must never end up in a URL, so it is dropped instead of passed through.
+            File.WriteAllText(path,
+                "{\"ProxyBase\":\"enc:v1:broken\",\"ProxySecret\":\"enc:v1:broken\"}");
+            var broken = SettingsStore.LoadFrom(path);
+            Check("T1: нечитаемый шифротекст прокси отбрасывается",
+                broken.ProxyBase.Length == 0 && broken.ProxySecret.Length == 0,
+                $"{broken.ProxyBase} / {broken.ProxySecret}");
         }
         catch (Exception ex)
         {
@@ -423,7 +432,7 @@ internal static class Program
 
             Check("мастер: создаёт opencode.json с провайдером", url == "http://127.0.0.1:8477/v1", url);
             Check("мастер: прописывает модель и список моделей",
-                model == "tokenharbor/deepseek-v4.1-flash:free" && models == 3, $"{model} / {models}");
+                model == "tokenharbor/deepseek-v4.1-flash:free" && models == 2, $"{model} / {models}");
 
             // A pool address also opens the NVIDIA route, with the pool credential — an
             // NVIDIA key itself never lands in opencode.json.

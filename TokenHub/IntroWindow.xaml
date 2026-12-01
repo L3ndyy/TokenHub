@@ -28,7 +28,7 @@
                     <StackPanel>
                         <TextBlock Text="Один пул вместо одного ключа" Style="{StaticResource CardTitle}" />
                         <TextBlock Style="{StaticResource Body}" Margin="0,8,0,0"
-                                   Text="Добавьте несколько ключей Token Harbor. Когда у одного заканчивается лимит, TokenHub незаметно берёт следующий — диалог в OpenCode не прерывается." />
+                                   Text="Добавьте несколько ключей Token Hub. Когда у одного заканчивается лимит, TokenHub незаметно берёт следующий — диалог в OpenCode не прерывается." />
                     </StackPanel>
                 </Border>
 

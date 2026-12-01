@@ -57,6 +57,40 @@ public partial class MainWindow : Window
         RestoreGeometry();
         Loaded += OnLoaded;
         PreviewKeyDown += MainWindow_PreviewKeyDown;
+
+        // Fade the window in on a normal launch; a screenshot wants the plain frame.
+        if (AnimationsEnabled && App.ScreenshotPath is null && !App.StartMinimized)
+        {
+            Opacity = 0;
+        }
+    }
+
+    /// <summary>
+    /// A short fade-and-rise so the window arrives instead of blinking into place.
+    /// Skipped for screenshots, tray starts and when Windows asks for reduced motion.
+    /// </summary>
+    private void PlayStartupAnimation()
+    {
+        if (!AnimationsEnabled || App.ScreenshotPath is not null)
+        {
+            return;
+        }
+
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        BeginAnimation(UIElement.OpacityProperty,
+            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220)) { EasingFunction = ease });
+
+        if (Shell is null)
+        {
+            return;
+        }
+
+        var rise = new TranslateTransform(0, 14);
+        Shell.RenderTransform = rise;
+        rise.BeginAnimation(TranslateTransform.YProperty,
+            new DoubleAnimation(14, 0, TimeSpan.FromMilliseconds(360)) { EasingFunction = ease });
+        Shell.BeginAnimation(UIElement.OpacityProperty,
+            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(260)) { EasingFunction = ease });
     }
 
     private static string? FindProjectRoot()
@@ -81,17 +115,12 @@ public partial class MainWindow : Window
     private static string ProjectRoot() =>
         FindProjectRoot() ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
-    private static string ProxyFolder => Path.Combine(ProjectRoot(), "tokenharbor-proxy");
-
     // ---------------------------------------------------------------- startup
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         var settings = App.Settings;
 
-        TxtProxyBase.Text = settings.ProxyBase;
-        ApplyProxyDisplay();
-        TxtUpstream.Text = settings.Upstream;
         TxtChecks.Text = string.Empty;
 
         TglAutostart.IsChecked = Launcher.IsAutostartEnabled();
@@ -137,6 +166,8 @@ public partial class MainWindow : Window
         {
             Journal(SettingsStore.LastLoadError, Kind.Fail);
         }
+
+        PlayStartupAnimation();
 
         // CI smoke test: paint once, write the frame to disk and quit, instead of
         // sitting in the tray forever with nobody to look at it.
@@ -257,9 +288,6 @@ public partial class MainWindow : Window
 
     private void ShowIntro_Click(object sender, RoutedEventArgs e) =>
         ShowIntro(thenWizard: false);
-
-    private void OpenTokenHarbor_Click(object sender, RoutedEventArgs e) =>
-        Launcher.OpenUrl("https://tokenharbor.ai");
 
     private void ShowIntro(bool thenWizard)
     {
@@ -864,20 +892,6 @@ public partial class MainWindow : Window
         {
             Launcher.OpenFolder(SettingsStore.Directory);
             Status("Открываю папку TokenHub", Kind.Ok);
-        }
-        catch (Exception ex)
-        {
-            Status(ex.Message, Kind.Fail);
-        }
-    }
-
-
-    private void OpenProxyFolder_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            Launcher.OpenFolder(ProxyFolder);
-            Status("Открываю проект прокси", Kind.Ok);
         }
         catch (Exception ex)
         {

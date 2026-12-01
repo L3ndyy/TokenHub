@@ -472,7 +472,7 @@ public partial class MainWindow
 
         // Item 1: the window lives in the notification area so the pool keeps running
         // after the user "closes" it.
-        if (Tray.Install(handle, "TokenHub — пул ключей Token Harbor"))
+        if (Tray.Install(handle, "TokenHub — пул ключей Token Hub"))
         {
             HwndSource.FromHwnd(handle)?.AddHook(WndProc);
         }
