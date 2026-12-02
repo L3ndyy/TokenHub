@@ -44,8 +44,8 @@ export async function createAccessKey(formData) {
   const key = newAccessKey();
 
   await query(
-    `insert into access_keys (key_hash, hint, label) values ($1, $2, $3)`,
-    [hashAccessKey(key), key.slice(-4), label],
+    `insert into access_keys (key_hash, hint, label, key_plain) values ($1, $2, $3, $4)`,
+    [hashAccessKey(key), key.slice(-4), label, key],
   );
 
   (await cookies()).set({

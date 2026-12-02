@@ -124,7 +124,8 @@ export default async function AdminPage({ searchParams }) {
       <section>
         <h2>Ключи доступа</h2>
         <p className="hint" style={{ marginTop: -6 }}>
-          Без активного ключа приложение не работает. Ключ хранится только как хеш.
+          Без активного ключа приложение не работает. Ключ хранится здесь, чтобы его можно было
+          посмотреть и скопировать в любой момент; в приложении он лежит зашифрованным.
         </p>
         <table>
           <thead>
@@ -142,7 +143,9 @@ export default async function AdminPage({ searchParams }) {
             {accessKeys.map((row) => (
               <tr key={row.id}>
                 <td>{row.label}</td>
-                <td className="mono">…{row.hint}</td>
+                <td className="mono" style={{ userSelect: "all", wordBreak: "break-all" }}>
+                  {row.key_plain || `…${row.hint}`}
+                </td>
                 <td>
                   <span className={row.enabled ? "pill ok" : "pill off"}>
                     {row.enabled ? "активен" : "выключен"}
