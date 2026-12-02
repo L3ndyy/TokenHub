@@ -453,13 +453,13 @@ public partial class MainWindow
         try
         {
             Busy(true);
-            Status($"Скачиваю {info.Version}...", Kind.Busy);
+            ShowUpdateLayer(info);
 
             if (info.SelfUrl is not null)
             {
-                string exe = await Updater.DownloadSelfAsync(info);
-                Busy(false);
-                Status($"Обновляюсь до {info.Version}...", Kind.Ok);
+                string exe = await Updater.DownloadSelfAsync(info, new Progress<DownloadProgress>(UpdateDownloadProgress));
+
+                SetUpdateStage("Устанавливаю новую версию...", 1);
                 EventLog.Write($"Обновление: новая сборка {exe}");
 
                 // The memory servers hold the old build; stop them, swap the exe, then come
@@ -468,22 +468,86 @@ public partial class MainWindow
                 Updater.StopSiblingProcesses();
                 string target = Environment.ProcessPath!;
                 Updater.SwapInPlace(exe);
+                SetUpdateStage("Перезапускаюсь...", 1);
                 RestartWhenGone(target);
                 Application.Current.Shutdown();
                 return;
             }
 
-            string path = await Updater.DownloadAndRunAsync(info);
+            string path = await Updater.DownloadAndRunAsync(info, new Progress<DownloadProgress>(UpdateDownloadProgress));
+            SetUpdateStage("Установщик запущен — окно закроется", 1);
             Busy(false);
-            Status($"Установщик {info.Version} запущен", Kind.Ok);
             EventLog.Write($"Обновление: запущен установщик {path}");
         }
         catch (Exception ex)
         {
+            HideUpdateLayer();
             Busy(false);
             Status("Не удалось обновить", Kind.Fail);
             MessageBox.Show(this, ex.Message, "Обновление", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
+    }
+
+    // ---------------------------------------------------------------- update progress
+
+    private DateTime _updateStartedUtc;
+    private long _updateTotal;
+
+    private void ShowUpdateLayer(UpdateInfo info)
+    {
+        _updateStartedUtc = DateTime.UtcNow;
+        _updateTotal = info.SelfUrl is not null ? info.SelfSizeBytes : info.SizeBytes;
+
+        TxtUpdateLayerTitle.Text = $"Обновление до {info.Version}";
+        TxtUpdateStage.Text = _updateTotal > 0
+            ? $"Скачиваю {Mb(_updateTotal)} МБ"
+            : "Скачиваю обновление...";
+        UpdateBar.Value = 0;
+        TxtUpdatePercent.Text = "0%";
+        TxtUpdateSpeed.Text = string.Empty;
+        UpdateLayer.Visibility = Visibility.Visible;
+        UpdateBanner.Visibility = Visibility.Collapsed;
+    }
+
+    private void HideUpdateLayer() => UpdateLayer.Visibility = Visibility.Collapsed;
+
+    private void SetUpdateStage(string text, double fraction)
+    {
+        TxtUpdateStage.Text = text;
+        UpdateBar.Value = fraction;
+        TxtUpdatePercent.Text = $"{fraction * 100:0}%";
+    }
+
+    private void UpdateDownloadProgress(DownloadProgress progress)
+    {
+        long total = progress.Total > 0 ? progress.Total : _updateTotal;
+        double fraction = total > 0 ? Math.Clamp((double)progress.Received / total, 0, 1) : 0;
+
+        UpdateBar.Value = fraction;
+        TxtUpdatePercent.Text = $"{fraction * 100:0}%";
+        TxtUpdateStage.Text = total > 0
+            ? $"Скачиваю {Mb(progress.Received)} из {Mb(total)} МБ"
+            : $"Скачано {Mb(progress.Received)} МБ";
+
+        double seconds = (DateTime.UtcNow - _updateStartedUtc).TotalSeconds;
+        if (seconds > 0.4 && progress.Received > 0)
+        {
+            double speed = progress.Received / seconds / (1024d * 1024d);
+            TxtUpdateSpeed.Text = $"Скорость: {speed:0.0} МБ/с · осталось примерно {Remaining(progress, total, speed)}";
+        }
+    }
+
+    private static string Mb(long bytes) => (bytes / 1024d / 1024d).ToString("0.0");
+
+    private static string Remaining(DownloadProgress progress, long total, double speed)
+    {
+        if (total <= 0 || speed <= 0.05)
+        {
+            return "…";
+        }
+
+        int seconds = (int)Math.Max(0, (total - progress.Received) / (speed * 1024d * 1024d));
+        return seconds >= 60 ? $"{seconds / 60} мин {seconds % 60} с" : $"{seconds} с";
     }
 
     /// <summary>
