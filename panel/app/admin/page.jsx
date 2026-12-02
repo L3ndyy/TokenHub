@@ -97,7 +97,8 @@ export default async function AdminPage({ searchParams }) {
       limit 500`,
   );
   const assignments = await query(
-    `select s.id, p.label as pool_label, p.provider, p.hint, a.label as access_label
+    `select s.id, p.label as pool_label, p.provider, p.hint, a.label as access_label,
+            s.requests_today, s.failures_total, s.counter_date
        from key_assignments s
        join private.key_pool p on p.id = s.pool_key_id
        join access_keys a on a.id = s.access_key_id
@@ -382,6 +383,7 @@ export default async function AdminPage({ searchParams }) {
             <tr>
               <th>Аккаунт</th>
               <th>Ключ</th>
+              <th>Использование</th>
               <th />
             </tr>
           </thead>
@@ -391,6 +393,11 @@ export default async function AdminPage({ searchParams }) {
                 <td>{row.access_label}</td>
                 <td className="mono">
                   {row.pool_label} · {maskHint(row.hint)}
+                </td>
+                <td className="hint">
+                  {row.counter_date
+                    ? `${row.requests_today} сегодня · ${row.failures_total ?? 0} ошибок`
+                    : "ещё не отчитывался"}
                 </td>
                 <td style={{ textAlign: "right" }}>
                   <form className="inline" action={unassignKey}>
@@ -404,7 +411,7 @@ export default async function AdminPage({ searchParams }) {
             ))}
             {assignments.length === 0 && (
               <tr>
-                <td colSpan={3} className="hint">
+                <td colSpan={4} className="hint">
                   Пока никому ничего не выдано.
                 </td>
               </tr>

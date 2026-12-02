@@ -140,7 +140,8 @@ public partial class MainWindow
 
         var before = App.Settings.Keys.Select(k => (k.Id, k.Enabled, k.Key)).ToList();
         bool blockedBefore = App.Settings.PanelBlocked;
-        await PanelClient.SyncAsync(App.Settings, Updater.CurrentVersion);
+        var usage = HandedUsage();
+        await PanelClient.SyncAsync(App.Settings, Updater.CurrentVersion, usage);
         var after = App.Settings.Keys.Select(k => (k.Id, k.Enabled, k.Key)).ToList();
 
         if (!before.SequenceEqual(after) || blockedBefore != App.Settings.PanelBlocked)
@@ -176,6 +177,37 @@ public partial class MainWindow
             // so the window may open and the pool may serve traffic again.
             UnlockIfNeeded();
         }
+    }
+
+    /// <summary>
+    /// Counters for the keys the panel handed out, so the admin sees how much each one
+    /// served. Only numbers and the panel's key id leave the machine.
+    /// </summary>
+    private List<PanelUsage> HandedUsage()
+    {
+        var usage = new List<PanelUsage>();
+        foreach (var key in App.Settings.Keys.Where(k => k.Managed && !string.IsNullOrWhiteSpace(k.PanelId)))
+        {
+            int requests = 0;
+            int failures = 0;
+
+            var local = LocalProxy.Instance.StatOf(key.Id);
+            if (local is not null)
+            {
+                requests += local.Requests;
+                failures += local.Failures;
+            }
+
+            if (_serviceKeyStats.TryGetValue(key.Id, out var service))
+            {
+                requests += service.Requests;
+                failures += service.Failures;
+            }
+
+            usage.Add(new PanelUsage(key.PanelId!, requests, failures));
+        }
+
+        return usage;
     }
 
     private void UnlockIfNeeded()

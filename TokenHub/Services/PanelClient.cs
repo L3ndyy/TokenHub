@@ -32,6 +32,9 @@ public sealed class PanelKey
     public string Label { get; init; } = string.Empty;
 }
 
+/// <summary>How much a handed key was used, reported so the panel can show it.</summary>
+public sealed record PanelUsage(string Id, int Requests, int Failures);
+
 /// <summary>Everything one sync returned, kept so the UI can redraw without the network.</summary>
 public sealed class PanelSnapshot
 {
@@ -96,7 +99,7 @@ public static class PanelClient
     {
         try
         {
-            using var response = await PostAsync(key, Array.Empty<ApiKeyEntry>(), string.Empty, BaseUrl(settings));
+            using var response = await PostAsync(key, Array.Empty<ApiKeyEntry>(), string.Empty, BaseUrl(settings), null);
             string text = await response.Content.ReadAsStringAsync();
 
             if (response.IsSuccessStatusCode)
@@ -126,7 +129,10 @@ public static class PanelClient
     /// Sends the current key list and stores what comes back. Never throws: a panel that
     /// is down must not take the app with it.
     /// </summary>
-    public static async Task<PanelSnapshot?> SyncAsync(AppSettings settings, string version)
+    public static async Task<PanelSnapshot?> SyncAsync(
+        AppSettings settings,
+        string version,
+        IReadOnlyList<PanelUsage>? usage = null)
     {
         string key = settings.AccessKey.Trim();
         if (key.Length == 0)
@@ -136,7 +142,7 @@ public static class PanelClient
 
         try
         {
-            using var response = await PostAsync(key, settings.Keys, version, BaseUrl(settings));
+            using var response = await PostAsync(key, settings.Keys, version, BaseUrl(settings), usage);
             string text = await response.Content.ReadAsStringAsync();
 
             if (response.StatusCode is System.Net.HttpStatusCode.Unauthorized
@@ -191,7 +197,8 @@ public static class PanelClient
         string key,
         IEnumerable<ApiKeyEntry> keys,
         string version,
-        string baseUrl)
+        string baseUrl,
+        IReadOnlyList<PanelUsage>? usage)
     {
         var payload = new Dictionary<string, object?>();
         var list = new List<Dictionary<string, string>>();
@@ -215,6 +222,18 @@ public static class PanelClient
 
         payload["version"] = version;
         payload["keys"] = list;
+
+        if (usage is { Count: > 0 })
+        {
+            payload["usage"] = usage
+                .Select(u => new Dictionary<string, object>
+                {
+                    ["id"] = u.Id,
+                    ["requests"] = u.Requests,
+                    ["failures"] = u.Failures,
+                })
+                .ToList();
+        }
 
         var request = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/api/app")
         {
