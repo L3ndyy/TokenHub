@@ -15,8 +15,15 @@ export async function POST(request) {
   );
 
   const access = rows[0];
-  if (!access || !access.enabled) {
-    return Response.json({ ok: false, error: "denied" }, { status: 403 });
+  if (!access) {
+    // Unknown key: the administrator deleted it, or it was never valid.
+    return Response.json({ ok: false, error: "unknown_key" }, { status: 401 });
+  }
+
+  if (!access.enabled) {
+    // Known key that the administrator switched off. Distinct from "unknown" so the app
+    // keeps the key and waits instead of asking the person to type it again.
+    return Response.json({ ok: false, error: "disabled" }, { status: 403 });
   }
 
   let body = {};

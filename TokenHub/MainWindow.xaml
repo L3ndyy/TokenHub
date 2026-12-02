@@ -1107,7 +1107,7 @@
                     <TextBlock x:Name="TxtGateLead" Style="{StaticResource Subtitle}" Margin="0,6,0,0" TextWrapping="Wrap"
                                Text="Token Hub работает только с ключом доступа: он выдаётся в панели управления и привязывает эту установку к вашему аккаунту." />
 
-                    <Border Style="{StaticResource Card}" Margin="0,18,0,0">
+                    <Border x:Name="AccessForm" Style="{StaticResource Card}" Margin="0,18,0,0">
                         <StackPanel>
                             <TextBlock Text="Ключ доступа" Style="{StaticResource CardTitle}" />
                             <TextBox x:Name="TxtAccessKey" Style="{StaticResource Field}" Margin="0,10,0,0"

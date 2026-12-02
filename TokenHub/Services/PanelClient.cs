@@ -73,6 +73,12 @@ public static class PanelClient
     /// <summary>True once the panel refused the access key, so the app can lock itself.</summary>
     public static bool Denied { get; private set; }
 
+    /// <summary>
+    /// True when the panel says the key itself is unknown (deleted or never valid). Only
+    /// then does the app ask for a key again; a disabled key keeps working state and waits.
+    /// </summary>
+    public static bool KeyUnknown { get; private set; }
+
     public static string? LastError { get; private set; }
 
     /// <summary>Raised after a sync or a failed sync so the window can redraw.</summary>
@@ -137,8 +143,9 @@ public static class PanelClient
                 or System.Net.HttpStatusCode.Forbidden)
             {
                 Denied = true;
+                KeyUnknown = response.StatusCode == System.Net.HttpStatusCode.Unauthorized;
                 settings.PanelBlocked = true;
-                LastError = "Доступ отозван";
+                LastError = KeyUnknown ? "Ключ удалён" : "Доступ отключён";
                 Changed?.Invoke();
                 return null;
             }
@@ -151,6 +158,7 @@ public static class PanelClient
             }
 
             Denied = false;
+            KeyUnknown = false;
             settings.PanelBlocked = false;
             LastError = null;
             Latest = Parse(text);
@@ -175,6 +183,7 @@ public static class PanelClient
         settings.AccessLabel = string.Empty;
         Latest = null;
         Denied = false;
+        KeyUnknown = false;
         LastError = null;
     }
 
