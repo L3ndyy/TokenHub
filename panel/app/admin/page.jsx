@@ -34,8 +34,15 @@ const when = (value) =>
       })
     : "—";
 
-const maskKey = (value) =>
-  value && value.length > 14 ? `${value.slice(0, 8)}…${value.slice(-4)}` : value || "—";
+const maskHint = (hint) => (hint ? `••••${hint}` : "••••");
+
+const quotaText = (row) => {
+  const parts = [];
+  if (row.models) parts.push(`модели: ${row.models}`);
+  if (row.daily_limit > 0) parts.push(`${row.daily_limit}/день`);
+  if (row.expires_at) parts.push(`до ${new Date(row.expires_at).toLocaleDateString("ru-RU")}`);
+  return parts.length ? parts.join(" · ") : "без ограничений";
+};
 
 export default async function AdminPage({ searchParams }) {
   const params = await searchParams;
@@ -85,14 +92,14 @@ export default async function AdminPage({ searchParams }) {
   );
   const poolKeys = await query(
     `select p.*, (select count(*) from key_assignments x where x.pool_key_id = p.id)::int as assigned_count
-       from key_pool p
+       from private.key_pool p
       order by p.created_at desc
       limit 500`,
   );
   const assignments = await query(
-    `select s.id, p.label as pool_label, p.provider, p.key_plain, a.label as access_label
+    `select s.id, p.label as pool_label, p.provider, p.hint, a.label as access_label
        from key_assignments s
-       join key_pool p on p.id = s.pool_key_id
+       join private.key_pool p on p.id = s.pool_key_id
        join access_keys a on a.id = s.access_key_id
       order by a.label, p.created_at`,
   );
@@ -282,20 +289,24 @@ export default async function AdminPage({ searchParams }) {
               <th>Ключ</th>
               <th>Провайдер</th>
               <th>Выдан аккаунтам</th>
+              <th>Ограничения</th>
               <th>Статус</th>
               <th />
             </tr>
           </thead>
           <tbody>
-            {poolKeys.map((row) => (
+            {poolKeys.map((row) => {
+              const expired = row.expires_at && new Date(row.expires_at) < new Date();
+              return (
               <tr key={row.id}>
                 <td>{row.label}</td>
-                <td className="mono">{maskKey(row.key_plain)}</td>
+                <td className="mono">{maskHint(row.hint)}</td>
                 <td className="mono">{row.provider}</td>
                 <td>{row.assigned_count}</td>
+                <td className="hint">{quotaText(row)}</td>
                 <td>
-                  <span className={row.enabled ? "pill ok" : "pill off"}>
-                    {row.enabled ? "работает" : "выключен"}
+                  <span className={row.enabled && !expired ? "pill ok" : "pill off"}>
+                    {expired ? "истёк" : row.enabled ? "работает" : "выключен"}
                   </span>
                 </td>
                 <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
@@ -313,10 +324,11 @@ export default async function AdminPage({ searchParams }) {
                   </form>
                 </td>
               </tr>
-            ))}
+              );
+            })}
             {poolKeys.length === 0 && (
               <tr>
-                <td colSpan={6} className="hint">
+                <td colSpan={7} className="hint">
                   Хранилище пустое — добавьте ключ Token Hub ниже.
                 </td>
               </tr>
@@ -339,6 +351,18 @@ export default async function AdminPage({ searchParams }) {
           <label className="field" style={{ flex: "2 1 320px" }}>
             Ключ
             <input name="key" required autoComplete="off" placeholder="thk_..." />
+          </label>
+          <label className="field" style={{ flex: "0 0 170px" }}>
+            Действует до
+            <input type="date" name="expires_at" />
+          </label>
+          <label className="field" style={{ flex: "0 0 150px" }}>
+            Запросов в день
+            <input type="number" name="daily_limit" min="0" step="1" placeholder="0 = без лимита" />
+          </label>
+          <label className="field" style={{ flex: "1 1 220px" }}>
+            Модели (через запятую)
+            <input name="models" placeholder="пусто = все" />
           </label>
           <button className="primary" type="submit">
             Добавить в хранилище
@@ -366,7 +390,7 @@ export default async function AdminPage({ searchParams }) {
               <tr key={row.id}>
                 <td>{row.access_label}</td>
                 <td className="mono">
-                  {row.pool_label} · {maskKey(row.key_plain)}
+                  {row.pool_label} · {maskHint(row.hint)}
                 </td>
                 <td style={{ textAlign: "right" }}>
                   <form className="inline" action={unassignKey}>
@@ -403,14 +427,11 @@ export default async function AdminPage({ searchParams }) {
             </select>
           </label>
           <label className="field" style={{ flex: "1 1 260px" }}>
-            Ключ из хранилища
-            <select name="pool_key_id" required defaultValue="">
-              <option value="" disabled>
-                Выберите ключ
-              </option>
+            Ключи из хранилища (можно несколько)
+            <select name="pool_key_id" required multiple size={Math.min(6, Math.max(3, poolKeys.length))}>
               {poolKeys.map((row) => (
                 <option key={row.id} value={row.id}>
-                  {row.label} · {maskKey(row.key_plain)}
+                  {row.label} · {maskHint(row.hint)}
                 </option>
               ))}
             </select>
