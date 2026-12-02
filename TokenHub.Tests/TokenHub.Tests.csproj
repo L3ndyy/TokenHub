@@ -27,5 +27,6 @@
     <Compile Include="..\TokenHub\Services\Palette.cs" Link="Palette.cs" />
     <Compile Include="..\TokenHub\Services\ProxySeed.cs" Link="ProxySeed.cs" />
     <Compile Include="..\TokenHub\Services\PanelClient.cs" Link="PanelClient.cs" />
+    <Compile Include="..\TokenHub\Services\Updater.cs" Link="Updater.cs" />
   </ItemGroup>
 </Project>

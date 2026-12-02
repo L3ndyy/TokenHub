@@ -222,7 +222,7 @@ public partial class MainWindow
         var answer = MessageBox.Show(
             this,
             $"Доступна версия {info.Version} (у вас {Updater.CurrentVersion}).\n\n" +
-            "Скачать и запустить установщик? Программа закроется и обновится.",
+            "Скачать и обновить сейчас? Программа обновится и запустится заново.",
             "Обновление",
             MessageBoxButton.YesNo,
             MessageBoxImage.Question);

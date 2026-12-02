@@ -171,6 +171,8 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: installer/dist/TokenHub-Setup-*.exe
+          files: |
+            installer/dist/TokenHub-Setup-*.exe
+            installer/dist/TokenHub-*.zip
           generate_release_notes: true
           fail_on_unmatched_files: true
