@@ -19,6 +19,9 @@ public sealed record UpdateInfo(
     string? SelfUrl = null,
     long SelfSizeBytes = 0);
 
+/// <summary>A chunk of a download: bytes so far and the whole size when known.</summary>
+public sealed record DownloadProgress(long Received, long Total);
+
 /// <summary>
 /// Looks up the newest published build on GitHub Releases and, when the user asks,
 /// downloads it. A build that carries a self-update archive quietly replaces its own exe
@@ -160,7 +163,10 @@ public static class Updater
     }
 
     /// <summary>Downloads the installer into %TEMP% and starts it, returning its path.</summary>
-    public static async Task<string> DownloadAndRunAsync(UpdateInfo info, CancellationToken token = default)
+    public static async Task<string> DownloadAndRunAsync(
+        UpdateInfo info,
+        IProgress<DownloadProgress>? progress = null,
+        CancellationToken token = default)
     {
         if (string.IsNullOrWhiteSpace(info.DownloadUrl))
         {
@@ -172,9 +178,10 @@ public static class Updater
         using (var response = await Http.GetAsync(info.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, token))
         {
             response.EnsureSuccessStatusCode();
+            long total = response.Content.Headers.ContentLength ?? info.SizeBytes;
             await using var source = await response.Content.ReadAsStreamAsync(token);
             await using var target = File.Create(path);
-            await source.CopyToAsync(target, token);
+            await CopyAsync(source, target, total, progress, token);
         }
 
         Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
@@ -182,7 +189,10 @@ public static class Updater
     }
 
     /// <summary>Downloads the self-update archive and unpacks the new TokenHub.exe from it.</summary>
-    public static async Task<string> DownloadSelfAsync(UpdateInfo info, CancellationToken token = default)
+    public static async Task<string> DownloadSelfAsync(
+        UpdateInfo info,
+        IProgress<DownloadProgress>? progress = null,
+        CancellationToken token = default)
     {
         if (string.IsNullOrWhiteSpace(info.SelfUrl))
         {
@@ -194,9 +204,10 @@ public static class Updater
         using (var response = await Http.GetAsync(info.SelfUrl, HttpCompletionOption.ResponseHeadersRead, token))
         {
             response.EnsureSuccessStatusCode();
+            long total = response.Content.Headers.ContentLength ?? info.SelfSizeBytes;
             await using var source = await response.Content.ReadAsStreamAsync(token);
             await using var target = File.Create(archive);
-            await source.CopyToAsync(target, token);
+            await CopyAsync(source, target, total, progress, token);
         }
 
         string folder = Path.Combine(Path.GetTempPath(), $"TokenHub-{info.Version}-new");
@@ -215,6 +226,28 @@ public static class Updater
         }
 
         return exe;
+    }
+
+    /// <summary>Copies a stream in chunks and reports progress so the window can show it.</summary>
+    private static async Task CopyAsync(
+        Stream source,
+        Stream target,
+        long total,
+        IProgress<DownloadProgress>? progress,
+        CancellationToken token)
+    {
+        var buffer = new byte[81920];
+        long received = 0;
+        int read;
+
+        while ((read = await source.ReadAsync(buffer, token)) > 0)
+        {
+            await target.WriteAsync(buffer.AsMemory(0, read), token);
+            received += read;
+            progress?.Report(new DownloadProgress(received, total));
+        }
+
+        progress?.Report(new DownloadProgress(received, total));
     }
 
     /// <summary>The folder the running build lives in.</summary>
