@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { hashAccessKey, newAccessKey, query } from "../../lib/db";
+import { encryptSecret, keyHint } from "../../lib/secrets";
 import {
   cookieName,
   isAdmin,
@@ -100,14 +101,27 @@ export async function createPoolKey(formData) {
   const provider = text(formData, "provider", 32) === "nvidia" ? "nvidia" : "tokenharbor";
   const key = text(formData, "key", 400);
   const label = text(formData, "label", 120) || "Ключ Token Hub";
+  const models = text(formData, "models", 400);
+  const dailyLimit = Math.max(0, Number.parseInt(text(formData, "daily_limit", 10) || "0", 10) || 0);
+  const expiresRaw = text(formData, "expires_at", 40);
+  const expires = expiresRaw ? new Date(expiresRaw) : null;
 
   if (key.length < 8) {
     redirect("/admin?error=pool");
   }
 
   await query(
-    `insert into key_pool (provider, key_plain, label) values ($1, $2, $3)`,
-    [provider, key, label],
+    `insert into private.key_pool (provider, key_cipher, label, hint, expires_at, daily_limit, models)
+     values ($1, $2, $3, $4, $5, $6, $7)`,
+    [
+      provider,
+      encryptSecret(key),
+      label,
+      keyHint(key),
+      expires && !Number.isNaN(expires.getTime()) ? expires.toISOString() : null,
+      dailyLimit,
+      models,
+    ],
   );
 
   revalidatePath("/admin");
@@ -116,7 +130,7 @@ export async function createPoolKey(formData) {
 
 export async function togglePoolKey(formData) {
   await requireAdmin();
-  await query(`update key_pool set enabled = not enabled where id = $1`, [
+  await query(`update private.key_pool set enabled = not enabled where id = $1`, [
     text(formData, "id", 40),
   ]);
   revalidatePath("/admin");
@@ -124,24 +138,29 @@ export async function togglePoolKey(formData) {
 
 export async function deletePoolKey(formData) {
   await requireAdmin();
-  await query(`delete from key_pool where id = $1`, [text(formData, "id", 40)]);
+  await query(`delete from private.key_pool where id = $1`, [text(formData, "id", 40)]);
   revalidatePath("/admin");
 }
 
 export async function assignKey(formData) {
   await requireAdmin();
 
-  const poolKeyId = text(formData, "pool_key_id", 40);
+  const poolKeyIds = formData
+    .getAll("pool_key_id")
+    .map((value) => String(value))
+    .filter(Boolean);
   const accessKeyId = text(formData, "access_key_id", 40);
-  if (!poolKeyId || !accessKeyId) {
+  if (poolKeyIds.length === 0 || !accessKeyId) {
     redirect("/admin?error=assign");
   }
 
-  await query(
-    `insert into key_assignments (pool_key_id, access_key_id) values ($1, $2)
-     on conflict (pool_key_id, access_key_id) do nothing`,
-    [poolKeyId, accessKeyId],
-  );
+  for (const poolKeyId of poolKeyIds) {
+    await query(
+      `insert into key_assignments (pool_key_id, access_key_id) values ($1, $2)
+       on conflict (pool_key_id, access_key_id) do nothing`,
+      [poolKeyId, accessKeyId],
+    );
+  }
 
   revalidatePath("/admin");
   redirect("/admin?section=pool");

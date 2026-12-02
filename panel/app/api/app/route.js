@@ -1,5 +1,6 @@
 import { normaliseFingerprint, query } from "../../../lib/db";
 import { hashAccessKey } from "../../../lib/db";
+import { decryptSecret } from "../../../lib/secrets";
 
 export const dynamic = "force-dynamic";
 
@@ -65,15 +66,35 @@ export async function POST(request) {
   }
 
   // Keys the administrator handed to this installation. They travel encrypted and are
-  // never shown in the app: the pool uses them, the person cannot copy them.
+  // never shown in the app: the pool uses them, the person cannot copy them. A key whose
+  // expiry has passed is no longer delivered, which is the auto-revoke.
   const handed = await query(
-    `select p.id, p.provider, p.key_plain, p.label
+    `select p.id, p.provider, p.key_cipher, p.label, p.daily_limit, p.models, p.expires_at
        from key_assignments a
-       join key_pool p on p.id = a.pool_key_id
-      where a.access_key_id = $1 and p.enabled
+       join private.key_pool p on p.id = a.pool_key_id
+      where a.access_key_id = $1
+        and p.enabled
+        and (p.expires_at is null or p.expires_at > now())
       order by p.created_at`,
     [access.id],
   );
+
+  const delivered = [];
+  for (const item of handed) {
+    try {
+      delivered.push({
+        id: item.id,
+        provider: item.provider,
+        key: decryptSecret(item.key_cipher),
+        label: item.label,
+        dailyLimit: item.daily_limit,
+        models: item.models,
+        expiresAt: item.expires_at,
+      });
+    } catch {
+      // A key that cannot be decrypted is not sent; the admin panel flags it as broken.
+    }
+  }
 
   const messages = await query(
     `select id, title, body, severity, created_at
@@ -96,12 +117,7 @@ export async function POST(request) {
     ok: true,
     label: access.label,
     states,
-    handed: handed.map((k) => ({
-      id: k.id,
-      provider: k.provider,
-      key: k.key_plain,
-      label: k.label,
-    })),
+    handed: delivered,
     messages: messages.map((m) => ({
       id: m.id,
       title: m.title,
