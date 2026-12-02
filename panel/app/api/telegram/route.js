@@ -1,0 +1,393 @@
+import { hashAccessKey, newAccessKey, query } from "../../../lib/db";
+import { encryptSecret, keyHint } from "../../../lib/secrets";
+
+// Telegram admin bot for the panel. Telegram calls this webhook; every update is checked
+// against the shared secret header and the single admin user id, so a stranger who finds
+// the URL can do nothing.
+export const dynamic = "force-dynamic";
+
+const TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? "";
+const ADMIN_ID = Number(process.env.TELEGRAM_ADMIN_ID ?? "0");
+const WEBHOOK_SECRET = process.env.TELEGRAM_WEBHOOK_SECRET ?? "";
+
+async function telegram(method, payload) {
+  const response = await fetch(`https://api.telegram.org/bot${TOKEN}/${method}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return response.json().catch(() => ({}));
+}
+
+const keyboard = (rows) => ({ inline_keyboard: rows });
+
+const esc = (value) =>
+  String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+
+function reply(chatId, text, rows) {
+  return telegram("sendMessage", {
+    chat_id: chatId,
+    text,
+    parse_mode: "HTML",
+    disable_web_page_preview: true,
+    ...(rows ? { reply_markup: keyboard(rows) } : {}),
+  });
+}
+
+function edit(chatId, messageId, text, rows) {
+  return telegram("editMessageText", {
+    chat_id: chatId,
+    message_id: messageId,
+    text,
+    parse_mode: "HTML",
+    disable_web_page_preview: true,
+    ...(rows ? { reply_markup: keyboard(rows) } : {}),
+  });
+}
+
+const menuRows = [
+  [{ text: "👤 Аккаунты", callback_data: "accs" }, { text: "🗄 Хранилище", callback_data: "pool" }],
+  [{ text: "📊 Статистика", callback_data: "stats" }, { text: "🔄 Версии", callback_data: "vers" }],
+  [{ text: "✉️ Сообщение всем", callback_data: "msg" }],
+];
+
+const mainMenu = (chatId) => reply(chatId, "<b>Token Hub</b>\nУправление панелью", menuRows);
+
+async function sendAccounts(chatId, messageId) {
+  const rows = await query(
+    `select id, label, enabled, app_version, last_seen_at from access_keys order by created_at desc`,
+  );
+
+  const buttons = rows.map((row) => [
+    { text: `${row.enabled ? "🟢" : "🔴"} ${row.label}`, callback_data: `acc:key:${row.id}` },
+    { text: row.enabled ? "⏻ выкл" : "⏻ вкл", callback_data: `acc:toggle:${row.id}` },
+    { text: "🗑", callback_data: `acc:del:${row.id}` },
+  ]);
+  buttons.push([{ text: "➕ Новый аккаунт", callback_data: "acc:new" }]);
+  buttons.push([{ text: "« Меню", callback_data: "menu" }]);
+
+  const text = rows.length
+    ? `<b>Аккаунты</b> (${rows.filter((r) => r.enabled).length}/${rows.length} включено)`
+    : "<b>Аккаунтов нет</b>";
+
+  if (messageId) {
+    await edit(chatId, messageId, text, buttons);
+  } else {
+    await reply(chatId, text, buttons);
+  }
+}
+
+async function sendPool(chatId, messageId) {
+  const rows = await query(
+    `select p.id, p.label, p.provider, p.hint, p.enabled, p.daily_limit, p.expires_at,
+            (select count(*) from key_assignments a where a.pool_key_id = p.id)::int as assigned
+       from private.key_pool p
+      order by p.created_at desc`,
+  );
+
+  const buttons = rows.map((row) => [
+    { text: `${row.enabled ? "🟢" : "🔴"} ${row.label} ••••${row.hint}`, callback_data: `pool:info:${row.id}` },
+    { text: "⏻", callback_data: `pool:toggle:${row.id}` },
+    { text: "📤", callback_data: `pool:assign:${row.id}` },
+    { text: "🗑", callback_data: `pool:del:${row.id}` },
+  ]);
+  buttons.push([{ text: "➕ Добавить ключ", callback_data: "pool:new" }]);
+  buttons.push([{ text: "« Меню", callback_data: "menu" }]);
+
+  const text = rows.length
+    ? `<b>Хранилище</b> (${rows.length} ключей)`
+    : "<b>Хранилище пустое</b>";
+
+  if (messageId) {
+    await edit(chatId, messageId, text, buttons);
+  } else {
+    await reply(chatId, text, buttons);
+  }
+}
+
+async function sendStats(chatId, messageId) {
+  const accounts = await query(
+    `select count(*)::int total,
+            count(*) filter (where enabled)::int enabled,
+            count(*) filter (where last_seen_at > now() - interval '2 minutes')::int online
+       from access_keys`,
+  );
+  const pool = await query(
+    `select count(*)::int total, count(*) filter (where enabled)::int enabled from private.key_pool`,
+  );
+  const usage = await query(
+    `select coalesce(sum(requests_today), 0)::int today,
+            coalesce(sum(failures_total), 0)::int failures
+       from key_assignments
+      where counter_date = current_date`,
+  );
+
+  const a = accounts[0];
+  const p = pool[0];
+  const u = usage[0];
+  const text =
+    `<b>Статистика</b>\n` +
+    `Аккаунты: ${a.enabled}/${a.total} включено, ${a.online} онлайн\n` +
+    `Хранилище: ${p.enabled}/${p.total} работает\n` +
+    `Сегодня: ${u.today} запросов, ${u.failures} ошибок`;
+
+  const rows = [[{ text: "« Меню", callback_data: "menu" }]];
+  if (messageId) {
+    await edit(chatId, messageId, text, rows);
+  } else {
+    await reply(chatId, text, rows);
+  }
+}
+
+async function sendVersions(chatId, messageId) {
+  const rows = await query(
+    `select coalesce(app_version, 'неизвестно') as version, count(*)::int n
+       from access_keys group by 1 order by n desc`,
+  );
+  const text = rows.length
+    ? `<b>Версии</b>\n` + rows.map((r) => `${r.version}: ${r.n}`).join("\n")
+    : "<b>Версии</b>\nПока нет данных";
+  const buttons = [[{ text: "« Меню", callback_data: "menu" }]];
+  if (messageId) {
+    await edit(chatId, messageId, text, buttons);
+  } else {
+    await reply(chatId, text, buttons);
+  }
+}
+
+async function showKey(chatId, id) {
+  const rows = await query(`select label, key_plain, enabled from access_keys where id = $1`, [id]);
+  if (!rows.length) {
+    return reply(chatId, "Аккаунт не найден.");
+  }
+  const row = rows[0];
+  await reply(
+    chatId,
+    `<b>${esc(row.label)}</b> (${row.enabled ? "включён" : "выключен"})\n<code>${row.key_plain ?? "(ключ недоступен)"}</code>`,
+    [[{ text: "« Аккаунты", callback_data: "accs" }]],
+  );
+}
+
+async function assignPicker(chatId, messageId, poolId) {
+  const accounts = await query(`select id, label, enabled from access_keys order by label`);
+  const buttons = accounts.map((row) => [
+    { text: `${row.enabled ? "🟢" : "🔴"} ${row.label}`, callback_data: `pool:do:${poolId}:${row.id}` },
+  ]);
+  buttons.push([{ text: "« Хранилище", callback_data: "pool" }]);
+  const text = "Кому выдать этот ключ?";
+  if (messageId) {
+    await edit(chatId, messageId, text, buttons);
+  } else {
+    await reply(chatId, text, buttons);
+  }
+}
+
+async function createAccount(chatId, label) {
+  const name = label?.trim().slice(0, 120) || "Ключ доступа";
+  const key = newAccessKey();
+  await query(
+    `insert into access_keys (key_hash, hint, label, key_plain) values ($1, $2, $3, $4)`,
+    [hashAccessKey(key), key.slice(-4), name, key],
+  );
+  await reply(
+    chatId,
+    `<b>Аккаунт «${esc(name)}»</b>\nКлюч доступа (передайте владельцу):\n<code>${key}</code>`,
+    [[{ text: "« Аккаунты", callback_data: "accs" }]],
+  );
+}
+
+async function addPoolKey(chatId, args) {
+  const [labelPart, keyPart, providerPart] = args.split("|").map((part) => part?.trim());
+  if (!keyPart || keyPart.length < 8) {
+    return reply(chatId, "Формат: <code>/addkey Название | thk_ключ</code>");
+  }
+  const provider = providerPart === "nvidia" ? "nvidia" : "tokenharbor";
+  await query(
+    `insert into private.key_pool (provider, key_cipher, label, hint) values ($1, $2, $3, $4)`,
+    [provider, encryptSecret(keyPart), labelPart || "Ключ Token Hub", keyHint(keyPart)],
+  );
+  await reply(chatId, `Ключ <b>${esc(labelPart || "Ключ Token Hub")}</b> добавлен в хранилище.`, [
+    [{ text: "« Хранилище", callback_data: "pool" }],
+  ]);
+}
+
+async function broadcast(chatId, text) {
+  const body = text?.trim();
+  if (!body) {
+    return reply(chatId, "Формат: <code>/msg текст сообщения</code>");
+  }
+  const title = body.length > 80 ? `${body.slice(0, 77)}...` : body;
+  await query(
+    `insert into messages (title, body, severity, active) values ($1, $2, 'info', true)`,
+    [title, body],
+  );
+  await reply(chatId, "Сообщение отправлено во все приложения.", [
+    [{ text: "« Меню", callback_data: "menu" }],
+  ]);
+}
+
+async function handleCallback(callback) {
+  const chatId = callback.message?.chat?.id;
+  const messageId = callback.message?.message_id;
+  const data = String(callback.data ?? "");
+  await telegram("answerCallbackQuery", { callback_query_id: callback.id });
+  if (!chatId) {
+    return;
+  }
+
+  const [area, action, a, b] = data.split(":");
+
+  if (data === "menu") {
+    return mainMenu(chatId);
+  }
+  if (data === "accs") {
+    return sendAccounts(chatId, messageId);
+  }
+  if (data === "pool") {
+    return sendPool(chatId, messageId);
+  }
+  if (data === "stats") {
+    return sendStats(chatId, messageId);
+  }
+  if (data === "vers") {
+    return sendVersions(chatId, messageId);
+  }
+  if (data === "msg") {
+    return reply(chatId, "Отправьте: <code>/msg текст сообщения</code> — увидят все приложения.");
+  }
+  if (data === "acc:new") {
+    return reply(chatId, "Отправьте: <code>/newacc Название</code> — бот выдаст ключ доступа.");
+  }
+  if (data === "pool:new") {
+    return reply(chatId, "Отправьте: <code>/addkey Название | thk_ключ</code>");
+  }
+
+  if (area === "acc") {
+    if (action === "key") {
+      return showKey(chatId, a);
+    }
+    if (action === "toggle") {
+      await query(`update access_keys set enabled = not enabled where id = $1`, [a]);
+      return sendAccounts(chatId, messageId);
+    }
+    if (action === "del") {
+      await query(`delete from access_keys where id = $1`, [a]);
+      return sendAccounts(chatId, messageId);
+    }
+  }
+
+  if (area === "pool") {
+    if (action === "info") {
+      const rows = await query(
+        `select label, provider, hint, enabled, daily_limit, models, expires_at,
+                (select count(*) from key_assignments x where x.pool_key_id = p.id)::int as assigned
+           from private.key_pool p where p.id = $1`,
+        [a],
+      );
+      const row = rows[0];
+      if (!row) {
+        return reply(chatId, "Ключ не найден.");
+      }
+      const limits = [
+        row.daily_limit > 0 ? `${row.daily_limit}/день` : null,
+        row.models ? `модели: ${row.models}` : null,
+        row.expires_at ? `до ${new Date(row.expires_at).toLocaleDateString("ru-RU")}` : null,
+      ].filter(Boolean).join(" · ") || "без ограничений";
+      return reply(
+        chatId,
+        `<b>${esc(row.label)}</b> ••••${row.hint}\n${row.provider} · ${row.enabled ? "включён" : "выключен"}\nВыдан: ${row.assigned}\n${limits}`,
+        [[{ text: "« Хранилище", callback_data: "pool" }]],
+      );
+    }
+    if (action === "toggle") {
+      await query(`update private.key_pool set enabled = not enabled where id = $1`, [a]);
+      return sendPool(chatId, messageId);
+    }
+    if (action === "del") {
+      await query(`delete from private.key_pool where id = $1`, [a]);
+      return sendPool(chatId, messageId);
+    }
+    if (action === "assign") {
+      return assignPicker(chatId, messageId, a);
+    }
+    if (action === "do") {
+      await query(
+        `insert into key_assignments (pool_key_id, access_key_id) values ($1, $2)
+         on conflict (pool_key_id, access_key_id) do nothing`,
+        [a, b],
+      );
+      return reply(chatId, "Ключ выдан аккаунту.", [[{ text: "« Хранилище", callback_data: "pool" }]]);
+    }
+  }
+}
+
+async function handleMessage(message) {
+  const chatId = message.chat?.id;
+  const text = String(message.text ?? "").trim();
+  if (!chatId || !text) {
+    return;
+  }
+
+  if (text.startsWith("/start") || text.startsWith("/menu")) {
+    return mainMenu(chatId);
+  }
+  if (text.startsWith("/newacc")) {
+    return createAccount(chatId, text.slice("/newacc".length));
+  }
+  if (text.startsWith("/addkey")) {
+    return addPoolKey(chatId, text.slice("/addkey".length));
+  }
+  if (text.startsWith("/msg")) {
+    return broadcast(chatId, text.slice("/msg".length));
+  }
+  if (text.startsWith("/stats")) {
+    return sendStats(chatId, null);
+  }
+
+  return mainMenu(chatId);
+}
+
+export async function POST(request) {
+  if (!TOKEN || !ADMIN_ID) {
+    return Response.json({ ok: false, error: "bot_not_configured" }, { status: 503 });
+  }
+
+  if (WEBHOOK_SECRET && request.headers.get("x-telegram-bot-api-secret-token") !== WEBHOOK_SECRET) {
+    return Response.json({ ok: false }, { status: 401 });
+  }
+
+  let update;
+  try {
+    update = await request.json();
+  } catch {
+    return Response.json({ ok: false }, { status: 400 });
+  }
+
+  const from = update.message?.from ?? update.callback_query?.from;
+  if (!from || Number(from.id) !== ADMIN_ID) {
+    // Not the administrator: acknowledge and do nothing.
+    return Response.json({ ok: true });
+  }
+
+  try {
+    if (update.callback_query) {
+      await handleCallback(update.callback_query);
+    } else if (update.message) {
+      await handleMessage(update.message);
+    }
+  } catch (error) {
+    const chatId = update.message?.chat?.id ?? update.callback_query?.message?.chat?.id;
+    if (chatId) {
+      await reply(chatId, `Ошибка: <code>${String(error?.message ?? error)}</code>`);
+    }
+  }
+
+  return Response.json({ ok: true });
+}
+
+export async function GET() {
+  return Response.json({ ok: true, bot: Boolean(TOKEN) });
+}
