@@ -114,10 +114,10 @@ public partial class MainWindow
             return;
         }
 
-        var before = App.Settings.Keys.Select(k => (k.Id, k.Enabled)).ToList();
+        var before = App.Settings.Keys.Select(k => (k.Id, k.Enabled, k.Key)).ToList();
         bool blockedBefore = App.Settings.PanelBlocked;
         await PanelClient.SyncAsync(App.Settings, Updater.CurrentVersion);
-        var after = App.Settings.Keys.Select(k => (k.Id, k.Enabled)).ToList();
+        var after = App.Settings.Keys.Select(k => (k.Id, k.Enabled, k.Key)).ToList();
 
         if (!before.SequenceEqual(after) || blockedBefore != App.Settings.PanelBlocked)
         {

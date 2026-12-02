@@ -2,10 +2,13 @@ import { cookies } from "next/headers";
 import { query } from "../../lib/db";
 import { isAdmin } from "../../lib/auth";
 import {
+  assignKey,
   createAccessKey,
+  createPoolKey,
   deleteAccessKey,
   deleteApiKey,
   deleteMessage,
+  deletePoolKey,
   deleteSkill,
   login,
   logout,
@@ -14,7 +17,9 @@ import {
   toggleAccessKey,
   toggleApiKey,
   toggleMessage,
+  togglePoolKey,
   toggleSkill,
+  unassignKey,
 } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -28,6 +33,9 @@ const when = (value) =>
         minute: "2-digit",
       })
     : "—";
+
+const maskKey = (value) =>
+  value && value.length > 14 ? `${value.slice(0, 8)}…${value.slice(-4)}` : value || "—";
 
 export default async function AdminPage({ searchParams }) {
   const params = await searchParams;
@@ -74,6 +82,19 @@ export default async function AdminPage({ searchParams }) {
        join access_keys a on a.id = k.access_key_id
       order by k.last_seen_at desc
       limit 500`,
+  );
+  const poolKeys = await query(
+    `select p.*, (select count(*) from key_assignments x where x.pool_key_id = p.id)::int as assigned_count
+       from key_pool p
+      order by p.created_at desc
+      limit 500`,
+  );
+  const assignments = await query(
+    `select s.id, p.label as pool_label, p.provider, p.key_plain, a.label as access_label
+       from key_assignments s
+       join key_pool p on p.id = s.pool_key_id
+       join access_keys a on a.id = s.access_key_id
+      order by a.label, p.created_at`,
   );
   const messages = await query(
     `select m.*, a.label as target_label
@@ -246,6 +267,158 @@ export default async function AdminPage({ searchParams }) {
             )}
           </tbody>
         </table>
+      </section>
+
+      <section>
+        <h2>Хранилище ключей</h2>
+        <p className="hint" style={{ marginTop: -6 }}>
+          Здесь лежат настоящие ключи Token Hub. Панель выдаёт нужные ключи аккаунтам, а
+          приложение забирает их и использует, не показывая владельцу.
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>Название</th>
+              <th>Ключ</th>
+              <th>Провайдер</th>
+              <th>Выдан аккаунтам</th>
+              <th>Статус</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {poolKeys.map((row) => (
+              <tr key={row.id}>
+                <td>{row.label}</td>
+                <td className="mono">{maskKey(row.key_plain)}</td>
+                <td className="mono">{row.provider}</td>
+                <td>{row.assigned_count}</td>
+                <td>
+                  <span className={row.enabled ? "pill ok" : "pill off"}>
+                    {row.enabled ? "работает" : "выключен"}
+                  </span>
+                </td>
+                <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                  <form className="inline" action={togglePoolKey}>
+                    <input type="hidden" name="id" value={row.id} />
+                    <button className="ghost" type="submit">
+                      {row.enabled ? "Выключить" : "Включить"}
+                    </button>
+                  </form>{" "}
+                  <form className="inline" action={deletePoolKey}>
+                    <input type="hidden" name="id" value={row.id} />
+                    <button className="danger" type="submit">
+                      Удалить
+                    </button>
+                  </form>
+                </td>
+              </tr>
+            ))}
+            {poolKeys.length === 0 && (
+              <tr>
+                <td colSpan={6} className="hint">
+                  Хранилище пустое — добавьте ключ Token Hub ниже.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+
+        <form action={createPoolKey} className="row" style={{ marginTop: 14 }}>
+          <label className="field" style={{ flex: "1 1 220px" }}>
+            Название
+            <input name="label" placeholder="Например, ключ с оплаченным планом" />
+          </label>
+          <label className="field" style={{ flex: "0 0 160px" }}>
+            Провайдер
+            <select name="provider" defaultValue="tokenharbor">
+              <option value="tokenharbor">Token Hub</option>
+              <option value="nvidia">NVIDIA</option>
+            </select>
+          </label>
+          <label className="field" style={{ flex: "2 1 320px" }}>
+            Ключ
+            <input name="key" required autoComplete="off" placeholder="thk_..." />
+          </label>
+          <button className="primary" type="submit">
+            Добавить в хранилище
+          </button>
+        </form>
+      </section>
+
+      <section>
+        <h2>Выдача ключей</h2>
+        <p className="hint" style={{ marginTop: -6 }}>
+          Выберите аккаунт и ключ из хранилища — приложение получит его при следующей
+          синхронизации. Владелец увидит ключ как «выдан панелью» и не сможет его скопировать.
+        </p>
+
+        <table>
+          <thead>
+            <tr>
+              <th>Аккаунт</th>
+              <th>Ключ</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {assignments.map((row) => (
+              <tr key={row.id}>
+                <td>{row.access_label}</td>
+                <td className="mono">
+                  {row.pool_label} · {maskKey(row.key_plain)}
+                </td>
+                <td style={{ textAlign: "right" }}>
+                  <form className="inline" action={unassignKey}>
+                    <input type="hidden" name="id" value={row.id} />
+                    <button className="danger" type="submit">
+                      Убрать
+                    </button>
+                  </form>
+                </td>
+              </tr>
+            ))}
+            {assignments.length === 0 && (
+              <tr>
+                <td colSpan={3} className="hint">
+                  Пока никому ничего не выдано.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+
+        <form action={assignKey} className="row" style={{ marginTop: 14 }}>
+          <label className="field" style={{ flex: "1 1 260px" }}>
+            Аккаунт
+            <select name="access_key_id" required defaultValue="">
+              <option value="" disabled>
+                Выберите аккаунт
+              </option>
+              {accessKeys.map((row) => (
+                <option key={row.id} value={row.id}>
+                  {row.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field" style={{ flex: "1 1 260px" }}>
+            Ключ из хранилища
+            <select name="pool_key_id" required defaultValue="">
+              <option value="" disabled>
+                Выберите ключ
+              </option>
+              {poolKeys.map((row) => (
+                <option key={row.id} value={row.id}>
+                  {row.label} · {maskKey(row.key_plain)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button className="primary" type="submit">
+            Выдать
+          </button>
+        </form>
       </section>
 
       <section>

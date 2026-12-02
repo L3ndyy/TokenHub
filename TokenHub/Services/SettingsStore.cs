@@ -52,6 +52,17 @@ public sealed class ApiKeyEntry
 
     public bool Enabled { get; set; } = true;
 
+    /// <summary>
+    /// Id of the pool key in the admin panel when the administrator handed this key to
+    /// this installation. Such a key is controlled by the panel: it cannot be shown,
+    /// copied, switched off, deleted or exported from the app.
+    /// </summary>
+    public string? PanelId { get; set; }
+
+    /// <summary>True when the key came from the panel rather than from this person.</summary>
+    [JsonIgnore]
+    public bool Managed => !string.IsNullOrEmpty(PanelId);
+
     /// <summary>Set when Token Harbor answered "invalid_api_key". Cleared by a successful check.</summary>
     public bool Invalid { get; set; }
 

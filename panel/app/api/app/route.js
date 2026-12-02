@@ -57,6 +57,17 @@ export async function POST(request) {
     states[fingerprint] = saved[0].enabled;
   }
 
+  // Keys the administrator handed to this installation. They travel encrypted and are
+  // never shown in the app: the pool uses them, the person cannot copy them.
+  const handed = await query(
+    `select p.id, p.provider, p.key_plain, p.label
+       from key_assignments a
+       join key_pool p on p.id = a.pool_key_id
+      where a.access_key_id = $1 and p.enabled
+      order by p.created_at`,
+    [access.id],
+  );
+
   const messages = await query(
     `select id, title, body, severity, created_at
        from messages
@@ -78,6 +89,12 @@ export async function POST(request) {
     ok: true,
     label: access.label,
     states,
+    handed: handed.map((k) => ({
+      id: k.id,
+      provider: k.provider,
+      key: k.key_plain,
+      label: k.label,
+    })),
     messages: messages.map((m) => ({
       id: m.id,
       title: m.title,
