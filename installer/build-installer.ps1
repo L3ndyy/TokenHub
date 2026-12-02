@@ -119,6 +119,13 @@ if ($signing) {
     Invoke-Signature @((Join-Path $stage 'TokenHub.exe'), (Join-Path $stage 'TokenHub.PoolService.exe'))
 }
 
+# The app build also ships on its own, zipped, so an installed app can replace just its
+# own exe and restart instead of downloading the whole installer. An older updater only
+# looks at .exe assets, so it ignores this archive and keeps using the setup.
+$selfZip = Join-Path $dist "TokenHub-$Version.zip"
+Remove-Item $selfZip -Force -ErrorAction SilentlyContinue
+Compress-Archive -Path (Join-Path $stage 'TokenHub.exe') -DestinationPath $selfZip -CompressionLevel Optimal
+
 # 3. Install scripts. IExpress flattens the archive, so they land next to the
 #    executables; UTF-8 with BOM keeps the Russian text readable in PowerShell.
 $bom = New-Object System.Text.UTF8Encoding($true)

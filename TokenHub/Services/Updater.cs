@@ -1,17 +1,28 @@
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Net.Http;
 using System.Reflection;
 using System.Text.Json;
 
 namespace TokenHub.Services;
 
-/// <summary>A published release that carries an installer.</summary>
-public sealed record UpdateInfo(string Version, string Notes, string DownloadUrl, long SizeBytes);
+/// <summary>
+/// A published release. <c>DownloadUrl</c> is the full installer, <c>SelfUrl</c> the small
+/// archive the app replaces itself with.
+/// </summary>
+public sealed record UpdateInfo(
+    string Version,
+    string Notes,
+    string? DownloadUrl,
+    long SizeBytes,
+    string? SelfUrl = null,
+    long SelfSizeBytes = 0);
 
 /// <summary>
 /// Looks up the newest published build on GitHub Releases and, when the user asks,
-/// downloads its installer and starts it. Nothing is replaced without that click.
+/// downloads it. A build that carries a self-update archive quietly replaces its own exe
+/// and restarts; older releases fall back to running the installer.
 /// </summary>
 public static class Updater
 {
@@ -49,7 +60,7 @@ public static class Updater
 
     /// <summary>
     /// Reads the latest release. <c>Ok</c> means the check itself worked; <c>Newer</c>
-    /// is true only when that release is a newer version with an installer attached.
+    /// is true only when that release is a newer version with something to download.
     /// </summary>
     public static async Task<(bool Ok, bool Newer, UpdateInfo? Info, string Message)> CheckAsync(
         CancellationToken token = default)
@@ -76,35 +87,34 @@ public static class Updater
             string version = tag.TrimStart('v', 'V');
             string notes = root.TryGetProperty("body", out var bodyElement) ? bodyElement.GetString() ?? "" : "";
 
-            string? download = null;
-            long size = 0;
-            if (root.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
+            var assets = new List<(string Name, string Url, long Size)>();
+            if (root.TryGetProperty("assets", out var assetList) && assetList.ValueKind == JsonValueKind.Array)
             {
-                foreach (var asset in assets.EnumerateArray())
+                foreach (var asset in assetList.EnumerateArray())
                 {
                     string name = asset.TryGetProperty("name", out var nameElement) ? nameElement.GetString() ?? "" : "";
-                    if (!name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-                    {
-                        continue;
-                    }
-
-                    download = asset.TryGetProperty("browser_download_url", out var urlElement)
+                    string? assetUrl = asset.TryGetProperty("browser_download_url", out var urlElement)
                         ? urlElement.GetString()
                         : null;
-                    size = asset.TryGetProperty("size", out var sizeElement) && sizeElement.TryGetInt64(out long bytes)
+                    long size = asset.TryGetProperty("size", out var sizeElement) && sizeElement.TryGetInt64(out long bytes)
                         ? bytes
                         : 0;
-                    break;
+
+                    if (!string.IsNullOrWhiteSpace(name) && !string.IsNullOrWhiteSpace(assetUrl))
+                    {
+                        assets.Add((name, assetUrl!, size));
+                    }
                 }
             }
 
-            if (string.IsNullOrWhiteSpace(download))
+            var (installerUrl, installerSize, selfUrl, selfSize) = PickAssets(assets);
+            if (installerUrl is null && selfUrl is null)
             {
                 return (true, false, null, $"Версия {version} опубликована без установщика.");
             }
 
             bool newer = Compare(version, CurrentVersion) > 0;
-            var info = new UpdateInfo(version, notes, download, size);
+            var info = new UpdateInfo(version, notes, installerUrl, installerSize, selfUrl, selfSize);
             string message = newer
                 ? $"Доступна версия {version}."
                 : $"Установлена последняя версия ({CurrentVersion}).";
@@ -117,9 +127,46 @@ public static class Updater
         }
     }
 
+    /// <summary>
+    /// Sorts a release's assets: the setup executable is the installer, a zip is the build
+    /// the app swaps itself with. Anything else is ignored. A bare exe is never mistaken
+    /// for the installer, so an older updater keeps picking the setup.
+    /// </summary>
+    public static (string? InstallerUrl, long InstallerSize, string? SelfUrl, long SelfSize) PickAssets(
+        IEnumerable<(string Name, string Url, long Size)> assets)
+    {
+        string? installerUrl = null;
+        string? selfUrl = null;
+        long installerSize = 0;
+        long selfSize = 0;
+
+        foreach (var asset in assets)
+        {
+            if (installerUrl is null
+                && asset.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                && asset.Name.Contains("Setup", StringComparison.OrdinalIgnoreCase))
+            {
+                installerUrl = asset.Url;
+                installerSize = asset.Size;
+            }
+            else if (selfUrl is null && asset.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+            {
+                selfUrl = asset.Url;
+                selfSize = asset.Size;
+            }
+        }
+
+        return (installerUrl, installerSize, selfUrl, selfSize);
+    }
+
     /// <summary>Downloads the installer into %TEMP% and starts it, returning its path.</summary>
     public static async Task<string> DownloadAndRunAsync(UpdateInfo info, CancellationToken token = default)
     {
+        if (string.IsNullOrWhiteSpace(info.DownloadUrl))
+        {
+            throw new InvalidOperationException("В релизе нет установщика.");
+        }
+
         string path = Path.Combine(Path.GetTempPath(), $"TokenHub-Setup-{info.Version}.exe");
 
         using (var response = await Http.GetAsync(info.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, token))
@@ -132,6 +179,155 @@ public static class Updater
 
         Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
         return path;
+    }
+
+    /// <summary>Downloads the self-update archive and unpacks the new TokenHub.exe from it.</summary>
+    public static async Task<string> DownloadSelfAsync(UpdateInfo info, CancellationToken token = default)
+    {
+        if (string.IsNullOrWhiteSpace(info.SelfUrl))
+        {
+            throw new InvalidOperationException("В релизе нет архива обновления.");
+        }
+
+        string archive = Path.Combine(Path.GetTempPath(), $"TokenHub-{info.Version}-new.zip");
+
+        using (var response = await Http.GetAsync(info.SelfUrl, HttpCompletionOption.ResponseHeadersRead, token))
+        {
+            response.EnsureSuccessStatusCode();
+            await using var source = await response.Content.ReadAsStreamAsync(token);
+            await using var target = File.Create(archive);
+            await source.CopyToAsync(target, token);
+        }
+
+        string folder = Path.Combine(Path.GetTempPath(), $"TokenHub-{info.Version}-new");
+        if (Directory.Exists(folder))
+        {
+            Directory.Delete(folder, true);
+        }
+
+        Directory.CreateDirectory(folder);
+        ZipFile.ExtractToDirectory(archive, folder);
+
+        string exe = Path.Combine(folder, "TokenHub.exe");
+        if (!File.Exists(exe))
+        {
+            throw new InvalidOperationException("В архиве обновления нет TokenHub.exe.");
+        }
+
+        return exe;
+    }
+
+    /// <summary>The folder the running build lives in.</summary>
+    public static string InstallDirectory =>
+        Path.GetDirectoryName(Environment.ProcessPath ?? AppContext.BaseDirectory) ?? AppContext.BaseDirectory;
+
+    /// <summary>
+    /// Stops the other TokenHub processes started from this folder — the memory servers
+    /// OpenCode keeps open. They hold the old build and would keep serving it after an update.
+    /// </summary>
+    public static void StopSiblingProcesses()
+    {
+        string dir = InstallDirectory;
+        int self = Environment.ProcessId;
+
+        foreach (var process in Process.GetProcessesByName("TokenHub"))
+        {
+            try
+            {
+                if (process.Id == self)
+                {
+                    continue;
+                }
+
+                string? path = process.MainModule?.FileName;
+                if (path is not null
+                    && string.Equals(Path.GetDirectoryName(path), dir, StringComparison.OrdinalIgnoreCase))
+                {
+                    process.Kill(entireProcessTree: true);
+                    process.WaitForExit(5000);
+                }
+            }
+            catch
+            {
+                // A process that vanished or is out of reach is not a reason to stop.
+            }
+            finally
+            {
+                process.Dispose();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Puts the downloaded build in place of the running one. The running image keeps working
+    /// from the renamed file, so nothing is "busy": the next start is the new build. A failed
+    /// swap puts the old build back instead of leaving the folder without an exe.
+    /// </summary>
+    public static void SwapInPlace(string newExe)
+    {
+        string target = Environment.ProcessPath
+            ?? throw new InvalidOperationException("Не удалось определить путь к приложению.");
+        string dir = Path.GetDirectoryName(target)
+            ?? throw new InvalidOperationException("Не удалось определить папку приложения.");
+
+        string staged = Path.Combine(dir, "TokenHub.new.exe");
+        File.Copy(newExe, staged, overwrite: true);
+
+        string old = Path.Combine(dir, $"TokenHub.old-{DateTime.Now:yyyyMMddHHmmss}.exe");
+        File.Move(target, old);
+
+        try
+        {
+            File.Move(staged, target);
+        }
+        catch
+        {
+            File.Move(old, target);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Deletes builds left behind by earlier updates. Best effort: a file another process
+    /// still holds open is skipped, and a later attempt picks it up once it is free.
+    /// </summary>
+    public static void CleanupOldVersions(int attempts = 1)
+    {
+        int tries = Math.Max(1, attempts);
+
+        for (int attempt = 0; attempt < tries; attempt++)
+        {
+            bool leftSomething = false;
+
+            try
+            {
+                foreach (string file in Directory.GetFiles(InstallDirectory, "TokenHub.old*.exe"))
+                {
+                    try
+                    {
+                        File.Delete(file);
+                    }
+                    catch
+                    {
+                        leftSomething = true;
+                    }
+                }
+            }
+            catch
+            {
+                return;
+            }
+
+            if (!leftSomething)
+            {
+                break;
+            }
+
+            if (attempt + 1 < tries)
+            {
+                Thread.Sleep(700);
+            }
+        }
     }
 
     private static int Compare(string left, string right)

@@ -427,7 +427,7 @@ public partial class MainWindow
 
         _pendingUpdate = info;
         TxtUpdateTitle.Text = $"Доступна версия {info.Version}";
-        TxtUpdateDetail.Text = $"У вас {Updater.CurrentVersion}. Установщик скачается и запустится сам.";
+        TxtUpdateDetail.Text = $"У вас {Updater.CurrentVersion}. Обновится и запустится сама.";
         UpdateBanner.Visibility = Visibility.Visible;
     }
 
@@ -444,13 +444,35 @@ public partial class MainWindow
         await InstallUpdateAsync(_pendingUpdate);
     }
 
-    /// <summary>Downloads the installer and starts it; the app exits so files can be replaced.</summary>
+    /// <summary>
+    /// Replaces the running build with the downloaded one and restarts. Older releases
+    /// without a self-update archive fall back to running the installer.
+    /// </summary>
     private async Task InstallUpdateAsync(UpdateInfo info)
     {
         try
         {
             Busy(true);
             Status($"Скачиваю {info.Version}...", Kind.Busy);
+
+            if (info.SelfUrl is not null)
+            {
+                string exe = await Updater.DownloadSelfAsync(info);
+                Busy(false);
+                Status($"Обновляюсь до {info.Version}...", Kind.Ok);
+                EventLog.Write($"Обновление: новая сборка {exe}");
+
+                // The memory servers hold the old build; stop them, swap the exe, then come
+                // back as the new version once this process is gone. Nothing has to be
+                // closed by hand and no file looks "busy".
+                Updater.StopSiblingProcesses();
+                string target = Environment.ProcessPath!;
+                Updater.SwapInPlace(exe);
+                RestartWhenGone(target);
+                Application.Current.Shutdown();
+                return;
+            }
+
             string path = await Updater.DownloadAndRunAsync(info);
             Busy(false);
             Status($"Установщик {info.Version} запущен", Kind.Ok);
@@ -459,9 +481,31 @@ public partial class MainWindow
         catch (Exception ex)
         {
             Busy(false);
-            Status("Не удалось скачать установщик", Kind.Fail);
+            Status("Не удалось обновить", Kind.Fail);
             MessageBox.Show(this, ex.Message, "Обновление", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
+    }
+
+    /// <summary>
+    /// Launches this app again once the current process is gone, so the port and the files
+    /// are free. A tiny hidden helper waits for this pid, then starts the swapped exe.
+    /// </summary>
+    private static void RestartWhenGone(string exe)
+    {
+        string quoted = exe.Replace("'", "''");
+        string command =
+            $"Wait-Process -Id {Environment.ProcessId} -ErrorAction SilentlyContinue; " +
+            $"Start-Sleep -Milliseconds 600; Start-Process -FilePath '{quoted}'";
+
+        var psi = new System.Diagnostics.ProcessStartInfo(
+            "powershell.exe",
+            "-NoProfile -NonInteractive -WindowStyle Hidden -Command \"" + command + "\"")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+
+        System.Diagnostics.Process.Start(psi);
     }
 
     protected override void OnSourceInitialized(EventArgs e)

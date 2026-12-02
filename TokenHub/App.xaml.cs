@@ -67,6 +67,10 @@ public partial class App : Application
         Settings = SettingsStore.Load();
         Theme.Apply(Settings.Theme, Settings.Accent);
 
+        // A previous update may have left an old build behind; drop it once it is free.
+        // The attempt is repeated because the process that held it may still be exiting.
+        _ = Task.Run(() => Updater.CleanupOldVersions(attempts: 6));
+
         // A build that carries a proxy hands it to a fresh install; the example.invalid
         // stub in the source tree is what made a new machine fail its key check.
         if (ProxySeed.Apply(Settings))

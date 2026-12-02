@@ -33,6 +33,7 @@ internal static class Program
         OpenCodeConfigTests();
         DpapiTests();
         PanelTests();
+        UpdaterTests();
         SettingsRoundTripTests();
         ProxySeedTests();
         StatsPersistenceTests();
@@ -181,6 +182,35 @@ internal static class Program
             hash.Length == 64 && !hash.Contains(key, StringComparison.Ordinal), $"{hash.Length} символов");
         Check("панель: разные ключи дают разные отпечатки",
             PanelClient.Fingerprint("thub_a") != PanelClient.Fingerprint("thub_b"), "-");
+    }
+
+    /// <summary>
+    /// A release carries two files: the setup executable and a zip with the bare app.
+    /// The updater has to tell them apart so the lean self-update is possible.
+    /// </summary>
+    private static void UpdaterTests()
+    {
+        var assets = new List<(string Name, string Url, long Size)>
+        {
+            ("TokenHub-Setup-1.6.1.exe", "https://x/setup.exe", 113_000_000),
+            ("TokenHub-1.6.1.zip", "https://x/app.zip", 72_000_000),
+            ("notes.txt", "https://x/notes.txt", 10),
+        };
+
+        var (installer, installerSize, self, selfSize) = Updater.PickAssets(assets);
+        Check("обновление: найден установщик", installer == "https://x/setup.exe", installer ?? "null");
+        Check("обновление: прочитан размер установщика", installerSize == 113_000_000, installerSize.ToString());
+        Check("обновление: найден архив самообновления", self == "https://x/app.zip", self ?? "null");
+        Check("обновление: прочитан размер архива", selfSize == 72_000_000, selfSize.ToString());
+
+        var bare = new List<(string Name, string Url, long Size)>
+        {
+            ("TokenHub-1.6.0.exe", "https://x/raw.exe", 72_000_000),
+        };
+        var (bareInstaller, _, bareSelf, _) = Updater.PickAssets(bare);
+        Check("обновление: сырой exe без Setup не принимается за установщик",
+            bareInstaller is null, bareInstaller ?? "null");
+        Check("обновление: без zip самообновление недоступно", bareSelf is null, bareSelf ?? "null");
     }
 
     private static void DpapiTests()
