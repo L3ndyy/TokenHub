@@ -21,25 +21,49 @@ public partial class MainWindow
 
     /// <summary>
     /// Covers the window until the panel knows this installation. Called on every load,
-    /// so a key revoked while the app runs brings the gate back.
+    /// so a key revoked while the app runs brings the gate back. A stored key is never
+    /// asked for again: only a deleted key (or a first run) shows the input.
     /// </summary>
     private void ApplyAccessGate()
     {
-        bool blocked = string.IsNullOrWhiteSpace(App.Settings.AccessKey) || App.Settings.PanelBlocked;
-        BlockLayer.Visibility = blocked ? Visibility.Visible : Visibility.Collapsed;
-        Shell.IsEnabled = !blocked;
-
-        if (!blocked)
+        if (string.IsNullOrWhiteSpace(App.Settings.AccessKey))
         {
+            ShowGate(askForKey: true, "Нужен ключ доступа");
             return;
         }
 
-        TxtGateTitle.Text = App.Settings.PanelBlocked ? "Доступ отозван" : "Нужен ключ доступа";
+        if (App.Settings.PanelBlocked)
+        {
+            // The key is stored; the panel only switched it off. Ask for nothing, wait.
+            ShowGate(askForKey: false, "Доступ отключён");
+            return;
+        }
+
+        BlockLayer.Visibility = Visibility.Collapsed;
+        Shell.IsEnabled = true;
+    }
+
+    /// <summary>
+    /// Shows the full-window gate. The key input appears only when a key has to be typed:
+    /// first run, or the panel reported the stored key as unknown.
+    /// </summary>
+    private void ShowGate(bool askForKey, string title)
+    {
+        BlockLayer.Visibility = Visibility.Visible;
         BlockLayer.IsHitTestVisible = true;
-        TxtAccessHint.Text = App.Settings.PanelBlocked
-            ? "Введите действующий ключ доступа, чтобы продолжить."
-            : "Вставьте ключ целиком — он начинается с thub_.";
-        TxtAccessKey.Focus();
+        Shell.IsEnabled = false;
+        TxtGateTitle.Text = title;
+
+        AccessForm.Visibility = askForKey ? Visibility.Visible : Visibility.Collapsed;
+        TxtGateLead.Text = askForKey
+            ? "Token Hub работает только с ключом доступа: он выдаётся в панели управления и привязывает эту установку к вашему аккаунту."
+            : "Ключ отключён в панели. Вводить его заново не нужно — приложение само вернётся в работу, когда доступ снова включат.";
+
+        if (askForKey)
+        {
+            TxtAccessHint.Text = "Вставьте ключ целиком — он начинается с thub_.";
+            TxtAccessKey.Focus();
+        }
     }
 
     private async void Activate_Click(object sender, RoutedEventArgs e)
@@ -131,7 +155,20 @@ public partial class MainWindow
 
         if (PanelClient.Denied)
         {
-            Lock("Доступ отозван");
+            if (PanelClient.KeyUnknown)
+            {
+                // The key was deleted in the panel: this is the only case where a new one
+                // has to be typed. Drop the dead key so it stops being polled.
+                PanelClient.Forget(App.Settings);
+                App.Settings.PanelBlocked = false;
+                SettingsStore.Save(App.Settings);
+                Lock("Ключ удалён", askForKey: true);
+            }
+            else
+            {
+                // Switched off in the panel: keep the key, wait for it to be switched on.
+                Lock("Доступ отключён", askForKey: false);
+            }
         }
         else if (App.Settings.PanelBlocked == false && BlockLayer.Visibility == Visibility.Visible)
         {
@@ -152,14 +189,16 @@ public partial class MainWindow
     }
 
     /// <summary>Puts the gate back when the panel stops recognising this installation.</summary>
-    private void Lock(string title)
+    private void Lock(string title, bool askForKey)
     {
-        BlockLayer.Visibility = Visibility.Visible;
-        BlockLayer.IsHitTestVisible = true;
-        Shell.IsEnabled = false;
-        TxtGateTitle.Text = title;
-        TxtAccessHint.Text = "Введите действующий ключ доступа, чтобы продолжить.";
-        Journal(title, Kind.Fail);
+        bool alreadyShowing = BlockLayer.Visibility == Visibility.Visible && TxtGateTitle.Text == title;
+        ShowGate(askForKey, title);
+
+        if (!alreadyShowing)
+        {
+            Journal(title, Kind.Fail);
+        }
+
         _ = LocalProxy.Instance.StopAsync();
     }
 
