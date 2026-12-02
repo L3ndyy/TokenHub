@@ -204,7 +204,7 @@ public partial class MainWindow
 
         if (TxtSaved is not null)
         {
-            TxtSaved.Text = Format.Rub(Pricing.Rub(prompt, completion, App.Settings.DefaultModel));
+            SetSavedText(Format.Rub(Pricing.Rub(prompt, completion, App.Settings.DefaultModel)));
         }
 
         if (TxtSavedDelta is not null)
@@ -296,6 +296,63 @@ public partial class MainWindow
     /// Bars for the last seven days. Bars are tokens per day, today is accent-coloured,
     /// and the weekday is printed under each one so the chart reads without a legend.
     /// </summary>
+    /// <summary>
+    /// Slides the money counter: the old number leaves upward while the new one arrives
+    /// from below, inside a clipped host. Falls back to a plain swap before first layout.
+    /// </summary>
+    private void SetSavedText(string text)
+    {
+        if (TxtSaved.Text == text)
+        {
+            return;
+        }
+
+        if (SavedHost is null || SavedHost.ActualHeight <= 0)
+        {
+            TxtSaved.Text = text;
+            return;
+        }
+
+        // A previous slide that is still running must not leave a second number behind.
+        for (int i = SavedHost.Children.Count - 1; i >= 1; i--)
+        {
+            SavedHost.Children.RemoveAt(i);
+        }
+
+        double height = SavedHost.ActualHeight;
+        var incoming = new TextBlock
+        {
+            Text = text,
+            FontSize = TxtSaved.FontSize,
+            FontWeight = TxtSaved.FontWeight,
+            Foreground = TxtSaved.Foreground,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            RenderTransform = new TranslateTransform(0, height),
+        };
+        incoming.Typography.NumeralAlignment = FontNumeralAlignment.Tabular;
+
+        TxtSaved.RenderTransform = new TranslateTransform(0, 0);
+        SavedHost.Children.Add(incoming);
+
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var duration = TimeSpan.FromMilliseconds(420);
+        var outgoing = (TranslateTransform)TxtSaved.RenderTransform;
+
+        var up = new DoubleAnimation(0, -height, duration) { EasingFunction = ease };
+        var down = new DoubleAnimation(height, 0, duration) { EasingFunction = ease };
+
+        down.Completed += (_, _) =>
+        {
+            SavedHost.Children.Remove(incoming);
+            TxtSaved.Text = text;
+            TxtSaved.RenderTransform = Transform.Identity;
+        };
+
+        outgoing.BeginAnimation(TranslateTransform.YProperty, up);
+        ((TranslateTransform)incoming.RenderTransform).BeginAnimation(TranslateTransform.YProperty, down);
+    }
+
     private void DrawHistory(IReadOnlyList<(DateTime Day, long Prompt, long Completion, int Responses)> week)
     {
         if (HistoryCanvas is null)
