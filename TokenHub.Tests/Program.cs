@@ -182,6 +182,19 @@ internal static class Program
             hash.Length == 64 && !hash.Contains(key, StringComparison.Ordinal), $"{hash.Length} символов");
         Check("панель: разные ключи дают разные отпечатки",
             PanelClient.Fingerprint("thub_a") != PanelClient.Fingerprint("thub_b"), "-");
+
+        var withProxy = new AppSettings
+        {
+            ProxyBase = "https://th.postroenie.online/api/proxy",
+            ProxySecret = "sec",
+        };
+        Check("панель: с прокси синк идёт через релей",
+            PanelClient.BaseUrl(withProxy) == "https://th.postroenie.online/api/proxy/sec/panel",
+            PanelClient.BaseUrl(withProxy));
+
+        var noProxy = new AppSettings { ProxyBase = "https://example.invalid/api/proxy", ProxySecret = "x" };
+        Check("панель: без прокси — прямой адрес",
+            PanelClient.BaseUrl(noProxy) == PanelClient.DefaultBaseUrl, PanelClient.BaseUrl(noProxy));
     }
 
     /// <summary>

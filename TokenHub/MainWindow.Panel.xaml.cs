@@ -54,7 +54,7 @@ public partial class MainWindow
         BtnActivate.IsEnabled = false;
         TxtAccessHint.Text = "Проверяем ключ...";
 
-        var (ok, label, error) = await PanelClient.ActivateAsync(key);
+        var (ok, label, error) = await PanelClient.ActivateAsync(key, App.Settings);
 
         BtnActivate.IsEnabled = true;
 

@@ -50,7 +50,20 @@ public sealed class PanelSnapshot
 /// </summary>
 public static class PanelClient
 {
-    public const string BaseUrl = "https://tokenhub-panel.vercel.app";
+    /// <summary>The public panel host, used when no region proxy is configured.</summary>
+    public const string DefaultBaseUrl = "https://tokenhub-panel.vercel.app";
+
+    /// <summary>
+    /// Where the panel is reachable. Providers in Russia cut *.vercel.app at TLS, so a
+    /// build that carries the region proxy sends panel calls through it under the same
+    /// secret: <c>{ProxyBase}/{secret}/panel</c>. Without a proxy the direct host is used.
+    /// </summary>
+    public static string BaseUrl(AppSettings settings) =>
+        !string.IsNullOrWhiteSpace(settings.ProxyBase)
+        && !string.IsNullOrWhiteSpace(settings.ProxySecret)
+        && !ProxySeed.IsStub(settings.ProxyBase)
+            ? $"{settings.ProxyBase.TrimEnd('/')}/{settings.ProxySecret}/panel"
+            : DefaultBaseUrl;
 
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(15) };
 
@@ -73,11 +86,11 @@ public static class PanelClient
     /// Checks an access key against the panel. Returns the label the panel knows it by so
     /// the window can greet the owner by name.
     /// </summary>
-    public static async Task<(bool Ok, string Label, string Error)> ActivateAsync(string key)
+    public static async Task<(bool Ok, string Label, string Error)> ActivateAsync(string key, AppSettings settings)
     {
         try
         {
-            using var response = await PostAsync(key, Array.Empty<ApiKeyEntry>(), string.Empty);
+            using var response = await PostAsync(key, Array.Empty<ApiKeyEntry>(), string.Empty, BaseUrl(settings));
             string text = await response.Content.ReadAsStringAsync();
 
             if (response.IsSuccessStatusCode)
@@ -117,7 +130,7 @@ public static class PanelClient
 
         try
         {
-            using var response = await PostAsync(key, settings.Keys, version);
+            using var response = await PostAsync(key, settings.Keys, version, BaseUrl(settings));
             string text = await response.Content.ReadAsStringAsync();
 
             if (response.StatusCode is System.Net.HttpStatusCode.Unauthorized
@@ -165,7 +178,11 @@ public static class PanelClient
         LastError = null;
     }
 
-    private static Task<HttpResponseMessage> PostAsync(string key, IEnumerable<ApiKeyEntry> keys, string version)
+    private static Task<HttpResponseMessage> PostAsync(
+        string key,
+        IEnumerable<ApiKeyEntry> keys,
+        string version,
+        string baseUrl)
     {
         var payload = new Dictionary<string, object?>();
         var list = new List<Dictionary<string, string>>();
@@ -190,7 +207,7 @@ public static class PanelClient
         payload["version"] = version;
         payload["keys"] = list;
 
-        var request = new HttpRequestMessage(HttpMethod.Post, $"{BaseUrl}/api/app")
+        var request = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/api/app")
         {
             Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json"),
         };
