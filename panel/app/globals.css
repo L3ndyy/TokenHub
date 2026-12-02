@@ -258,3 +258,96 @@ textarea {
   color: var(--muted);
   font-size: 12px;
 }
+
+/* ---------------------------------------------------------------- polish */
+
+body {
+  -webkit-font-smoothing: antialiased;
+  background:
+    radial-gradient(900px 400px at 50% -140px, #1b1530 0%, transparent 60%),
+    var(--bg);
+}
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  padding: 14px 0;
+  margin: -14px 0 18px;
+  background: rgba(15, 17, 21, 0.82);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border);
+}
+
+section {
+  scroll-margin-top: 84px;
+  overflow-x: auto;
+}
+
+section > h2 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+section > h2::before {
+  content: "";
+  width: 5px;
+  height: 16px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #a78bfa, #6d28d9);
+}
+
+tbody tr {
+  transition: background 0.12s ease;
+}
+
+tbody tr:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.18);
+}
+
+button {
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.06s ease;
+}
+
+button:active {
+  transform: translateY(1px);
+}
+
+button.primary {
+  box-shadow: 0 4px 14px rgba(139, 92, 246, 0.28);
+}
+
+button.primary:hover {
+  background: #9d74f8;
+}
+
+select[multiple] {
+  min-height: 104px;
+}
+
+@media (max-width: 760px) {
+  .shell {
+    padding: 18px 14px 48px;
+  }
+
+  section {
+    padding: 14px;
+  }
+
+  h1 {
+    font-size: 19px;
+  }
+
+  .topbar {
+    flex-wrap: wrap;
+  }
+}
