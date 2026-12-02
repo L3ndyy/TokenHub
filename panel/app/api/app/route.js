@@ -40,6 +40,32 @@ export async function POST(request) {
     [access.id, version],
   );
 
+  // Per-key usage, reported by the app. The app counts requests since it started, so the
+  // panel keeps the last value and adds only the growth to today's total. A counter that
+  // went down means the app restarted; then the whole value is today's.
+  const usage = Array.isArray(body.usage) ? body.usage.slice(0, 500) : [];
+  for (const item of usage) {
+    const id = String(item?.id ?? "");
+    if (!id) {
+      continue;
+    }
+
+    const requests = Math.max(0, Math.floor(Number(item?.requests) || 0));
+    const failures = Math.max(0, Math.floor(Number(item?.failures) || 0));
+    await query(
+      `update key_assignments
+          set requests_today = case
+                when counter_date = current_date then requests_today + greatest(0, $3 - requests_total)
+                else greatest(0, $3)
+              end,
+              counter_date = current_date,
+              requests_total = $3,
+              failures_total = $4
+        where access_key_id = $1 and pool_key_id = $2`,
+      [access.id, id, requests, failures],
+    );
+  }
+
   // The app sends only fingerprints and masks: a raw provider key never leaves the PC.
   const incoming = Array.isArray(body.keys) ? body.keys.slice(0, 500) : [];
   const states = {};
@@ -75,6 +101,9 @@ export async function POST(request) {
       where a.access_key_id = $1
         and p.enabled
         and (p.expires_at is null or p.expires_at > now())
+        and (p.daily_limit = 0
+             or a.counter_date is distinct from current_date
+             or a.requests_today < p.daily_limit)
       order by p.created_at`,
     [access.id],
   );
