@@ -92,6 +92,69 @@ export async function deleteApiKey(formData) {
   revalidatePath("/admin");
 }
 
+// ---------------------------------------------------------------- key pool
+
+export async function createPoolKey(formData) {
+  await requireAdmin();
+
+  const provider = text(formData, "provider", 32) === "nvidia" ? "nvidia" : "tokenharbor";
+  const key = text(formData, "key", 400);
+  const label = text(formData, "label", 120) || "Ключ Token Hub";
+
+  if (key.length < 8) {
+    redirect("/admin?error=pool");
+  }
+
+  await query(
+    `insert into key_pool (provider, key_plain, label) values ($1, $2, $3)`,
+    [provider, key, label],
+  );
+
+  revalidatePath("/admin");
+  redirect("/admin?section=pool");
+}
+
+export async function togglePoolKey(formData) {
+  await requireAdmin();
+  await query(`update key_pool set enabled = not enabled where id = $1`, [
+    text(formData, "id", 40),
+  ]);
+  revalidatePath("/admin");
+}
+
+export async function deletePoolKey(formData) {
+  await requireAdmin();
+  await query(`delete from key_pool where id = $1`, [text(formData, "id", 40)]);
+  revalidatePath("/admin");
+}
+
+export async function assignKey(formData) {
+  await requireAdmin();
+
+  const poolKeyId = text(formData, "pool_key_id", 40);
+  const accessKeyId = text(formData, "access_key_id", 40);
+  if (!poolKeyId || !accessKeyId) {
+    redirect("/admin?error=assign");
+  }
+
+  await query(
+    `insert into key_assignments (pool_key_id, access_key_id) values ($1, $2)
+     on conflict (pool_key_id, access_key_id) do nothing`,
+    [poolKeyId, accessKeyId],
+  );
+
+  revalidatePath("/admin");
+  redirect("/admin?section=pool");
+}
+
+export async function unassignKey(formData) {
+  await requireAdmin();
+  await query(`delete from key_assignments where id = $1`, [
+    text(formData, "id", 40),
+  ]);
+  revalidatePath("/admin");
+}
+
 // ---------------------------------------------------------------- messages
 
 export async function saveMessage(formData) {

@@ -23,12 +23,22 @@ public sealed class PanelSkill
     public int Version { get; init; }
 }
 
+/// <summary>A key the administrator handed to this installation: usable, but never shown.</summary>
+public sealed class PanelKey
+{
+    public string Id { get; init; } = string.Empty;
+    public string Provider { get; init; } = Providers.TokenHarbor;
+    public string Key { get; init; } = string.Empty;
+    public string Label { get; init; } = string.Empty;
+}
+
 /// <summary>Everything one sync returned, kept so the UI can redraw without the network.</summary>
 public sealed class PanelSnapshot
 {
     public string Label { get; init; } = string.Empty;
     public IReadOnlyList<PanelMessage> Messages { get; init; } = Array.Empty<PanelMessage>();
     public IReadOnlyList<PanelSkill> Skills { get; init; } = Array.Empty<PanelSkill>();
+    public IReadOnlyList<PanelKey> Handed { get; init; } = Array.Empty<PanelKey>();
     public IReadOnlyDictionary<string, bool> States { get; init; } =
         new Dictionary<string, bool>(StringComparer.Ordinal);
 }
@@ -132,6 +142,7 @@ public static class PanelClient
             LastError = null;
             Latest = Parse(text);
             ApplyStates(settings, Latest.States);
+            ApplyHanded(settings, Latest.Handed);
             Changed?.Invoke();
             return Latest;
         }
@@ -161,7 +172,9 @@ public static class PanelClient
 
         foreach (var entry in keys ?? Enumerable.Empty<ApiKeyEntry>())
         {
-            if (string.IsNullOrWhiteSpace(entry.Key))
+            // Keys the panel handed out stay the panel's business: it already knows them,
+            // and reporting them here would list them as if this person had added them.
+            if (entry.Managed || string.IsNullOrWhiteSpace(entry.Key))
             {
                 continue;
             }
@@ -231,11 +244,27 @@ public static class PanelClient
             }
         }
 
+        var handed = new List<PanelKey>();
+        if (root.TryGetProperty("handed", out var handedList) && handedList.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in handedList.EnumerateArray())
+            {
+                handed.Add(new PanelKey
+                {
+                    Id = Text(item, "id"),
+                    Provider = Text(item, "provider"),
+                    Key = Text(item, "key"),
+                    Label = Text(item, "label"),
+                });
+            }
+        }
+
         return new PanelSnapshot
         {
             Label = Text(root, "label"),
             Messages = messages,
             Skills = skills,
+            Handed = handed,
             States = states,
         };
     }
@@ -259,6 +288,46 @@ public static class PanelClient
             {
                 entry.Enabled = false;
                 entry.LastStatus = "Выключен в панели";
+            }
+        }
+    }
+
+    /// <summary>
+    /// Reconciles the keys the panel handed to this installation. Newly assigned keys
+    /// appear, changed ones update, and a key whose assignment was removed disappears.
+    /// These entries are marked so the UI never offers to show, copy or export them.
+    /// </summary>
+    private static void ApplyHanded(AppSettings settings, IReadOnlyList<PanelKey> handed)
+    {
+        var delivered = handed
+            .Where(k => !string.IsNullOrWhiteSpace(k.Id) && !string.IsNullOrWhiteSpace(k.Key))
+            .ToList();
+
+        settings.Keys.RemoveAll(k =>
+            k.Managed && delivered.All(d => d.Id != k.PanelId));
+
+        foreach (var key in delivered)
+        {
+            var entry = settings.Keys.FirstOrDefault(k => k.PanelId == key.Id);
+            if (entry is null)
+            {
+                settings.Keys.Add(new ApiKeyEntry
+                {
+                    PanelId = key.Id,
+                    Key = key.Key,
+                    Provider = Providers.Normalize(key.Provider, key.Key),
+                    Label = string.IsNullOrWhiteSpace(key.Label) ? "Ключ от панели" : key.Label,
+                    Enabled = true,
+                });
+                continue;
+            }
+
+            entry.Key = key.Key;
+            entry.Provider = Providers.Normalize(key.Provider, key.Key);
+            entry.Enabled = true;
+            if (!string.IsNullOrWhiteSpace(key.Label))
+            {
+                entry.Label = key.Label;
             }
         }
     }

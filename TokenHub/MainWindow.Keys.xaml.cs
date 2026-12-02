@@ -254,6 +254,25 @@ public partial class MainWindow
             },
         });
 
+        if (key.Managed)
+        {
+            titleRow.Children.Add(new Border
+            {
+                Background = ResBrush("Br.Muted"),
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(8, 2, 8, 2),
+                Margin = new Thickness(8, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                ToolTip = "Ключ выдан панелью. Его нельзя показать, скопировать, выключить или удалить.",
+                Child = new TextBlock
+                {
+                    Text = "Выдан панелью",
+                    FontSize = 11,
+                    Foreground = ResBrush("Br.OnAccent"),
+                },
+            });
+        }
+
         string statusLine = provider == Providers.Nvidia
             ? $"Token Hub · {key.Masked} · {key.LastStatus}"
             : $"{key.Masked} · {key.LastStatus}";
@@ -315,16 +334,24 @@ public partial class MainWindow
             VerticalAlignment = VerticalAlignment.Center,
         };
 
-        if (!primary)
+        if (key.Managed)
         {
-            buttons.Children.Add(IconRowButton("\uE718", "Сделать главным", key.Id, MakePrimary_Click, key.Label));
+            // The panel owns this key: the person may only check that it works.
+            buttons.Children.Add(IconRowButton("\uE72C", "Проверить", key.Id, CheckKey_Click, key.Label));
         }
+        else
+        {
+            if (!primary)
+            {
+                buttons.Children.Add(IconRowButton("\uE718", "Сделать главным", key.Id, MakePrimary_Click, key.Label));
+            }
 
-        buttons.Children.Add(IconRowButton("\uE72C", "Проверить", key.Id, CheckKey_Click, key.Label));
-        buttons.Children.Add(key.Enabled
-            ? IconRowButton("\uE769", "Выключить", key.Id, ToggleKey_Click, key.Label)
-            : IconRowButton("\uE768", "Включить", key.Id, ToggleKey_Click, key.Label));
-        buttons.Children.Add(IconRowButton("\uE74D", "Удалить", key.Id, DeleteKey_Click, key.Label, danger: true));
+            buttons.Children.Add(IconRowButton("\uE72C", "Проверить", key.Id, CheckKey_Click, key.Label));
+            buttons.Children.Add(key.Enabled
+                ? IconRowButton("\uE769", "Выключить", key.Id, ToggleKey_Click, key.Label)
+                : IconRowButton("\uE768", "Включить", key.Id, ToggleKey_Click, key.Label));
+            buttons.Children.Add(IconRowButton("\uE74D", "Удалить", key.Id, DeleteKey_Click, key.Label, danger: true));
+        }
 
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -351,16 +378,24 @@ public partial class MainWindow
             Margin = new Thickness(0, 0, 0, 8),
             Child = grid,
             Tag = key.Id,
-            AllowDrop = true,
+            AllowDrop = !key.Managed,
         };
 
         System.Windows.Automation.AutomationProperties.SetName(
             border, $"Ключ {key.Label}, {chipText}");
 
-        border.DragOver += KeyRow_DragOver;
-        border.Drop += KeyRow_Drop;
-        border.PreviewMouseLeftButtonDown += KeyRow_MouseDown;
-        border.MouseMove += KeyRow_MouseMove;
+        if (key.Managed)
+        {
+            // A panel key has no handle and no drop target: the order is the panel's.
+            grip.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            border.DragOver += KeyRow_DragOver;
+            border.Drop += KeyRow_Drop;
+            border.PreviewMouseLeftButtonDown += KeyRow_MouseDown;
+            border.MouseMove += KeyRow_MouseMove;
+        }
 
         return border;
     }
@@ -587,6 +622,12 @@ public partial class MainWindow
             return;
         }
 
+        if (key.Managed)
+        {
+            Status("Ключ выдан панелью — управляется в админке", Kind.Fail);
+            return;
+        }
+
         key.Enabled = !key.Enabled;
         SettingsStore.Save(App.Settings);
         Status(key.Enabled ? "Ключ включён" : "Ключ выключен", Kind.Ok);
@@ -597,8 +638,14 @@ public partial class MainWindow
 
     private void DeleteKey_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button button || button.Tag is not string id)
+        if (sender is not Button button || button.Tag is not string id || FindKey(id) is not { } key)
         {
+            return;
+        }
+
+        if (key.Managed)
+        {
+            Status("Ключ выдан панелью — убрать его можно только в админке", Kind.Fail);
             return;
         }
 
@@ -745,7 +792,8 @@ public partial class MainWindow
     private void ExportKeys_Click(object sender, RoutedEventArgs e)
     {
         var settings = App.Settings;
-        if (settings.Keys.Count == 0 && (settings.Profiles?.Count ?? 0) == 0)
+        bool hasLocalKeys = settings.Keys.Any(k => !k.Managed);
+        if (!hasLocalKeys && (settings.Profiles?.Count ?? 0) == 0)
         {
             Status("Нечего экспортировать — ключей и профилей нет", Kind.Fail);
             return;
@@ -769,7 +817,7 @@ public partial class MainWindow
             var bundle = new KeyBundle
             {
                 ExportedUtc = DateTime.UtcNow,
-                Keys = settings.Keys.Select(k => new KeyRecord
+                Keys = settings.Keys.Where(k => !k.Managed).Select(k => new KeyRecord
                 {
                     Key = k.Key,
                     Label = k.Label,
