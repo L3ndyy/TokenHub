@@ -33,6 +33,9 @@ export async function GET(request) {
 
   const result = await response.json().catch(() => ({}));
 
+  const meResponse = await fetch(`https://api.telegram.org/bot${TOKEN}/getMe`);
+  const me = await meResponse.json().catch(() => ({}));
+
   // A test message proves the bot can actually write to the administrator, which the
   // webhook response alone does not.
   let test = null;
@@ -50,5 +53,5 @@ export async function GET(request) {
     test = await sent.json().catch(() => ({}));
   }
 
-  return NextResponse.json({ ok: Boolean(result.ok), webhook: target, telegram: result, test });
+  return NextResponse.json({ ok: Boolean(result.ok), webhook: target, telegram: result, me, test });
 }
