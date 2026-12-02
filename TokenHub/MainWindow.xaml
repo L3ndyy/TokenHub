@@ -1119,9 +1119,6 @@
                                     AutomationProperties.Name="Активировать приложение" />
                         </StackPanel>
                     </Border>
-
-                    <TextBlock Style="{StaticResource Caption}" Margin="0,14,0,0" TextWrapping="Wrap"
-                               Text="Панель управления: https://tokenhub-panel.vercel.app" />
                 </StackPanel>
             </Border>
         </Grid>

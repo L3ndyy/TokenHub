@@ -92,9 +92,10 @@ public partial class MainWindow
     {
         if (_panelTimer is null)
         {
-            // Ten minutes is often enough for a note or a revocation to land, and cheap
-            // enough to leave running while the window sits in the tray.
-            _panelTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(10) };
+            // The panel is where notes and switches are edited, so a change has to show up
+            // while the user is still looking at it. Ten seconds keeps that feeling live
+            // and is still cheap enough to leave running while the window sits in the tray.
+            _panelTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
             _panelTimer.Tick += (_, _) => _ = RefreshPanelAsync();
             _panelTimer.Start();
 
@@ -178,6 +179,7 @@ public partial class MainWindow
         {
             CardMessages.Visibility = Visibility.Collapsed;
             MessagesHost.Children.Clear();
+            _panelMessagesHash = Array.Empty<string>();
             return;
         }
 

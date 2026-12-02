@@ -497,6 +497,10 @@ public partial class MainWindow : Window
         Topmost = true;
         Topmost = false;
         Focus();
+
+        // Opening the window is exactly when a fresh note from the panel should be there,
+        // not up to ten seconds later.
+        _ = RefreshPanelAsync();
     }
 
     /// <summary>Compact flyout beside the clock (item V13).</summary>
