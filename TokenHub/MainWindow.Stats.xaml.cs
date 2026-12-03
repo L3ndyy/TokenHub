@@ -202,7 +202,7 @@ public partial class MainWindow
         int answers = week.Sum(d => d.Responses);
         long switches = proxy.Running ? proxy.Failovers : _serviceFailovers;
 
-        if (TxtSaved is not null)
+        if (SavedDigits is not null)
         {
             SetSavedText(Format.Rub(Pricing.Rub(prompt, completion, App.Settings.DefaultModel)));
         }
@@ -296,61 +296,149 @@ public partial class MainWindow
     /// Bars for the last seven days. Bars are tokens per day, today is accent-coloured,
     /// and the weekday is printed under each one so the chart reads without a legend.
     /// </summary>
+    // ---------------------------------------------------------------- money odometer
+
+    private const double SavedFontSize = 38;
+    private readonly List<OdometerDigit> _savedOdometer = new();
+    private string _savedText = string.Empty;
+    private double _savedLine;
+
+    private sealed record OdometerDigit(Grid Column, TranslateTransform Reel, int Digit);
+
     /// <summary>
-    /// Slides the money counter: the old number leaves upward while the new one arrives
-    /// from below, inside a clipped host. Falls back to a plain swap before first layout.
+    /// Draws the saved money as an odometer. Every digit is its own clipping column with
+    /// 0..9 stacked twice; when the number grows only the digits that changed roll — the
+    /// lowest ones spin through while a carry pushes the digit above up by exactly one.
     /// </summary>
     private void SetSavedText(string text)
     {
-        if (TxtSaved.Text == text)
+        if (SavedDigits is null || text == _savedText)
         {
             return;
         }
 
-        if (SavedHost is null || SavedHost.ActualHeight <= 0)
+        // Rolling needs the same digit count and a bigger number; anything else (the first
+        // paint, a new digit, a reset) is drawn at once instead of faked.
+        if (_savedText.Length != text.Length || Digits(text) < Digits(_savedText))
         {
-            TxtSaved.Text = text;
+            BuildOdometer(text);
             return;
         }
 
-        // A previous slide that is still running must not leave a second number behind.
-        for (int i = SavedHost.Children.Count - 1; i >= 1; i--)
+        int index = 0;
+        for (int i = 0; i < text.Length; i++)
         {
-            SavedHost.Children.RemoveAt(i);
+            if (!char.IsDigit(text[i]))
+            {
+                continue;
+            }
+
+            int from = _savedText[i] - '0';
+            int to = text[i] - '0';
+            int column = index++;
+
+            if (from == to)
+            {
+                continue;
+            }
+
+            var digit = _savedOdometer[column];
+            RollDigit(digit.Reel, from, (to - from + 10) % 10, to);
+            _savedOdometer[column] = digit with { Digit = to };
         }
 
-        double height = SavedHost.ActualHeight;
-        var incoming = new TextBlock
+        _savedText = text;
+    }
+
+    private void RollDigit(TranslateTransform reel, int from, int steps, int to)
+    {
+        reel.BeginAnimation(TranslateTransform.YProperty, null);
+
+        var animation = new DoubleAnimation(
+            -from * _savedLine,
+            -(from + steps) * _savedLine,
+            TimeSpan.FromMilliseconds(120 + steps * 45))
         {
-            Text = text,
-            FontSize = TxtSaved.FontSize,
-            FontWeight = TxtSaved.FontWeight,
-            Foreground = TxtSaved.Foreground,
-            HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Center,
-            RenderTransform = new TranslateTransform(0, height),
-        };
-        incoming.Typography.NumeralAlignment = FontNumeralAlignment.Tabular;
-
-        TxtSaved.RenderTransform = new TranslateTransform(0, 0);
-        SavedHost.Children.Add(incoming);
-
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        var duration = TimeSpan.FromMilliseconds(420);
-        var outgoing = (TranslateTransform)TxtSaved.RenderTransform;
-
-        var up = new DoubleAnimation(0, -height, duration) { EasingFunction = ease };
-        var down = new DoubleAnimation(height, 0, duration) { EasingFunction = ease };
-
-        down.Completed += (_, _) =>
-        {
-            SavedHost.Children.Remove(incoming);
-            TxtSaved.Text = text;
-            TxtSaved.RenderTransform = Transform.Identity;
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
         };
 
-        outgoing.BeginAnimation(TranslateTransform.YProperty, up);
-        ((TranslateTransform)incoming.RenderTransform).BeginAnimation(TranslateTransform.YProperty, down);
+        animation.Completed += (_, _) =>
+        {
+            reel.BeginAnimation(TranslateTransform.YProperty, null);
+            reel.Y = -to * _savedLine;
+        };
+
+        reel.BeginAnimation(TranslateTransform.YProperty, animation);
+    }
+
+    private void BuildOdometer(string text)
+    {
+        SavedDigits.Children.Clear();
+        _savedOdometer.Clear();
+        _savedText = text;
+
+        var (width, line) = MeasureDigit();
+        _savedLine = line;
+
+        foreach (char c in text)
+        {
+            if (!char.IsDigit(c))
+            {
+                SavedDigits.Children.Add(SavedGlyph(c.ToString(), double.NaN, line));
+                continue;
+            }
+
+            int digit = c - '0';
+            var reel = new TranslateTransform(0, -digit * line);
+            var strip = new StackPanel { RenderTransform = reel };
+
+            // Two cycles, so a roll from 8 with three steps still has digits to show.
+            for (int cycle = 0; cycle < 2; cycle++)
+            {
+                for (int value = 0; value <= 9; value++)
+                {
+                    strip.Children.Add(SavedGlyph(value.ToString(), width, line));
+                }
+            }
+
+            var column = new Grid { Width = width, Height = line, ClipToBounds = true };
+            column.Children.Add(strip);
+            SavedDigits.Children.Add(column);
+            _savedOdometer.Add(new OdometerDigit(column, reel, digit));
+        }
+    }
+
+    private TextBlock SavedGlyph(string value, double width, double height) => new()
+    {
+        Text = value,
+        FontSize = SavedFontSize,
+        FontWeight = FontWeights.SemiBold,
+        Foreground = ResBrush("Br.Text"),
+        Width = width,
+        Height = height,
+        TextAlignment = double.IsNaN(width) ? TextAlignment.Left : TextAlignment.Center,
+        VerticalAlignment = VerticalAlignment.Top,
+    };
+
+    private static (double Width, double Height) MeasureDigit()
+    {
+        var probe = new TextBlock { Text = "0", FontSize = SavedFontSize, FontWeight = FontWeights.SemiBold };
+        probe.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        return (probe.DesiredSize.Width, probe.DesiredSize.Height);
+    }
+
+    private static long Digits(string text)
+    {
+        long value = 0;
+        foreach (char c in text)
+        {
+            if (char.IsDigit(c))
+            {
+                value = value * 10 + (c - '0');
+            }
+        }
+
+        return value;
     }
 
     private void DrawHistory(IReadOnlyList<(DateTime Day, long Prompt, long Completion, int Responses)> week)
