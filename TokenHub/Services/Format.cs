@@ -7,7 +7,7 @@ public static class Format
 {
     private static readonly CultureInfo Ru = CultureInfo.GetCultureInfo("ru-RU");
 
-    /// <summary>"1 234 ₽", "<1 ₽", "12,3 тыс. ₽".</summary>
+    /// <summary>"1 234 ₽" — the whole sum, never abbreviated, so the exact money is visible.</summary>
     public static string Rub(double value)
     {
         if (value <= 0)
@@ -20,17 +20,7 @@ public static class Format
             return "<1 ₽";
         }
 
-        if (value < 1000)
-        {
-            return value.ToString("N0", Ru) + " ₽";
-        }
-
-        if (value < 1_000_000)
-        {
-            return (value / 1000.0).ToString("N1", Ru) + " тыс. ₽";
-        }
-
-        return (value / 1_000_000.0).ToString("N1", Ru) + " млн ₽";
+        return value.ToString("N0", Ru) + " ₽";
     }
 
     /// <summary>Compact token/request counts: "987", "12 тыс.", "4,71 млн".</summary>
