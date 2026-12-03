@@ -303,10 +303,10 @@ public partial class MainWindow
     private string _savedText = string.Empty;
     private double _savedLine;
 
-    private sealed record OdometerDigit(Grid Column, TranslateTransform Reel, int Digit);
+    private sealed record OdometerDigit(Canvas Column, StackPanel Strip);
 
     /// <summary>
-    /// Draws the saved money as an odometer. Every digit is its own clipping column with
+    /// Draws the saved money as an odometer. Every digit is its own clipping canvas with
     /// 0..9 stacked twice; when the number grows only the digits that changed roll — the
     /// lowest ones spin through while a carry pushes the digit above up by exactly one.
     /// </summary>
@@ -343,16 +343,15 @@ public partial class MainWindow
             }
 
             var digit = _savedOdometer[column];
-            RollDigit(digit.Reel, from, (to - from + 10) % 10, to);
-            _savedOdometer[column] = digit with { Digit = to };
+            RollDigit(digit.Strip, from, (to - from + 10) % 10, to);
         }
 
         _savedText = text;
     }
 
-    private void RollDigit(TranslateTransform reel, int from, int steps, int to)
+    private void RollDigit(StackPanel strip, int from, int steps, int to)
     {
-        reel.BeginAnimation(TranslateTransform.YProperty, null);
+        strip.BeginAnimation(Canvas.TopProperty, null);
 
         var animation = new DoubleAnimation(
             -from * _savedLine,
@@ -364,11 +363,11 @@ public partial class MainWindow
 
         animation.Completed += (_, _) =>
         {
-            reel.BeginAnimation(TranslateTransform.YProperty, null);
-            reel.Y = -to * _savedLine;
+            strip.BeginAnimation(Canvas.TopProperty, null);
+            Canvas.SetTop(strip, -to * _savedLine);
         };
 
-        reel.BeginAnimation(TranslateTransform.YProperty, animation);
+        strip.BeginAnimation(Canvas.TopProperty, animation);
     }
 
     private void BuildOdometer(string text)
@@ -377,7 +376,9 @@ public partial class MainWindow
         _savedOdometer.Clear();
         _savedText = text;
 
-        var (width, line) = MeasureDigit();
+        // Fixed metrics: the digits are one font, so measuring is a needless failure point.
+        double line = Math.Round(SavedFontSize * 1.34);
+        double width = Math.Round(SavedFontSize * 0.62);
         _savedLine = line;
 
         foreach (char c in text)
@@ -389,8 +390,7 @@ public partial class MainWindow
             }
 
             int digit = c - '0';
-            var reel = new TranslateTransform(0, -digit * line);
-            var strip = new StackPanel { RenderTransform = reel };
+            var strip = new StackPanel { Width = width };
 
             // Two cycles, so a roll from 8 with three steps still has digits to show.
             for (int cycle = 0; cycle < 2; cycle++)
@@ -401,10 +401,11 @@ public partial class MainWindow
                 }
             }
 
-            var column = new Grid { Width = width, Height = line, ClipToBounds = true };
+            Canvas.SetTop(strip, -digit * line);
+            var column = new Canvas { Width = width, Height = line, ClipToBounds = true };
             column.Children.Add(strip);
             SavedDigits.Children.Add(column);
-            _savedOdometer.Add(new OdometerDigit(column, reel, digit));
+            _savedOdometer.Add(new OdometerDigit(column, strip));
         }
     }
 
@@ -419,13 +420,6 @@ public partial class MainWindow
         TextAlignment = double.IsNaN(width) ? TextAlignment.Left : TextAlignment.Center,
         VerticalAlignment = VerticalAlignment.Top,
     };
-
-    private static (double Width, double Height) MeasureDigit()
-    {
-        var probe = new TextBlock { Text = "0", FontSize = SavedFontSize, FontWeight = FontWeights.SemiBold };
-        probe.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        return (probe.DesiredSize.Width, probe.DesiredSize.Height);
-    }
 
     private static long Digits(string text)
     {
