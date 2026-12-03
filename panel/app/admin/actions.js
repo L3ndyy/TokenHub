@@ -174,6 +174,97 @@ export async function unassignKey(formData) {
   revalidatePath("/admin");
 }
 
+// ---------------------------------------------------------------- pool editing
+
+export async function savePoolKey(formData) {
+  await requireAdmin();
+
+  const id = text(formData, "id", 40);
+  if (!id) {
+    redirect("/admin?error=pool");
+  }
+
+  const provider = text(formData, "provider", 32) === "nvidia" ? "nvidia" : "tokenharbor";
+  const label = text(formData, "label", 120) || "Ключ Token Hub";
+  const models = text(formData, "models", 400);
+  const dailyLimit = Math.max(0, Number.parseInt(text(formData, "daily_limit", 10) || "0", 10) || 0);
+  const expiresRaw = text(formData, "expires_at", 40);
+  const expires = expiresRaw ? new Date(expiresRaw) : null;
+
+  await query(
+    `update private.key_pool
+        set label = $2, provider = $3, models = $4, daily_limit = $5, expires_at = $6
+      where id = $1`,
+    [
+      id,
+      label,
+      provider,
+      models,
+      dailyLimit,
+      expires && !Number.isNaN(expires.getTime()) ? expires.toISOString() : null,
+    ],
+  );
+
+  revalidatePath("/admin");
+  redirect("/admin?section=pool");
+}
+
+// ---------------------------------------------------------------- bulk accounts
+
+export async function bulkAccounts(formData) {
+  await requireAdmin();
+
+  const ids = formData.getAll("ids").map((value) => String(value)).filter(Boolean);
+  const op = text(formData, "op", 12);
+  if (ids.length === 0) {
+    redirect("/admin?error=selection");
+  }
+
+  if (op === "delete") {
+    await query(`delete from access_keys where id = any($1::uuid[])`, [ids]);
+  } else if (op === "on" || op === "off") {
+    await query(`update access_keys set enabled = $2 where id = any($1::uuid[])`, [ids, op === "on"]);
+  }
+
+  revalidatePath("/admin");
+  redirect("/admin?section=accounts");
+}
+
+// ---------------------------------------------------------------- bot status
+
+export async function checkBot() {
+  await requireAdmin();
+
+  let status = "бот не настроен";
+  try {
+    const token = process.env.TELEGRAM_BOT_TOKEN;
+    if (!token) {
+      throw new Error("нет TELEGRAM_BOT_TOKEN");
+    }
+    const response = await fetch(`https://api.telegram.org/bot${token}/getWebhookInfo`);
+    const data = await response.json();
+    const info = data?.result;
+    status = info?.url
+      ? `ok · ${info.pending_update_count ?? 0} в очереди${info.last_error_message ? " · ошибка: " + info.last_error_message : ""}`
+      : "вебхук не установлен";
+  } catch (error) {
+    status = "ошибка: " + String(error?.message ?? error);
+  }
+
+  (await cookies()).set({
+    name: "th_bot_status",
+    value: status,
+    httpOnly: true,
+    sameSite: "lax",
+    secure: true,
+    path: "/",
+    maxAge: 60,
+  });
+
+  revalidatePath("/admin");
+  redirect("/admin?bot=1");
+}
+
 // ---------------------------------------------------------------- messages
 
 export async function saveMessage(formData) {
