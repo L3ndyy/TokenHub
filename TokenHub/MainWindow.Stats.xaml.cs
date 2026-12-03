@@ -356,7 +356,7 @@ public partial class MainWindow
         var animation = new DoubleAnimation(
             -from * _savedLine,
             -(from + steps) * _savedLine,
-            TimeSpan.FromMilliseconds(120 + steps * 45))
+            TimeSpan.FromMilliseconds(280 + steps * 130))
         {
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
         };

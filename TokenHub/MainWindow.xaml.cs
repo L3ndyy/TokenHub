@@ -225,8 +225,9 @@ public partial class MainWindow : Window
                 new Action(() => CaptureScreenshot(shot)));
         }
 
-        // Item T14: an autostart launch should stay in the tray, not pop up.
-        else if (App.StartMinimized || settings.StartMinimized)
+        // Item T14: an autostart launch should stay in the tray, not pop up. An update that
+        // relaunched the app passes --show, so the person sees the new version at once.
+        else if (!App.ForceShow && (App.StartMinimized || settings.StartMinimized))
         {
             // Hide() inside Loaded leaves a visible window with nothing painted in
             // it: WPF is still in the middle of showing the window. Wait for the

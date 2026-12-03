@@ -11,6 +11,10 @@ public partial class App : Application
     /// <summary>True when launched with --minimized, so the window starts in the tray (item T14).</summary>
     public static bool StartMinimized { get; private set; }
 
+    /// <summary>True when launched with --show: the window must stay on screen even if the
+    /// setting says to start in the tray. Used right after an update so the person sees it.</summary>
+    public static bool ForceShow { get; private set; }
+
     /// <summary>
     /// Set by <c>--screenshot &lt;file&gt;</c>: paint the window once, write the frame and quit.
     /// CI uses it as a smoke test that the UI still renders.
@@ -22,6 +26,7 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         StartMinimized = e.Args.Any(a => string.Equals(a, "--minimized", StringComparison.OrdinalIgnoreCase));
+        ForceShow = e.Args.Any(a => string.Equals(a, "--show", StringComparison.OrdinalIgnoreCase));
 
         for (int i = 0; i < e.Args.Length - 1; i++)
         {

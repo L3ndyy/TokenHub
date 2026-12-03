@@ -559,7 +559,7 @@ public partial class MainWindow
         string quoted = exe.Replace("'", "''");
         string command =
             $"Wait-Process -Id {Environment.ProcessId} -ErrorAction SilentlyContinue; " +
-            $"Start-Sleep -Milliseconds 600; Start-Process -FilePath '{quoted}'";
+            $"Start-Sleep -Milliseconds 600; Start-Process -FilePath '{quoted}' -ArgumentList '--show'";
 
         var psi = new System.Diagnostics.ProcessStartInfo(
             "powershell.exe",
