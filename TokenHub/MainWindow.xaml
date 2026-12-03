@@ -305,10 +305,8 @@
                                     <!-- the one number worth reading from across the room -->
                                     <StackPanel Margin="0,10,0,0">
                                         <Grid x:Name="SavedHost" Height="52" HorizontalAlignment="Left" ClipToBounds="True">
-                                            <TextBlock x:Name="TxtSaved" Text="0 ₽" FontSize="38" FontWeight="SemiBold"
-                                                       Foreground="{DynamicResource Br.Text}"
-                                                       Typography.NumeralAlignment="Tabular"
-                                                       VerticalAlignment="Center" />
+                                            <StackPanel x:Name="SavedDigits" Orientation="Horizontal"
+                                                        VerticalAlignment="Center" />
                                         </Grid>
                                         <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
                                             <TextBlock Text="сэкономлено за неделю" Style="{StaticResource Caption}"
