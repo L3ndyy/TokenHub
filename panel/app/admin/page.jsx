@@ -1,8 +1,11 @@
+import { Fragment } from "react";
 import { cookies } from "next/headers";
 import { query } from "../../lib/db";
 import { isAdmin } from "../../lib/auth";
 import {
   assignKey,
+  bulkAccounts,
+  checkBot,
   createAccessKey,
   createPoolKey,
   deleteAccessKey,
@@ -13,6 +16,7 @@ import {
   login,
   logout,
   saveMessage,
+  savePoolKey,
   saveSkill,
   toggleAccessKey,
   toggleApiKey,
@@ -43,6 +47,24 @@ const quotaText = (row) => {
   if (row.expires_at) parts.push(`до ${new Date(row.expires_at).toLocaleDateString("ru-RU")}`);
   return parts.length ? parts.join(" · ") : "без ограничений";
 };
+
+/** A key about to lapse is worth a nudge; an expired one is simply off. */
+const expiresBadge = (value) => {
+  if (!value) {
+    return null;
+  }
+
+  const days = Math.ceil((new Date(value).getTime() - Date.now()) / 86400000);
+  if (days < 0) {
+    return { text: "истёк", cls: "pill off" };
+  }
+  if (days <= 3) {
+    return { text: `истекает: ${days} дн.`, cls: "pill warn" };
+  }
+  return null;
+};
+
+const dayValue = (value) => (value ? new Date(value).toISOString().slice(0, 10) : "");
 
 export default async function AdminPage({ searchParams }) {
   const params = await searchParams;
@@ -78,10 +100,19 @@ export default async function AdminPage({ searchParams }) {
     );
   }
 
+  const q = String(params?.q ?? "").trim().slice(0, 80);
+  const like = q.length ? `%${q}%` : null;
+  const editId = String(params?.edit ?? "").trim();
+
   const accessKeys = await query(
     `select a.*, (select count(*) from api_keys k where k.access_key_id = a.id)::int as key_count
        from access_keys a
+      where ($1::text is null
+             or a.label ilike $1
+             or coalesce(a.key_plain, '') ilike $1
+             or coalesce(a.app_version, '') ilike $1)
       order by a.created_at desc`,
+    [like],
   );
   const apiKeys = await query(
     `select k.*, a.label as access_label
@@ -93,9 +124,22 @@ export default async function AdminPage({ searchParams }) {
   const poolKeys = await query(
     `select p.*, (select count(*) from key_assignments x where x.pool_key_id = p.id)::int as assigned_count
        from private.key_pool p
+      where ($1::text is null or p.label ilike $1 or coalesce(p.hint, '') ilike $1)
       order by p.created_at desc
       limit 500`,
+    [like],
   );
+  const summary = (
+    await query(
+      `select
+         (select count(*)::int from access_keys) as accounts,
+         (select count(*)::int from access_keys where enabled) as accounts_on,
+         (select count(*)::int from access_keys where last_seen_at > now() - interval '2 minutes') as online,
+         (select count(*)::int from private.key_pool) as pool,
+         (select count(*)::int from private.key_pool
+           where expires_at is not null and expires_at > now() and expires_at < now() + interval '3 days') as soon`,
+    )
+  )[0];
   const assignments = await query(
     `select s.id, p.label as pool_label, p.provider, p.hint, a.label as access_label,
             s.requests_today, s.failures_total, s.counter_date
@@ -115,7 +159,9 @@ export default async function AdminPage({ searchParams }) {
     `select * from skills order by updated_at desc limit 200`,
   );
 
-  const newKey = params?.created ? (await cookies()).get("th_new_key")?.value : null;
+  const jar = await cookies();
+  const newKey = params?.created ? jar.get("th_new_key")?.value : null;
+  const botStatus = params?.bot ? jar.get("th_bot_status")?.value : null;
 
   return (
     <main className="shell">
@@ -133,6 +179,56 @@ export default async function AdminPage({ searchParams }) {
           </button>
         </form>
       </div>
+
+      <div className="stat-row">
+        <span className="pill ok">онлайн {summary.online}</span>
+        <span className="pill">
+          аккаунты {summary.accounts_on}/{summary.accounts}
+        </span>
+        <span className="pill">в хранилище {summary.pool}</span>
+        {summary.soon > 0 && <span className="pill warn">истекает: {summary.soon}</span>}
+      </div>
+
+      <div className="toolbar">
+        <form method="get" className="row" style={{ gap: 8, margin: 0, flex: "1 1 320px" }}>
+          <input
+            name="q"
+            defaultValue={q}
+            placeholder="Поиск: имя, ключ, версия, метка хранилища"
+            style={{ flex: "1 1 260px" }}
+          />
+          <button className="ghost" type="submit">
+            Найти
+          </button>
+          {q && (
+            <a className="hint" href="/admin">
+              сбросить
+            </a>
+          )}
+        </form>
+        <div className="row" style={{ gap: 8, margin: 0 }}>
+          <a className="buttonlink" href="/api/admin/export">
+            Экспорт CSV
+          </a>
+          <form action={checkBot}>
+            <button className="ghost" type="submit">
+              Проверить бота
+            </button>
+          </form>
+        </div>
+      </div>
+
+      {botStatus && (
+        <p className="hint" style={{ marginTop: -6 }}>
+          Telegram: {botStatus}
+        </p>
+      )}
+
+      {params?.error === "selection" && (
+        <p className="hint" style={{ color: "var(--danger)" }}>
+          Ничего не выбрано.
+        </p>
+      )}
 
       {newKey && (
         <div className="notice">
@@ -156,9 +252,11 @@ export default async function AdminPage({ searchParams }) {
           Без активного ключа приложение не работает. Ключ хранится здесь, чтобы его можно было
           посмотреть и скопировать в любой момент; в приложении он лежит зашифрованным.
         </p>
+        <form id="bulk" action={bulkAccounts} />
         <table>
           <thead>
             <tr>
+              <th style={{ width: 26 }} />
               <th>Название</th>
               <th>Ключ</th>
               <th>Статус</th>
@@ -171,6 +269,9 @@ export default async function AdminPage({ searchParams }) {
           <tbody>
             {accessKeys.map((row) => (
               <tr key={row.id}>
+                <td>
+                  <input type="checkbox" form="bulk" name="ids" value={row.id} aria-label={`Выбрать ${row.label}`} />
+                </td>
                 <td>{row.label}</td>
                 <td className="mono" style={{ userSelect: "all", wordBreak: "break-all" }}>
                   {row.key_plain || `…${row.hint}`}
@@ -201,13 +302,25 @@ export default async function AdminPage({ searchParams }) {
             ))}
             {accessKeys.length === 0 && (
               <tr>
-                <td colSpan={7} className="hint">
+                <td colSpan={8} className="hint">
                   Ключей пока нет — создайте первый, приложение без него не запустится.
                 </td>
               </tr>
             )}
           </tbody>
         </table>
+
+        <div className="row" style={{ marginTop: 10, gap: 8 }}>
+          <button className="ghost" type="submit" form="bulk" name="op" value="on">
+            Включить выбранные
+          </button>
+          <button className="ghost" type="submit" form="bulk" name="op" value="off">
+            Выключить выбранные
+          </button>
+          <button className="danger" type="submit" form="bulk" name="op" value="delete">
+            Удалить выбранные
+          </button>
+        </div>
 
         <form action={createAccessKey} className="row" style={{ marginTop: 14 }}>
           <label className="field" style={{ flex: "1 1 240px" }}>
@@ -298,8 +411,10 @@ export default async function AdminPage({ searchParams }) {
           <tbody>
             {poolKeys.map((row) => {
               const expired = row.expires_at && new Date(row.expires_at) < new Date();
+              const badge = expiresBadge(row.expires_at);
               return (
-              <tr key={row.id}>
+              <Fragment key={row.id}>
+              <tr>
                 <td>{row.label}</td>
                 <td className="mono">{maskHint(row.hint)}</td>
                 <td className="mono">{row.provider}</td>
@@ -308,9 +423,15 @@ export default async function AdminPage({ searchParams }) {
                 <td>
                   <span className={row.enabled && !expired ? "pill ok" : "pill off"}>
                     {expired ? "истёк" : row.enabled ? "работает" : "выключен"}
-                  </span>
+                  </span>{" "}
+                  {badge && badge.cls === "pill warn" && (
+                    <span className={badge.cls}>{badge.text}</span>
+                  )}
                 </td>
                 <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                  <a className="buttonlink" href={`/admin?edit=${row.id}`}>
+                    Изменить
+                  </a>{" "}
                   <form className="inline" action={togglePoolKey}>
                     <input type="hidden" name="id" value={row.id} />
                     <button className="ghost" type="submit">
@@ -325,6 +446,45 @@ export default async function AdminPage({ searchParams }) {
                   </form>
                 </td>
               </tr>
+              {editId === row.id && (
+                <tr>
+                  <td colSpan={7} style={{ background: "rgba(255,255,255,0.02)" }}>
+                    <form action={savePoolKey} className="row" style={{ gap: 10 }}>
+                      <input type="hidden" name="id" value={row.id} />
+                      <label className="field" style={{ flex: "1 1 200px" }}>
+                        Название
+                        <input name="label" defaultValue={row.label} />
+                      </label>
+                      <label className="field" style={{ flex: "0 0 140px" }}>
+                        Провайдер
+                        <select name="provider" defaultValue={row.provider}>
+                          <option value="tokenharbor">Token Hub</option>
+                          <option value="nvidia">NVIDIA</option>
+                        </select>
+                      </label>
+                      <label className="field" style={{ flex: "0 0 160px" }}>
+                        Действует до
+                        <input type="date" name="expires_at" defaultValue={dayValue(row.expires_at)} />
+                      </label>
+                      <label className="field" style={{ flex: "0 0 140px" }}>
+                        Запросов в день
+                        <input type="number" name="daily_limit" min="0" defaultValue={row.daily_limit || 0} />
+                      </label>
+                      <label className="field" style={{ flex: "1 1 200px" }}>
+                        Модели
+                        <input name="models" defaultValue={row.models || ""} placeholder="пусто = все" />
+                      </label>
+                      <button className="primary" type="submit">
+                        Сохранить
+                      </button>
+                      <a className="hint" href="/admin?section=pool">
+                        отмена
+                      </a>
+                    </form>
+                  </td>
+                </tr>
+              )}
+              </Fragment>
               );
             })}
             {poolKeys.length === 0 && (

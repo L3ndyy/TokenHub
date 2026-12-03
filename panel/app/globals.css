@@ -259,6 +259,43 @@ textarea {
   font-size: 12px;
 }
 
+.stat-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.toolbar {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+
+a.buttonlink {
+  display: inline-block;
+  text-decoration: none;
+  color: var(--text);
+  border: 1px solid var(--border);
+  background: #202634;
+  border-radius: 9px;
+  padding: 6px 12px;
+  font-size: 13px;
+}
+
+a.buttonlink:hover {
+  border-color: #3a4356;
+}
+
+input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}
+
 /* ---------------------------------------------------------------- polish */
 
 body {
