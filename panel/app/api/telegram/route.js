@@ -548,6 +548,22 @@ async function clientHome(chatId, messageId, from) {
   }
 }
 
+/** A client asks to unlink the chat and wipe their Telegram identity from our records. */
+async function clientDeleteData(chatId) {
+  await query(`update access_keys set telegram_id = null where telegram_id = $1`, [chatId]);
+  await query(
+    `update payments set telegram_id = null, telegram_username = null where telegram_id = $1`,
+    [chatId],
+  );
+  return reply(
+    chatId,
+    "<b>Готово</b>\n" +
+      "Telegram отвязан от аккаунтов, а история оплат больше не связана с этим чатом.\n" +
+      "Сам ключ доступа продолжает работать — если он вам не нужен, попросите администратора его удалить.",
+    [[{ text: "« Назад", callback_data: "c:home" }]],
+  );
+}
+
 /** Short offline answers to the questions the bot gets most. */
 async function clientHelp(chatId) {
   return reply(
@@ -560,6 +576,7 @@ async function clientHelp(chatId) {
     [
       [{ text: "Мой доступ", callback_data: "c:home" }],
       [{ text: "История", callback_data: "c:hist" }],
+      [{ text: "Удалить мои данные", callback_data: "c:delete" }],
     ],
   );
 }
@@ -765,6 +782,20 @@ async function handleClientCallback(callback) {
   }
   if (data === "c:help") {
     return clientHelp(chatId);
+  }
+  if (data === "c:delete") {
+    return reply(
+      chatId,
+      "<b>Удалить мои данные?</b>\n" +
+        "Telegram будет отвязан от аккаунтов, а история оплат — обезличена. Ключ продолжит работать.",
+      [
+        [{ text: "Да, удалить", callback_data: "c:delete:yes" }],
+        [{ text: "« Отмена", callback_data: "c:home" }],
+      ],
+    );
+  }
+  if (data === "c:delete:yes") {
+    return clientDeleteData(chatId);
   }
   if (data.startsWith("c:paid:")) {
     return clientPaid(chatId, callback.from, data.slice("c:paid:".length));
