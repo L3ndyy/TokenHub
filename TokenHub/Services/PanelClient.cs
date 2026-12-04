@@ -47,6 +47,10 @@ public sealed class PanelSnapshot
     public IReadOnlyList<PanelKey> Handed { get; init; } = Array.Empty<PanelKey>();
     public IReadOnlyDictionary<string, bool> States { get; init; } =
         new Dictionary<string, bool>(StringComparer.Ordinal);
+
+    /// <summary>A relay address the panel rotated to; empty when nothing changed.</summary>
+    public string ProxyBase { get; init; } = string.Empty;
+    public string ProxySecret { get; init; } = string.Empty;
 }
 
 /// <summary>
@@ -177,6 +181,7 @@ public static class PanelClient
             Latest = Parse(text);
             ApplyStates(settings, Latest.States);
             ApplyHanded(settings, Latest.Handed);
+            ApplyProxy(settings, Latest);
             Changed?.Invoke();
             return Latest;
         }
@@ -322,6 +327,14 @@ public static class PanelClient
             }
         }
 
+        string proxyBase = string.Empty;
+        string proxySecret = string.Empty;
+        if (root.TryGetProperty("proxy", out var relay) && relay.ValueKind == JsonValueKind.Object)
+        {
+            proxyBase = Text(relay, "base").Trim();
+            proxySecret = Text(relay, "secret").Trim();
+        }
+
         return new PanelSnapshot
         {
             Label = Text(root, "label"),
@@ -329,12 +342,34 @@ public static class PanelClient
             Skills = skills,
             Handed = handed,
             States = states,
+            ProxyBase = proxyBase,
+            ProxySecret = proxySecret,
         };
     }
 
-    /// <summary>A key switched off in the panel stops working here on the next sync.</summary>
-    private static void ApplyStates(AppSettings settings, IReadOnlyDictionary<string, bool> states)
+    /// <summary>
+    /// Takes the relay the panel currently points at. Rotation then needs no reinstall:
+    /// the app switches on the next sync, and the proxy accepts both secrets meanwhile.
+    /// </summary>
+    private static void ApplyProxy(AppSettings settings, PanelSnapshot snapshot)
     {
+        if (string.IsNullOrWhiteSpace(snapshot.ProxyBase) || string.IsNullOrWhiteSpace(snapshot.ProxySecret))
+        {
+            return;
+        }
+
+        if (!Uri.TryCreate(snapshot.ProxyBase, UriKind.Absolute, out var relay)
+            || (relay.Scheme != Uri.UriSchemeHttps && relay.Scheme != Uri.UriSchemeHttp))
+        {
+            return;
+        }
+
+        settings.ProxyBase = snapshot.ProxyBase.TrimEnd('/');
+        settings.ProxySecret = snapshot.ProxySecret.Trim();
+    }
+
+    /// <summary>A key switched off in the panel stops working here on the next sync.</summary>
+    private static void ApplyStates(AppSettings settings, IReadOnlyDictionary<string, bool> states)    {
         if (states.Count == 0)
         {
             return;

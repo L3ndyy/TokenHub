@@ -77,7 +77,11 @@ export default {
     // /<SECRET>/panel/api/app -> https://tokenhub-panel.vercel.app/api/app
     const panelOrigin = (process.env.PANEL_ORIGIN || 'https://tokenhub-panel.vercel.app')
       .replace(/\/+$/, '');
-    const secret = process.env.PROXY_SECRET || '';
+    // During a rotation both the new and the previous secret are accepted, so installed
+    // apps keep working until they pick up the new one from the panel.
+    const secrets = [process.env.PROXY_SECRET || '', process.env.PROXY_SECRET_PREVIOUS || '']
+      .map((value) => value.trim())
+      .filter(Boolean);
 
     const url = new URL(request.url);
     const params = new URLSearchParams(url.search);
@@ -98,12 +102,14 @@ export default {
 
     let path = rawPath.startsWith('/') ? rawPath : `/${rawPath}`;
 
-    if (secret) {
-      const secretPrefix = `/${secret}`;
-      if (path !== secretPrefix && !path.startsWith(secretPrefix + '/')) {
+    if (secrets.length) {
+      const matched = secrets.find(
+        (value) => path === `/${value}` || path.startsWith(`/${value}/`),
+      );
+      if (!matched) {
         return new Response('Not found', { status: 404 });
       }
-      path = path.slice(secretPrefix.length) || '/';
+      path = path.slice(matched.length + 1) || '/';
     }
 
     if (path === '/health') {

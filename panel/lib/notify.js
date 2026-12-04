@@ -1,0 +1,39 @@
+// One place to message the administrator from server code. Telegram is blocked from
+// some networks, so the panel sends from Vercel where it works.
+const TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? "";
+const ADMIN = Number(process.env.TELEGRAM_ADMIN_ID ?? "0");
+
+export async function notify(text) {
+  if (!TOKEN || !ADMIN) {
+    return false;
+  }
+
+  const response = await fetch(`https://api.telegram.org/bot${TOKEN}/sendMessage`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      chat_id: ADMIN,
+      text,
+      parse_mode: "HTML",
+      disable_web_page_preview: true,
+    }),
+  }).catch(() => null);
+
+  return Boolean(response?.ok);
+}
+
+/** Sends at most once per day per key, so a busy account does not spam the chat. */
+export async function notifyOnce(key, text, query) {
+  const today = new Date().toISOString().slice(0, 10);
+  const rows = await query(`select value from config where key = $1`, [key]);
+  if (rows[0]?.value === today) {
+    return false;
+  }
+
+  await query(
+    `insert into config (key, value) values ($1, $2)
+     on conflict (key) do update set value = excluded.value`,
+    [key, today],
+  );
+  return notify(text);
+}
