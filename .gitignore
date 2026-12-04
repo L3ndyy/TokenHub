@@ -10,6 +10,8 @@
 !/TokenHub.PoolService/
 !/TokenHub.Tests/
 !/panel/
+!/tokenharbor-proxy/
+!/docs/
 
 # Build output
 **/bin/

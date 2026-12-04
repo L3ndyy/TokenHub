@@ -1,0 +1,7 @@
+.vercel
+node_modules
+.env
+.env.*
+.proxy-secret
+*.md
+d08785a5fef74e2a9d46ee32253d1a38

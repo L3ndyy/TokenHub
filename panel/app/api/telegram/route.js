@@ -86,6 +86,7 @@ async function sendAccounts(chatId, messageId) {
     { text: `${row.enabled ? "🟢" : "🔴"} ${row.label}`, callback_data: `acc:key:${row.id}` },
     { text: row.enabled ? "⏻ выкл" : "⏻ вкл", callback_data: `acc:toggle:${row.id}` },
     { text: "✉️", callback_data: `acc:msg:${row.id}` },
+    { text: "💰", callback_data: `acc:renew:${row.id}` },
     { text: "🗑", callback_data: `acc:del:${row.id}` },
   ]);
   buttons.push([{ text: "➕ Новый аккаунт", callback_data: "acc:new" }]);
@@ -184,12 +185,15 @@ async function sendVersions(chatId, messageId) {
 
 async function sendPayments(chatId, messageId) {
   const rows = await query(
-    `select id, label, amount, days, created_at from payments
+    `select id, label, amount, kopecks, days, renew_access_key_id from payments
       where status = 'pending' order by created_at desc limit 20`,
   );
 
   const buttons = rows.map((row) => [
-    { text: `✅ ${row.label} · ${row.amount} ₽`, callback_data: `pay:ok:${row.id}` },
+    {
+      text: `${row.renew_access_key_id ? "↻" : "＋"} ✅ ${row.label} · ${money(row)}`,
+      callback_data: `pay:ok:${row.id}`,
+    },
     { text: "✖", callback_data: `pay:no:${row.id}` },
   ]);
   buttons.push([{ text: "➕ Новый заказ", callback_data: "pay:new" }]);
@@ -209,6 +213,68 @@ async function sendPayments(chatId, messageId) {
 async function paymentLink() {
   const rows = await query(`select value from config where key = 'payment_link'`);
   return rows[0]?.value || process.env.PAYMENT_LINK || "";
+}
+
+async function configValue(key, fallback) {
+  const rows = await query(`select value from config where key = $1`, [key]);
+  return rows[0]?.value || fallback;
+}
+
+const money = (row) =>
+  `${row.amount}${row.kopecks ? `,${String(row.kopecks).padStart(2, "0")}` : ""} ₽`;
+
+/** A renewal order: the same account gets extra days instead of a brand-new key. */
+async function createRenewal(chatId, accessKeyId) {
+  const rows = await query(
+    `select id, label from access_keys where id = $1 and deleted_at is null`,
+    [accessKeyId],
+  );
+  if (!rows.length) {
+    return reply(chatId, "Аккаунт не найден.");
+  }
+
+  const price = Number.parseInt(await configValue("price", "690"), 10);
+  const days = Number.parseInt(await configValue("days", "30"), 10);
+  const kopecks = Math.floor(Math.random() * 99) + 1;
+
+  await query(
+    `insert into payments (label, amount, kopecks, days, renew_access_key_id)
+     values ($1, $2, $3, $4, $5)`,
+    [rows[0].label, price, kopecks, days, accessKeyId],
+  );
+
+  const link = await paymentLink();
+  await reply(
+    chatId,
+    `<b>Продление</b>: ${esc(rows[0].label)}\n` +
+      `Сумма: <b>${price},${String(kopecks).padStart(2, "0")} ₽</b> · ${days} дн.\n\n` +
+      `Ссылка: ${link ? esc(link) : "(задайте /setlink)"}\n\n` +
+      `Попросите перевести ровно эту сумму, затем «Оплаты» → ✅.`,
+    [[{ text: "« Оплаты", callback_data: "pay" }]],
+  );
+}
+
+async function setPrice(chatId, args) {
+  const [pricePart, daysPart] = args.split("|").map((part) => part?.trim());
+  const price = Number.parseInt(pricePart || "0", 10);
+  const days = Number.parseInt(daysPart || "30", 10);
+
+  if (!price || price <= 0) {
+    return reply(chatId, "Формат: <code>/setprice 690 | 30</code> — цена и дней по умолчанию.");
+  }
+
+  await query(
+    `insert into config (key, value) values ('price', $1)
+     on conflict (key) do update set value = excluded.value`,
+    [String(price)],
+  );
+  await query(
+    `insert into config (key, value) values ('days', $1)
+     on conflict (key) do update set value = excluded.value`,
+    [String(days || 30)],
+  );
+
+  await reply(chatId, `Тариф сохранён: ${price} ₽ / ${days || 30} дн.`);
 }
 
 async function setLink(chatId, args) {
@@ -236,16 +302,19 @@ async function createOrder(chatId, args) {
     return reply(chatId, "Формат: <code>/order Имя | 690 | 30</code> — имя, сумма, дней доступа.");
   }
 
-  await query(`insert into payments (label, amount, days) values ($1, $2, $3)`, [
+  const kopecks = Math.floor(Math.random() * 99) + 1;
+  await query(`insert into payments (label, amount, kopecks, days) values ($1, $2, $3, $4)`, [
     labelPart,
     amount,
+    kopecks,
     Number.isFinite(days) && days > 0 ? days : 30,
   ]);
 
   const link = await paymentLink();
   await reply(
     chatId,
-    `<b>Заказ создан</b>: ${esc(labelPart)} · ${amount} ₽ · ${days || 30} дн.\n\n` +
+    `<b>Заказ создан</b>: ${esc(labelPart)}\n` +
+      `Сумма: <b>${amount},${String(kopecks).padStart(2, "0")} ₽</b> · ${days || 30} дн.\n\n` +
       `Ссылка на оплату: ${link ? esc(link) : "(задайте: /setlink https://...)"}\n\n` +
       `После перевода откройте «Оплаты» и нажмите ✅ напротив заказа — бот выдаст ключ.`,
     [[{ text: "« Оплаты", callback_data: "pay" }]],
@@ -257,6 +326,28 @@ async function confirmPayment(chatId, id) {
   const payment = rows[0];
   if (!payment) {
     return reply(chatId, "Заказ не найден или уже обработан.");
+  }
+
+  // A renewal extends the account that is already in use; nothing new to send.
+  if (payment.renew_access_key_id) {
+    await query(
+      `update access_keys
+          set valid_until = greatest(coalesce(valid_until, now()), now()) + ($2 || ' days')::interval,
+              enabled = true
+        where id = $1`,
+      [payment.renew_access_key_id, String(payment.days)],
+    );
+    await query(`update payments set status = 'paid', paid_at = now() where id = $1`, [payment.id]);
+    const account = await query(
+      `select label, valid_until from access_keys where id = $1`,
+      [payment.renew_access_key_id],
+    );
+    await reply(
+      chatId,
+      `<b>Продлено</b>: ${esc(account[0]?.label ?? "")} до ${new Date(account[0].valid_until).toLocaleDateString("ru-RU")}.`,
+      [[{ text: "« Оплаты", callback_data: "pay" }]],
+    );
+    return;
   }
 
   const key = newAccessKey();
@@ -446,6 +537,9 @@ async function handleCallback(callback) {
           `Команда /start отменит.`,
       );
     }
+    if (action === "renew") {
+      return createRenewal(chatId, a);
+    }
     if (action === "toggle") {
       await query(`update access_keys set enabled = not enabled where id = $1`, [a]);
       return sendAccounts(chatId, messageId);
@@ -540,6 +634,9 @@ async function handleMessage(message) {
   }
   if (text.startsWith("/setlink")) {
     return setLink(chatId, text.slice("/setlink".length));
+  }
+  if (text.startsWith("/setprice")) {
+    return setPrice(chatId, text.slice("/setprice".length));
   }
   if (text.startsWith("/payments")) {
     return sendPayments(chatId, null);
