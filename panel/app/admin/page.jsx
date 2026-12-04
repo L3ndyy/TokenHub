@@ -245,6 +245,9 @@ export default async function AdminPage({ searchParams }) {
           </div>
         </div>
         <div className="row" style={{ margin: 0, gap: 8 }}>
+          <a className="buttonlink" href="/admin/analytics">
+            Аналитика
+          </a>
           <ThemeToggle theme={theme} />
           <form action={logout}>
             <button className="ghost" type="submit">

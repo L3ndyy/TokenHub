@@ -260,6 +260,7 @@ public partial class MainWindow
     {
         RenderPanelMessages();
         RenderPanelSkills();
+        RenderSkills();
     }
 
     // ---------------------------------------------------------------- messages
@@ -336,7 +337,12 @@ public partial class MainWindow
 
     private void RenderPanelSkills()
     {
-        var skills = PanelClient.Latest?.Skills ?? Array.Empty<PanelSkill>();
+        // The catalogue below already lists everything the panel publishes. This card only
+        // lifts what is fresh to the top for three days, so it can be installed right away.
+        var skills = (PanelClient.Latest?.Skills ?? Array.Empty<PanelSkill>())
+            .Where(skill => skill.IsNew)
+            .OrderByDescending(skill => skill.UpdatedAt ?? skill.CreatedAt)
+            .ToList();
 
         if (skills.Count == 0)
         {
@@ -347,8 +353,8 @@ public partial class MainWindow
 
         CardPanelSkills.Visibility = Visibility.Visible;
         TxtPanelSkillsNote.Text =
-            $"Опубликовано в панели: {skills.Count}. Установка кладёт скилл в {Skills.Folder} — " +
-            "перезапускать приложение не нужно.";
+            $"Добавлены или обновлены за последние 3 дня: {skills.Count}. " +
+            "Они уже есть и в каталоге ниже; здесь — чтобы установить сразу.";
 
         PanelSkillsHost.Children.Clear();
 
@@ -363,9 +369,14 @@ public partial class MainWindow
                 FontWeight = FontWeights.SemiBold,
                 TextWrapping = TextWrapping.Wrap,
             });
+
+            string when = (skill.UpdatedAt ?? skill.CreatedAt) is DateTime at
+                ? $" · {at.ToLocalTime():dd.MM}"
+                : string.Empty;
             info.Children.Add(new TextBlock
             {
-                Text = $"{skill.Slug} · версия {skill.Version}"
+                Text = $"{skill.Slug} · версия {skill.Version}{when}"
+                    + (installed ? " · ✓ установлено" : string.Empty)
                     + (string.IsNullOrWhiteSpace(skill.Description) ? string.Empty : $" · {skill.Description}"),
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 2, 0, 0),
@@ -398,12 +409,10 @@ public partial class MainWindow
     {
         try
         {
-            string folder = Path.Combine(Skills.Folder, skill.Slug);
-            Directory.CreateDirectory(folder);
-            File.WriteAllText(
-                Path.Combine(folder, "SKILL.md"),
-                string.IsNullOrWhiteSpace(skill.Body) ? $"# {skill.Title}\n" : skill.Body,
-                new UTF8Encoding(false));
+            if (!WritePanelSkill(skill))
+            {
+                throw new IOException("Не удалось записать скилл в " + Skills.Folder);
+            }
 
             Skills.Reload();
             RenderSkills();
@@ -416,5 +425,22 @@ public partial class MainWindow
         {
             Journal("Не удалось установить скилл: " + ex.Message, Kind.Fail);
         }
+    }
+
+    /// <summary>Writes one panel skill; the caller decides when to redraw.</summary>
+    private static bool WritePanelSkill(PanelSkill skill)
+    {
+        if (string.IsNullOrWhiteSpace(skill.Slug))
+        {
+            return false;
+        }
+
+        string folder = Path.Combine(Skills.Folder, skill.Slug);
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(
+            Path.Combine(folder, "SKILL.md"),
+            string.IsNullOrWhiteSpace(skill.Body) ? $"# {skill.Title}\n" : skill.Body,
+            new UTF8Encoding(false));
+        return true;
     }
 }

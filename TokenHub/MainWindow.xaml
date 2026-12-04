@@ -724,7 +724,7 @@
                             <Border x:Name="CardPanelSkills" Style="{StaticResource Card}" Margin="0,18,0,0"
                                     Visibility="Collapsed">
                                 <StackPanel>
-                                    <TextBlock Text="Скиллы из панели" Style="{StaticResource CardTitle}" />
+                                    <TextBlock Text="Новые скиллы" Style="{StaticResource CardTitle}" />
                                     <TextBlock x:Name="TxtPanelSkillsNote" Style="{StaticResource Caption}"
                                                Margin="0,4,0,0" TextWrapping="Wrap" Text="" />
                                     <StackPanel x:Name="PanelSkillsHost" Margin="0,12,0,0" />

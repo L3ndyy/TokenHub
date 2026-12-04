@@ -165,7 +165,7 @@ export async function POST(request) {
   );
 
   const skills = await query(
-    `select slug, title, description, body, version
+    `select slug, title, description, body, version, created_at, updated_at
        from skills
       where active
       order by title
@@ -206,6 +206,8 @@ export async function POST(request) {
       description: s.description,
       body: s.body,
       version: s.version,
+      createdAt: s.created_at,
+      updatedAt: s.updated_at,
     })),
   });
 }

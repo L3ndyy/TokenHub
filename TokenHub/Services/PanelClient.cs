@@ -21,6 +21,12 @@ public sealed class PanelSkill
     public string Description { get; init; } = string.Empty;
     public string Body { get; init; } = string.Empty;
     public int Version { get; init; }
+    public DateTime? CreatedAt { get; init; }
+    public DateTime? UpdatedAt { get; init; }
+
+    /// <summary>Published or changed within the last three days — shown in the "new" block.</summary>
+    public bool IsNew => (UpdatedAt ?? CreatedAt) is DateTime at
+        && DateTime.UtcNow - at.ToUniversalTime() < TimeSpan.FromDays(3);
 }
 
 /// <summary>A key the administrator handed to this installation: usable, but never shown.</summary>
@@ -288,6 +294,8 @@ public static class PanelClient
                     Version = item.TryGetProperty("version", out var version) && version.TryGetInt32(out int number)
                         ? number
                         : 1,
+                    CreatedAt = Date(item, "createdAt"),
+                    UpdatedAt = Date(item, "updatedAt"),
                 });
             }
         }
@@ -440,4 +448,11 @@ public static class PanelClient
         element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
             ? value.GetString() ?? string.Empty
             : string.Empty;
+
+    private static DateTime? Date(JsonElement element, string name) =>
+        element.TryGetProperty(name, out var value)
+        && value.ValueKind == JsonValueKind.String
+        && value.TryGetDateTime(out var when)
+            ? when
+            : null;
 }

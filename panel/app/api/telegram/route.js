@@ -226,7 +226,7 @@ const money = (row) =>
 /** A renewal order: the same account gets extra days instead of a brand-new key. */
 async function createRenewal(chatId, accessKeyId) {
   const rows = await query(
-    `select id, label from access_keys where id = $1 and deleted_at is null`,
+    `select id, label, telegram_id from access_keys where id = $1 and deleted_at is null`,
     [accessKeyId],
   );
   if (!rows.length) {
@@ -238,9 +238,9 @@ async function createRenewal(chatId, accessKeyId) {
   const kopecks = Math.floor(Math.random() * 99) + 1;
 
   await query(
-    `insert into payments (label, amount, kopecks, days, renew_access_key_id)
-     values ($1, $2, $3, $4, $5)`,
-    [rows[0].label, price, kopecks, days, accessKeyId],
+    `insert into payments (label, amount, kopecks, days, renew_access_key_id, telegram_id)
+     values ($1, $2, $3, $4, $5, $6)`,
+    [rows[0].label, price, kopecks, days, accessKeyId, rows[0].telegram_id ?? null],
   );
 
   const link = await paymentLink();
@@ -363,12 +363,25 @@ async function confirmPayment(chatId, id) {
     );
     await query(`update payments set status = 'paid', paid_at = now() where id = $1`, [payment.id]);
     const account = await query(
-      `select label, valid_until from access_keys where id = $1`,
+      `select label, valid_until, telegram_id from access_keys where id = $1`,
       [payment.renew_access_key_id],
     );
+    const until = new Date(account[0].valid_until).toLocaleDateString("ru-RU");
+
+    if (account[0]?.telegram_id) {
+      await reply(
+        account[0].telegram_id,
+        `<b>Оплата получена</b>\n` +
+          `Доступ «${esc(account[0].label)}» продлён до <b>${until}</b>.\n\n` +
+          `Спасибо!`,
+        [[{ text: "Мой доступ", callback_data: "c:home" }]],
+      );
+    }
+
     await reply(
       chatId,
-      `<b>Продлено</b>: ${esc(account[0]?.label ?? "")} до ${new Date(account[0].valid_until).toLocaleDateString("ru-RU")}.\n` +
+      `<b>Продлено</b>: ${esc(account[0]?.label ?? "")} до ${until}.\n` +
+        (account[0]?.telegram_id ? "Клиент уведомлён в Telegram.\n" : "") +
         `Чек: «Мой налог» → ${money(payment)}.`,
       [[{ text: "« Оплаты", callback_data: "pay" }]],
     );
@@ -378,9 +391,16 @@ async function confirmPayment(chatId, id) {
   const key = newAccessKey();
   const until = new Date(Date.now() + payment.days * 86400000);
   const created = await query(
-    `insert into access_keys (key_hash, hint, label, key_cipher, valid_until)
-     values ($1, $2, $3, $4, $5) returning id`,
-    [hashAccessKey(key), key.slice(-4), payment.label, encryptSecret(key), until.toISOString()],
+    `insert into access_keys (key_hash, hint, label, key_cipher, valid_until, telegram_id)
+     values ($1, $2, $3, $4, $5, $6) returning id`,
+    [
+      hashAccessKey(key),
+      key.slice(-4),
+      payment.label,
+      encryptSecret(key),
+      until.toISOString(),
+      payment.telegram_id ?? null,
+    ],
   );
 
   await query(
@@ -388,10 +408,24 @@ async function confirmPayment(chatId, id) {
     [payment.id, created[0]?.id],
   );
 
+  if (payment.telegram_id) {
+    await reply(
+      payment.telegram_id,
+      `<b>Оплата подтверждена</b>\n` +
+        `Ваш ключ доступа:\n<code>${key}</code>\n\n` +
+        `Действует до <b>${until.toLocaleDateString("ru-RU")}</b>. ` +
+        `Вставьте его в TokenHub на экране активации.`,
+      [[{ text: "Мой доступ", callback_data: "c:home" }]],
+    );
+  }
+
   await reply(
     chatId,
-    `<b>Оплата подтверждена</b>: ${esc(payment.label)} · ${money(payment)}\n\n` +
-      `Ключ доступа (отправьте клиенту):\n<code>${key}</code>\n\n` +
+    `<b>Оплата подтверждена</b>: ${esc(payment.label)} · ${money(payment)}\n` +
+      (payment.telegram_id
+        ? "Ключ автоматически отправлен клиенту в Telegram.\n\n"
+        : "\nКлюч доступа (отправьте клиенту):\n") +
+      (payment.telegram_id ? "" : `<code>${key}</code>\n\n`) +
       `Действует до ${until.toLocaleDateString("ru-RU")}.\n` +
       `Чек: «Мой налог» → ${money(payment)}.`,
     [[{ text: "« Оплаты", callback_data: "pay" }]],
@@ -403,9 +437,289 @@ async function cancelPayment(chatId, messageId, id) {
   return sendPayments(chatId, messageId);
 }
 
+// ---------------------------------------------------------------- clients
+
+const clientName = (from) =>
+  [from?.first_name, from?.last_name].filter(Boolean).join(" ").trim() || "Клиент";
+
+const clientTag = (from) => (from?.username ? `@${from.username}` : "без username");
+
+const clientLabel = (from) => `${clientName(from)}${from?.username ? ` (@${from.username})` : ""}`;
+
+const dayCount = (until) => {
+  if (!until) {
+    return null;
+  }
+  return Math.ceil((new Date(until).getTime() - Date.now()) / 86400000);
+};
+
+const dateText = (value) =>
+  value ? new Date(value).toLocaleDateString("ru-RU") : "";
+
+/** The account this Telegram chat owns, if any. */
+async function clientAccount(chatId) {
+  const rows = await query(
+    `select id, label, enabled, valid_until from access_keys
+      where telegram_id = $1 and deleted_at is null
+      order by created_at desc limit 1`,
+    [chatId],
+  );
+  return rows[0] ?? null;
+}
+
+/** The client side of the bot: no admin controls, only their own access. */
+async function clientHome(chatId, messageId, from) {
+  const account = await clientAccount(chatId);
+  const price = Number.parseInt(await configValue("price", "690"), 10);
+  const days = Number.parseInt(await configValue("days", "30"), 10);
+
+  if (!account) {
+    const text =
+      `<b>Token Hub</b>\n` +
+      `Здравствуйте, ${esc(clientName(from))}!\n\n` +
+      `Здесь можно купить доступ и продлить его. После оплаты ключ придёт прямо в этот чат — ` +
+      `ничего вводить вручную не нужно.\n\n` +
+      `Тариф: <b>${price} ₽</b> · ${days} дней.`;
+    const buttons = [
+      [{ text: `Купить · ${price} ₽`, callback_data: `c:buy:${days}` }],
+      [{ text: "У меня уже есть ключ", callback_data: "c:link" }],
+    ];
+    if (messageId) {
+      await edit(chatId, messageId, text, buttons);
+    } else {
+      await reply(chatId, text, buttons);
+    }
+    return;
+  }
+
+  const left = dayCount(account.valid_until);
+  const state = !account.enabled
+    ? "выключен"
+    : left === null
+      ? "бессрочный"
+      : left < 0
+        ? `закончился ${Math.abs(left)} дн. назад`
+        : `осталось ${left} дн.`;
+
+  const history = await query(
+    `select amount, kopecks, days, status, paid_at, created_at
+       from payments where telegram_id = $1
+      order by created_at desc limit 5`,
+    [chatId],
+  );
+  const paid = history.find((p) => p.status === "paid");
+  const lastLine = paid
+    ? `Последняя оплата: <b>${money(paid)}</b> · ${paid.days} дн. · ${dateText(paid.paid_at)}`
+    : "Оплат пока не было.";
+
+  const historyText = history.length
+    ? "\n\n" +
+      history
+        .map((p) => {
+          const status =
+            p.status === "paid" ? "оплачено" : p.status === "pending" ? "ожидает" : "отменено";
+          return `• ${money(p)} · ${p.days} дн. · ${status}${p.paid_at ? " " + dateText(p.paid_at) : ""}`;
+        })
+        .join("\n")
+    : "";
+
+  const text =
+    `<b>Ваш доступ</b>\n` +
+    `Аккаунт: ${esc(account.label)}\n` +
+    `Статус: ${state}` +
+    (account.valid_until ? ` (до ${dateText(account.valid_until)})` : "") +
+    `\nТариф: ${price} ₽ · ${days} дней\n` +
+    lastLine +
+    historyText;
+
+  const buttons = [
+    [{ text: `Продлить · ${price} ₽`, callback_data: `c:buy:${days}` }],
+    [{ text: `Ещё 90 дней · ${Math.round((price * 90) / days)} ₽`, callback_data: "c:buy:90" }],
+    [{ text: "У меня другой ключ", callback_data: "c:link" }],
+  ];
+
+  if (messageId) {
+    await edit(chatId, messageId, text, buttons);
+  } else {
+    await reply(chatId, text, buttons);
+  }
+}
+
+async function clientHistory(chatId) {
+  const rows = await query(
+    `select amount, kopecks, days, status, created_at, paid_at
+       from payments where telegram_id = $1
+      order by created_at desc limit 15`,
+    [chatId],
+  );
+
+  const text = rows.length
+    ? `<b>История оплат</b>\n` +
+      rows
+        .map((p) => {
+          const status =
+            p.status === "paid" ? "✅ оплачено" : p.status === "pending" ? "⏳ ожидает" : "✖ отменено";
+          return `• ${money(p)} · ${p.days} дн. · ${status} · ${dateText(p.created_at)}`;
+        })
+        .join("\n")
+    : "<b>История оплат</b>\nПока пусто.";
+
+  return reply(chatId, text, [[{ text: "« Мой доступ", callback_data: "c:home" }]]);
+}
+
+/** A client sends their existing key: remember the chat so renewals and notices reach it. */
+async function clientLink(chatId, from, key) {
+  const value = String(key ?? "").trim();
+  if (!/^thub_[A-Za-z0-9_-]+$/.test(value)) {
+    return reply(
+      chatId,
+      "Пришлите ключ доступа одним сообщением — он начинается с <code>thub_</code>.",
+      [[{ text: "« Назад", callback_data: "c:home" }]],
+    );
+  }
+
+  const rows = await query(
+    `select id, label, telegram_id from access_keys where key_hash = $1 and deleted_at is null`,
+    [hashAccessKey(value)],
+  );
+  if (!rows.length) {
+    return reply(
+      chatId,
+      "Ключ не найден. Проверьте, что скопировали его целиком.",
+      [[{ text: "« Назад", callback_data: "c:home" }]],
+    );
+  }
+
+  const account = rows[0];
+  if (account.telegram_id && Number(account.telegram_id) !== Number(chatId)) {
+    return reply(
+      chatId,
+      "Этот ключ уже привязан к другому Telegram. Напишите администратору.",
+      [[{ text: "« Назад", callback_data: "c:home" }]],
+    );
+  }
+
+  await query(`update access_keys set telegram_id = $2 where id = $1`, [account.id, chatId]);
+  await reply(
+    chatId,
+    `Готово: аккаунт «${esc(account.label)}» привязан к этому чату.\n` +
+      `Теперь оплата и продление будут приходить сюда.`,
+  );
+  return clientHome(chatId, null, from);
+}
+
+/** Client picks a term: the order waits for the administrator's ✅. */
+async function clientBuy(chatId, from, daysWanted) {
+  const account = await clientAccount(chatId);
+  const basePrice = Number.parseInt(await configValue("price", "690"), 10);
+  const baseDays = Math.max(1, Number.parseInt(await configValue("days", "30"), 10));
+  const days = Math.max(1, Number.parseInt(daysWanted || String(baseDays), 10));
+  const amount = Math.max(1, Math.round((basePrice * days) / baseDays));
+  const kopecks = Math.floor(Math.random() * 99) + 1;
+  const label = account?.label || clientLabel(from);
+  const link = await paymentLink();
+
+  const created = await query(
+    `insert into payments
+       (label, amount, kopecks, days, renew_access_key_id, telegram_id, telegram_username)
+     values ($1, $2, $3, $4, $5, $6, $7) returning id`,
+    [
+      label.slice(0, 120),
+      amount,
+      kopecks,
+      days,
+      account?.id ?? null,
+      chatId,
+      String(from?.username ?? "").slice(0, 64),
+    ],
+  );
+  const paymentId = created[0].id;
+  const total = `${amount},${String(kopecks).padStart(2, "0")} ₽`;
+
+  await reply(
+    chatId,
+    `<b>Заказ создан</b>\n` +
+      `Доступ: <b>${days} дней</b>${account ? " (продление)" : ""}\n` +
+      `Сумма: <b>${total}</b>\n\n` +
+      (link
+        ? `Переведите ровно эту сумму:\n${esc(link)}\n\n`
+        : `Ссылку на оплату пришлёт администратор.\n\n`) +
+      `После перевода я подтвержу оплату — ключ или продление придёт в этот чат.`,
+    [
+      [{ text: "Мой доступ", callback_data: "c:home" }],
+      [{ text: "История", callback_data: "c:hist" }],
+    ],
+  );
+
+  await reply(
+    ADMIN_ID,
+    `<b>Новый заказ от клиента</b>\n` +
+      `${esc(label)} · <a href="tg://user?id=${chatId}">${esc(clientName(from))}</a> (${esc(clientTag(from))})\n` +
+      `${days} дн. · <b>${total}</b>${account ? " · продление" : " · новый ключ"}\n` +
+      (link ? "" : "Ссылка на оплату не задана: /setlink https://..."),
+    [
+      [
+        { text: "✅ Подтвердить", callback_data: `pay:ok:${paymentId}` },
+        { text: "✖ Отменить", callback_data: `pay:no:${paymentId}` },
+      ],
+    ],
+  );
+}
+
+async function handleClientCallback(callback) {
+  const chatId = callback.message?.chat?.id;
+  const messageId = callback.message?.message_id;
+  const data = String(callback.data ?? "");
+  await telegram("answerCallbackQuery", { callback_query_id: callback.id });
+  if (!chatId) {
+    return;
+  }
+
+  if (data === "c:home" || data === "c:menu") {
+    return clientHome(chatId, messageId, callback.from);
+  }
+  if (data === "c:link") {
+    return reply(
+      chatId,
+      "Пришлите ваш ключ доступа одним сообщением — он начинается с <code>thub_</code>.\n" +
+        "После этого оплата и продление будут приходить в этот чат.",
+      [[{ text: "« Назад", callback_data: "c:home" }]],
+    );
+  }
+  if (data === "c:hist") {
+    return clientHistory(chatId);
+  }
+  if (data.startsWith("c:buy:")) {
+    return clientBuy(chatId, callback.from, data.slice("c:buy:".length));
+  }
+
+  return clientHome(chatId, null, callback.from);
+}
+
+async function handleClientMessage(message) {
+  const chatId = message.chat?.id;
+  const text = String(message.text ?? "").trim();
+  if (!chatId || !text) {
+    return;
+  }
+
+  // A key pasted into the chat is the one link action a client needs.
+  if (/^thub_[A-Za-z0-9_-]+$/.test(text)) {
+    return clientLink(chatId, message.from, text);
+  }
+  if (text.startsWith("/buy")) {
+    return clientBuy(chatId, message.from, text.split(/\s+/)[1]);
+  }
+  if (text.startsWith("/history")) {
+    return clientHistory(chatId);
+  }
+
+  return clientHome(chatId, null, message.from);
+}
+
 async function showKey(chatId, id) {
   const rows = await query(
-    `select label, key_cipher, hint, enabled, valid_until from access_keys where id = $1 and deleted_at is null`,
+    `select label, key_cipher, hint, enabled, valid_until, telegram_id from access_keys where id = $1 and deleted_at is null`,
     [id],
   );
   if (!rows.length) {
@@ -421,17 +735,23 @@ async function showKey(chatId, id) {
   const until = row.valid_until
     ? `Действует до ${new Date(row.valid_until).toLocaleDateString("ru-RU")}`
     : "Бессрочно";
+  const buttons = [
+    [
+      { text: "+30 дней", callback_data: `acc:days:${id}:30` },
+      { text: "+90 дней", callback_data: `acc:days:${id}:90` },
+    ],
+    [{ text: "Бессрочно", callback_data: `acc:days:${id}:0` }],
+  ];
+  if (row.telegram_id) {
+    buttons.push([{ text: "✉️ Написать клиенту в Telegram", callback_data: `acc:tg:${id}` }]);
+  }
+  buttons.push([{ text: "« Аккаунты", callback_data: "accs" }]);
+
   await reply(
     chatId,
-    `<b>${esc(row.label)}</b> (${row.enabled ? "включён" : "выключен"})\n<code>${plain || `…${row.hint}`}</code>\n${until}`,
-    [
-      [
-        { text: "+30 дней", callback_data: `acc:days:${id}:30` },
-        { text: "+90 дней", callback_data: `acc:days:${id}:90` },
-      ],
-      [{ text: "Бессрочно", callback_data: `acc:days:${id}:0` }],
-      [{ text: "« Аккаунты", callback_data: "accs" }],
-    ],
+    `<b>${esc(row.label)}</b> (${row.enabled ? "включён" : "выключен"})\n<code>${plain || `…${row.hint}`}</code>\n${until}` +
+      (row.telegram_id ? "\nTelegram: привязан" : ""),
+    buttons,
   );
 }
 
@@ -553,6 +873,10 @@ async function broadcast(chatId, text) {
 }
 
 async function handleCallback(callback) {
+  if (Number(callback.from?.id) !== ADMIN_ID) {
+    return handleClientCallback(callback);
+  }
+
   const chatId = callback.message?.chat?.id;
   const messageId = callback.message?.message_id;
   const data = String(callback.data ?? "");
@@ -630,6 +954,25 @@ async function handleCallback(callback) {
           `Команда /start отменит.`,
       );
     }
+    if (action === "tg") {
+      const rows = await query(
+        `select label, telegram_id from access_keys where id = $1 and deleted_at is null`,
+        [a],
+      );
+      if (!rows.length || !rows[0].telegram_id) {
+        return reply(chatId, "У этого аккаунта нет привязанного Telegram.");
+      }
+      await query(
+        `insert into config (key, value) values ('awaiting_client_message', $1)
+         on conflict (key) do update set value = excluded.value`,
+        [a],
+      );
+      return reply(
+        chatId,
+        `Напишите сообщение клиенту «${esc(rows[0].label)}» в Telegram — одним сообщением.\n` +
+          `Команда /start отменит.`,
+      );
+    }
     if (action === "days") {
       const days = Number.parseInt(b || "0", 10);
       await query(
@@ -688,6 +1031,10 @@ async function handleCallback(callback) {
 }
 
 async function handleMessage(message) {
+  if (Number(message.from?.id) !== ADMIN_ID) {
+    return handleClientMessage(message);
+  }
+
   const chatId = message.chat?.id;
   const text = String(message.text ?? "").trim();
   if (!chatId || !text) {
@@ -708,8 +1055,31 @@ async function handleMessage(message) {
       );
       return reply(chatId, `Сообщение отправлено аккаунту «${esc(account[0]?.label ?? "")}».`);
     }
+
+    const waitingClient = await query(
+      `select value from config where key = 'awaiting_client_message'`,
+    );
+    const clientTarget = waitingClient[0]?.value;
+    if (clientTarget) {
+      await query(`delete from config where key = 'awaiting_client_message'`);
+      const account = await query(
+        `select label, telegram_id from access_keys where id = $1 and deleted_at is null`,
+        [clientTarget],
+      );
+      if (!account.length || !account[0].telegram_id) {
+        return reply(chatId, "Клиент не найден или Telegram отвязан.");
+      }
+
+      await reply(
+        account[0].telegram_id,
+        `<b>Сообщение от Token Hub</b>\n\n${esc(text)}`,
+        [[{ text: "Мой доступ", callback_data: "c:home" }]],
+      );
+      return reply(chatId, `Отправлено клиенту «${esc(account[0].label)}».`);
+    }
   } else {
     await query(`delete from config where key = 'awaiting_message'`);
+    await query(`delete from config where key = 'awaiting_client_message'`);
   }
 
   if (text.startsWith("/start") || text.startsWith("/menu")) {
@@ -766,8 +1136,7 @@ export async function POST(request) {
   }
 
   const from = update.message?.from ?? update.callback_query?.from;
-  if (!from || Number(from.id) !== ADMIN_ID) {
-    // Not the administrator: acknowledge and do nothing.
+  if (!from) {
     return Response.json({ ok: true });
   }
 
