@@ -38,8 +38,8 @@ function reply(chatId, text, rows) {
   });
 }
 
-function edit(chatId, messageId, text, rows) {
-  return telegram("editMessageText", {
+async function edit(chatId, messageId, text, rows) {
+  const result = await telegram("editMessageText", {
     chat_id: chatId,
     message_id: messageId,
     text,
@@ -47,6 +47,12 @@ function edit(chatId, messageId, text, rows) {
     disable_web_page_preview: true,
     ...(rows ? { reply_markup: keyboard(rows) } : {}),
   });
+
+  // The menu is a photo, and a photo message has no text to edit: send a fresh message
+  // instead of failing silently.
+  if (!result?.ok) {
+    await reply(chatId, text, rows);
+  }
 }
 
 const menuRows = [
@@ -79,6 +85,7 @@ async function sendAccounts(chatId, messageId) {
   const buttons = rows.map((row) => [
     { text: `${row.enabled ? "🟢" : "🔴"} ${row.label}`, callback_data: `acc:key:${row.id}` },
     { text: row.enabled ? "⏻ выкл" : "⏻ вкл", callback_data: `acc:toggle:${row.id}` },
+    { text: "✉️", callback_data: `acc:msg:${row.id}` },
     { text: "🗑", callback_data: `acc:del:${row.id}` },
   ]);
   buttons.push([{ text: "➕ Новый аккаунт", callback_data: "acc:new" }]);
@@ -420,6 +427,25 @@ async function handleCallback(callback) {
     if (action === "key") {
       return showKey(chatId, a);
     }
+    if (action === "msg") {
+      const rows = await query(
+        `select label from access_keys where id = $1 and deleted_at is null`,
+        [a],
+      );
+      if (!rows.length) {
+        return reply(chatId, "Аккаунт не найден.");
+      }
+      await query(
+        `insert into config (key, value) values ('awaiting_message', $1)
+         on conflict (key) do update set value = excluded.value`,
+        [a],
+      );
+      return reply(
+        chatId,
+        `Напишите текст сообщения для «${esc(rows[0].label)}» одним сообщением.\n` +
+          `Команда /start отменит.`,
+      );
+    }
     if (action === "toggle") {
       await query(`update access_keys set enabled = not enabled where id = $1`, [a]);
       return sendAccounts(chatId, messageId);
@@ -480,6 +506,24 @@ async function handleMessage(message) {
   const text = String(message.text ?? "").trim();
   if (!chatId || !text) {
     return;
+  }
+
+  // A pending "write to this account" takes the next plain message; any command cancels it.
+  if (!text.startsWith("/")) {
+    const waiting = await query(`select value from config where key = 'awaiting_message'`);
+    const target = waiting[0]?.value;
+    if (target) {
+      await query(`delete from config where key = 'awaiting_message'`);
+      const account = await query(`select label from access_keys where id = $1`, [target]);
+      const title = text.length > 80 ? `${text.slice(0, 77)}...` : text;
+      await query(
+        `insert into messages (title, body, severity, target, active) values ($1, $2, 'info', $3, true)`,
+        [title, text, target],
+      );
+      return reply(chatId, `Сообщение отправлено аккаунту «${esc(account[0]?.label ?? "")}».`);
+    }
+  } else {
+    await query(`delete from config where key = 'awaiting_message'`);
   }
 
   if (text.startsWith("/start") || text.startsWith("/menu")) {
