@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import "./globals.css";
 
 export const metadata = {
@@ -5,9 +6,11 @@ export const metadata = {
   description: "Управление доступом, ключами, сообщениями и скиллами Token Hub",
 };
 
-export default function RootLayout({ children }) {
+export default async function RootLayout({ children }) {
+  const theme = (await cookies()).get("th_theme")?.value === "light" ? "light" : "dark";
+
   return (
-    <html lang="ru">
+    <html lang="ru" data-theme={theme}>
       <body>{children}</body>
     </html>
   );
