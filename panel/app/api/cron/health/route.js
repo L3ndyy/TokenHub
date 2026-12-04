@@ -1,0 +1,84 @@
+import { query } from "../../../../lib/db";
+
+// Daily health digest for the administrator: nobody is online, keys are about to lapse,
+// or a handed key is failing. Runs on Vercel's cron (see vercel.json) and messages the bot.
+export const dynamic = "force-dynamic";
+
+const TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? "";
+const ADMIN = Number(process.env.TELEGRAM_ADMIN_ID ?? "0");
+
+async function send(text) {
+  if (!TOKEN || !ADMIN) {
+    return false;
+  }
+
+  const response = await fetch(`https://api.telegram.org/bot${TOKEN}/sendMessage`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      chat_id: ADMIN,
+      text,
+      parse_mode: "HTML",
+      disable_web_page_preview: true,
+    }),
+  });
+  return response.ok;
+}
+
+export async function GET(request) {
+  const secret = process.env.CRON_SECRET;
+  if (secret && request.headers.get("authorization") !== `Bearer ${secret}`) {
+    return Response.json({ ok: false }, { status: 401 });
+  }
+
+  const offline = await query(
+    `select label, app_version from access_keys
+      where deleted_at is null and enabled
+        and (last_seen_at is null or last_seen_at < now() - interval '1 day')
+      order by last_seen_at nulls first`,
+  );
+
+  const soon = await query(
+    `select label, expires_at from private.key_pool
+      where expires_at is not null and expires_at > now() and expires_at < now() + interval '3 days'`,
+  );
+
+  const failing = await query(
+    `select p.label as pool_label, a.label as access_label, s.requests_today, s.failures_total
+       from key_assignments s
+       join private.key_pool p on p.id = s.pool_key_id
+       join access_keys a on a.id = s.access_key_id
+      where s.counter_date = current_date
+        and s.requests_today >= 10
+        and s.failures_total::float / greatest(s.requests_today, 1) > 0.3
+      order by s.failures_total desc
+      limit 10`,
+  );
+
+  const lines = [];
+  if (offline.length) {
+    lines.push(`<b>Не выходили на связь сутки</b>: ${offline.length}`);
+    for (const row of offline.slice(0, 10)) {
+      lines.push(`· ${row.label} (${row.app_version || "версия ?"})`);
+    }
+  }
+  if (soon.length) {
+    lines.push(`<b>Скоро истекают</b>: ${soon.length}`);
+    for (const row of soon.slice(0, 10)) {
+      lines.push(`· ${row.label} — ${new Date(row.expires_at).toLocaleDateString("ru-RU")}`);
+    }
+  }
+  if (failing.length) {
+    lines.push(`<b>Много ошибок</b>: ${failing.length}`);
+    for (const row of failing.slice(0, 10)) {
+      lines.push(`· ${row.pool_label} → ${row.access_label}: ${row.failures_total} из ${row.requests_today}`);
+    }
+  }
+
+  if (lines.length === 0) {
+    return Response.json({ ok: true, sent: false, reason: "all good" });
+  }
+
+  const sent = await send("<b>Token Hub — сводка</b>\n" + lines.join("\n"));
+  return Response.json({ ok: true, sent });
+}
