@@ -57,6 +57,13 @@ public sealed class PanelSnapshot
     /// <summary>A relay address the panel rotated to; empty when nothing changed.</summary>
     public string ProxyBase { get; init; } = string.Empty;
     public string ProxySecret { get; init; } = string.Empty;
+
+    /// <summary>What the panel says about this installation's own subscription.</summary>
+    public DateTime? PlanExpiresAt { get; init; }
+    public DateTime? PlanCreatedAt { get; init; }
+
+    /// <summary>Telegram bot username where a client renews; empty when the panel does not say.</summary>
+    public string Bot { get; init; } = string.Empty;
 }
 
 /// <summary>
@@ -187,6 +194,7 @@ public static class PanelClient
             Latest = Parse(text);
             ApplyStates(settings, Latest.States);
             ApplyHanded(settings, Latest.Handed);
+            ApplyPlan(settings, Latest);
             ApplyProxy(settings, Latest);
             Changed?.Invoke();
             return Latest;
@@ -343,6 +351,14 @@ public static class PanelClient
             proxySecret = Text(relay, "secret").Trim();
         }
 
+        DateTime? planExpiresAt = null;
+        DateTime? planCreatedAt = null;
+        if (root.TryGetProperty("plan", out var plan) && plan.ValueKind == JsonValueKind.Object)
+        {
+            planExpiresAt = Date(plan, "expiresAt");
+            planCreatedAt = Date(plan, "createdAt");
+        }
+
         return new PanelSnapshot
         {
             Label = Text(root, "label"),
@@ -352,7 +368,33 @@ public static class PanelClient
             States = states,
             ProxyBase = proxyBase,
             ProxySecret = proxySecret,
+            PlanExpiresAt = planExpiresAt,
+            PlanCreatedAt = planCreatedAt,
+            Bot = Text(root, "bot").Trim(),
         };
+    }
+
+    /// <summary>
+    /// Remembers when the current paid period began. A later expiry than we last saw means
+    /// the subscription was renewed, so the progress bar starts over instead of looking
+    /// almost finished for a long-time client.
+    /// </summary>
+    private static void ApplyPlan(AppSettings settings, PanelSnapshot snapshot)
+    {
+        if (snapshot.PlanExpiresAt is not DateTime until)
+        {
+            settings.AccessSince = null;
+            settings.AccessSeenUntil = null;
+            return;
+        }
+
+        bool renewed = settings.AccessSeenUntil is DateTime seen && until > seen + TimeSpan.FromMinutes(1);
+        if (settings.AccessSince is null || renewed)
+        {
+            settings.AccessSince = DateTime.UtcNow;
+        }
+
+        settings.AccessSeenUntil = until;
     }
 
     /// <summary>

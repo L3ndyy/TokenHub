@@ -12,7 +12,7 @@ export async function POST(request) {
   }
 
   const rows = await query(
-    `select id, label, enabled, valid_until from access_keys where key_hash = $1 and deleted_at is null`,
+    `select id, label, enabled, valid_until, created_at from access_keys where key_hash = $1 and deleted_at is null`,
     [hashAccessKey(key)],
   );
 
@@ -187,9 +187,19 @@ export async function POST(request) {
     proxy = null;
   }
 
+  // The bot is where a client renews, so the app needs its address to show "Продлить".
+  const botRow = await query(`select value from config where key = 'bot_username'`);
+  const bot = String(botRow[0]?.value ?? process.env.TELEGRAM_BOT_USERNAME ?? "T0kenHub_bot").trim();
+
   return Response.json({
     ok: true,
     label: access.label,
+    plan: {
+      expiresAt: access.valid_until,
+      createdAt: access.created_at,
+      enabled: access.enabled,
+    },
+    bot,
     states,
     handed: delivered,
     proxy,

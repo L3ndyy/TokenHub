@@ -141,6 +141,12 @@ public sealed class AppSettings
     /// <summary>The name the panel knows this key by; shown so the owner sees whom it belongs to.</summary>
     public string AccessLabel { get; set; } = string.Empty;
 
+    /// <summary>When the current paid period started, so the access card can show progress.</summary>
+    public DateTime? AccessSince { get; set; }
+
+    /// <summary>The expiry the last sync reported; a later one means a renewal began.</summary>
+    public DateTime? AccessSeenUntil { get; set; }
+
     /// <summary>
     /// Set when the panel no longer recognises this installation. The proxy refuses
     /// every request while it is on, so a revoked app really is off.
@@ -181,6 +187,21 @@ public sealed class AppSettings
 
     /// <summary>Start hidden in the tray (item T14).</summary>
     public bool StartMinimized { get; set; }
+
+    /// <summary>Show a Windows notification when the pool switches keys or runs dry.</summary>
+    public bool NotifyEvents { get; set; } = true;
+
+    /// <summary>Show a notification when the panel publishes a new note.</summary>
+    public bool NotifyMessages { get; set; } = true;
+
+    /// <summary>Show a notification when a new version is found by the tray check.</summary>
+    public bool NotifyUpdates { get; set; } = true;
+
+    /// <summary>
+    /// When each notification kind was last shown. Keeps the same toast from repeating
+    /// all day — a note that is still true is not news a second time.
+    /// </summary>
+    public Dictionary<string, DateTime> NotificationsSent { get; set; } = new();
 
     /// <summary>
     /// Set once the first-run wizard is finished or skipped, so it stops opening on
@@ -327,6 +348,7 @@ public static class SettingsStore
                 }
 
                 loaded.Keys ??= new List<ApiKeyEntry>();
+                loaded.NotificationsSent ??= new Dictionary<string, DateTime>();
                 foreach (var key in loaded.Keys)
                 {
                     key.BlockedModels ??= new List<string>();

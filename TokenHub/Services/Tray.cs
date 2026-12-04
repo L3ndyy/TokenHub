@@ -17,6 +17,10 @@ internal static class Tray
     public const int CmdKeysPage = 3;
     public const int CmdExit = 4;
     public const int CmdStatus = 5;
+    public const int CmdToday = 6;
+    public const int CmdJournal = 7;
+    public const int CmdToggleProxy = 8;
+    public const int CmdCheckUpdate = 9;
 
     private const int WmLButtonUp = 0x0202;
     private const int WmRButtonUp = 0x0205;
@@ -172,8 +176,17 @@ internal static class Tray
         {
             AppendMenu(menu, MfString, new IntPtr(CmdOpen), "Открыть TokenHub");
             AppendMenu(menu, MfString, new IntPtr(CmdStatus), "Быстрый статус");
+            AppendMenu(menu, MfString, new IntPtr(CmdToday), "Статистика за сегодня");
             AppendMenu(menu, MfString, new IntPtr(CmdKeysPage), "Ключи и пул");
+            AppendMenu(menu, MfSeparator, IntPtr.Zero, string.Empty);
             AppendMenu(menu, MfString, new IntPtr(CmdCheckKeys), "Проверить ключи");
+            AppendMenu(menu, MfString, new IntPtr(CmdCheckUpdate), "Проверить обновление");
+            AppendMenu(
+                menu,
+                MfString,
+                new IntPtr(CmdToggleProxy),
+                proxyRunning ? "Приостановить прокси" : "Запустить прокси");
+            AppendMenu(menu, MfString, new IntPtr(CmdJournal), "Журнал событий");
             AppendMenu(menu, MfSeparator, IntPtr.Zero, string.Empty);
             // Exiting is always allowed: when no proxy is running there is nothing to
             // warn about, but the item must still be clickable (it used to be grayed out).

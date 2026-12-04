@@ -48,6 +48,16 @@ public partial class FirstRunWindow : Window
         {
             TxtOpenCode.Text = "OpenCode найден: " + exe;
         }
+
+        TglAutostart.IsChecked = Launcher.IsAutostartEnabled();
+
+        // The step strip doubles as a status: the access key step is the one the app can
+        // already tell apart, so it is the only one that changes colour here.
+        bool hasAccess = !string.IsNullOrWhiteSpace(App.Settings.AccessKey);
+        Step1.Text = (hasAccess ? "1 · Ключ доступа ✓" : "1 · Ключ доступа");
+        Step1.SetResourceReference(
+            TextBlock.ForegroundProperty,
+            hasAccess ? "Br.Success" : "Br.TextSecondary");
     }
 
     private void Later_Click(object sender, RoutedEventArgs e)
@@ -125,6 +135,7 @@ public partial class FirstRunWindow : Window
             }
 
             App.Settings.FirstRunDone = true;
+            Launcher.SetAutostart(TglAutostart.IsChecked == true);
             SettingsStore.Save(App.Settings);
             EventLog.Write($"Первый запуск: ключей {App.Settings.Keys.Count}, скиллов {SkillsInstalled}");
 

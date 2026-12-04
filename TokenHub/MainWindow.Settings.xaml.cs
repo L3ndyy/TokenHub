@@ -26,6 +26,50 @@ public partial class MainWindow
         }
     }
 
+    // ---------------------------------------------------------------- diagnostics
+
+    /// <summary>Fills the on-screen diagnostics card: environment, relay DNS and the log tail.</summary>
+    private void RenderDiagnostics()
+    {
+        try
+        {
+            TxtDiagReport.Text = Diagnostics.Report(App.Settings);
+        }
+        catch (Exception ex)
+        {
+            TxtDiagReport.Text = "Не удалось собрать отчёт: " + ex.Message;
+        }
+    }
+
+    private void DiagRefresh_Click(object sender, RoutedEventArgs e) => RenderDiagnostics();
+
+    private void DiagCopy_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Clipboard.SetText(TxtDiagReport.Text ?? string.Empty);
+            Status("Отчёт диагностики скопирован", Kind.Ok);
+        }
+        catch (Exception ex)
+        {
+            Status("Не удалось скопировать: " + ex.Message, Kind.Fail);
+        }
+    }
+
+    private void Notify_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_loading)
+        {
+            return;
+        }
+
+        App.Settings.NotifyEvents = TglNotifyEvents.IsChecked == true;
+        App.Settings.NotifyMessages = TglNotifyMessages.IsChecked == true;
+        App.Settings.NotifyUpdates = TglNotifyUpdates.IsChecked == true;
+        SettingsStore.Save(App.Settings);
+        Status("Настройки уведомлений сохранены", Kind.Ok);
+    }
+
     // ---------------------------------------------------------------- settings backup (T10)
 
     private void BackupAll_Click(object sender, RoutedEventArgs e)
@@ -113,6 +157,9 @@ public partial class MainWindow
         ThemeDark.IsChecked = s.Theme == "dark";
         ThemeLight.IsChecked = s.Theme == "light";
         TglCompact.IsChecked = s.CompactMode;
+        TglNotifyEvents.IsChecked = s.NotifyEvents;
+        TglNotifyMessages.IsChecked = s.NotifyMessages;
+        TglNotifyUpdates.IsChecked = s.NotifyUpdates;
 
         FillModels(s.DefaultModel);
         TglFreeOnly.IsChecked = s.FreeOnly;
@@ -126,6 +173,7 @@ public partial class MainWindow
         RenderProfiles();
         RefreshStats();
         RefreshModeText();
+        RenderDiagnostics();
     }
 
     // ---------------------------------------------------------------- local state
