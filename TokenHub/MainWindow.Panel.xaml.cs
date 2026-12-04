@@ -284,6 +284,18 @@ public partial class MainWindow
             return;
         }
 
+        // A message the person has not seen yet is worth a balloon: the window is often
+        // in the tray while OpenCode is being used.
+        if (_panelMessagesHash.Count > 0)
+        {
+            var fresh = messages[0];
+            Tray.Notify(
+                new System.Windows.Interop.WindowInteropHelper(this).Handle,
+                string.IsNullOrWhiteSpace(fresh.Title) ? "Сообщение от панели" : fresh.Title,
+                fresh.Body,
+                string.Equals(fresh.Severity, "warning", StringComparison.OrdinalIgnoreCase));
+        }
+
         _panelMessagesHash = signature;
         MessagesHost.Children.Clear();
 

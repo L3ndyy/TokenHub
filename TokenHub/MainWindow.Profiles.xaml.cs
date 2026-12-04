@@ -462,6 +462,14 @@ public partial class MainWindow
                 SetUpdateStage("Устанавливаю новую версию...", 1);
                 EventLog.Write($"Обновление: новая сборка {exe}");
 
+                // The service ships the same binaries, so bring it along before the app
+                // restarts. Only when it is actually running; a stopped service is left alone.
+                if (PoolService.Current == PoolService.State.Running && PoolService.PayloadOutdated)
+                {
+                    SetUpdateStage("Обновляю службу пула...", 1);
+                    PoolService.Update();
+                }
+
                 // The memory servers hold the old build; stop them, swap the exe, then come
                 // back as the new version once this process is gone. Nothing has to be
                 // closed by hand and no file looks "busy".

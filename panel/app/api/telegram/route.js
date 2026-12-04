@@ -93,7 +93,7 @@ async function sendAccounts(chatId, messageId) {
   buttons.push([{ text: "« Меню", callback_data: "menu" }]);
 
   const text = rows.length
-    ? `<b>Аккаунты</b> (${rows.filter((r) => r.enabled).length}/${rows.length} включено)`
+    ? `<b>Аккаунты</b> (${rows.filter((r) => r.enabled).length}/${rows.length} включено)\nПоиск: <code>/find часть названия</code>`
     : "<b>Аккаунтов нет</b>";
 
   if (messageId) {
@@ -293,6 +293,30 @@ async function setLink(chatId, args) {
   ]);
 }
 
+async function setProxy(chatId, args) {
+  const [basePart, secretPart] = args.split("|").map((part) => part?.trim());
+  if (!/^https?:\/\//i.test(basePart || "") || !secretPart || secretPart.length < 8) {
+    return reply(
+      chatId,
+      "Формат: <code>/setproxy https://хост/api/proxy | новый-секрет</code>\n" +
+        "Сначала поставьте тот же секрет в прокси как PROXY_SECRET, старый — в PROXY_SECRET_PREVIOUS.",
+    );
+  }
+
+  await query(
+    `insert into config (key, value) values ('proxy_base', $1)
+     on conflict (key) do update set value = excluded.value`,
+    [basePart.replace(/\/+$/, "")],
+  );
+  await query(
+    `insert into config (key, value) values ('proxy_secret', $1)
+     on conflict (key) do update set value = excluded.value`,
+    [encryptSecret(secretPart)],
+  );
+
+  await reply(chatId, "Адрес релея сохранён. Приложения переключатся на следующей синхронизации.");
+}
+
 async function createOrder(chatId, args) {
   const [labelPart, amountPart, daysPart] = args.split("|").map((part) => part?.trim());
   const amount = Number.parseInt(amountPart || "0", 10);
@@ -379,7 +403,7 @@ async function cancelPayment(chatId, messageId, id) {
 
 async function showKey(chatId, id) {
   const rows = await query(
-    `select label, key_cipher, hint, enabled from access_keys where id = $1 and deleted_at is null`,
+    `select label, key_cipher, hint, enabled, valid_until from access_keys where id = $1 and deleted_at is null`,
     [id],
   );
   if (!rows.length) {
@@ -392,10 +416,51 @@ async function showKey(chatId, id) {
   } catch {
     plain = "";
   }
+  const until = row.valid_until
+    ? `Действует до ${new Date(row.valid_until).toLocaleDateString("ru-RU")}`
+    : "Бессрочно";
   await reply(
     chatId,
-    `<b>${esc(row.label)}</b> (${row.enabled ? "включён" : "выключен"})\n<code>${plain || `…${row.hint}`}</code>`,
-    [[{ text: "« Аккаунты", callback_data: "accs" }]],
+    `<b>${esc(row.label)}</b> (${row.enabled ? "включён" : "выключен"})\n<code>${plain || `…${row.hint}`}</code>\n${until}`,
+    [
+      [
+        { text: "+30 дней", callback_data: `acc:days:${id}:30` },
+        { text: "+90 дней", callback_data: `acc:days:${id}:90` },
+      ],
+      [{ text: "Бессрочно", callback_data: `acc:days:${id}:0` }],
+      [{ text: "« Аккаунты", callback_data: "accs" }],
+    ],
+  );
+}
+
+async function showPoolKey(chatId, id) {
+  const rows = await query(
+    `select label, provider, hint, enabled, daily_limit, models, expires_at,
+            (select count(*) from key_assignments x where x.pool_key_id = p.id)::int as assigned
+       from private.key_pool p where p.id = $1`,
+    [id],
+  );
+  const row = rows[0];
+  if (!row) {
+    return reply(chatId, "Ключ не найден.");
+  }
+  const limits = [
+    row.daily_limit > 0 ? `${row.daily_limit}/день` : null,
+    row.models ? `модели: ${row.models}` : null,
+    row.expires_at ? `до ${new Date(row.expires_at).toLocaleDateString("ru-RU")}` : null,
+  ].filter(Boolean).join(" · ") || "без ограничений";
+
+  return reply(
+    chatId,
+    `<b>${esc(row.label)}</b> ••••${row.hint}\n${row.provider} · ${row.enabled ? "включён" : "выключен"}\nВыдан: ${row.assigned}\n${limits}`,
+    [
+      [
+        { text: "Без лимита", callback_data: `pool:limit:${id}:0` },
+        { text: "1 000/день", callback_data: `pool:limit:${id}:1000` },
+        { text: "5 000/день", callback_data: `pool:limit:${id}:5000` },
+      ],
+      [{ text: "« Хранилище", callback_data: "pool" }],
+    ],
   );
 }
 
@@ -427,6 +492,32 @@ async function createAccount(chatId, label) {
     `<b>Аккаунт «${esc(name)}»</b>\nКлюч доступа (передайте владельцу):\n<code>${key}</code>`,
     [[{ text: "« Аккаунты", callback_data: "accs" }]],
   );
+}
+
+async function searchAccounts(chatId, args) {
+  const term = args.trim();
+  if (!term) {
+    return reply(chatId, "Формат: <code>/find часть названия</code>");
+  }
+
+  const rows = await query(
+    `select id, label, enabled, valid_until from access_keys
+      where deleted_at is null and label ilike $1
+      order by label limit 15`,
+    [`%${term}%`],
+  );
+  if (!rows.length) {
+    return reply(chatId, `Ничего не найдено по «${esc(term)}».`);
+  }
+
+  const buttons = rows.map((row) => [
+    {
+      text: `${row.enabled ? "🟢" : "🔴"} ${row.label}${row.valid_until ? ` · до ${new Date(row.valid_until).toLocaleDateString("ru-RU")}` : ""}`,
+      callback_data: `acc:key:${row.id}`,
+    },
+  ]);
+  buttons.push([{ text: "« Аккаунты", callback_data: "accs" }]);
+  return reply(chatId, `Найдено: ${rows.length}`, buttons);
 }
 
 async function addPoolKey(chatId, args) {
@@ -537,6 +628,19 @@ async function handleCallback(callback) {
           `Команда /start отменит.`,
       );
     }
+    if (action === "days") {
+      const days = Number.parseInt(b || "0", 10);
+      await query(
+        `update access_keys
+            set valid_until = case when $2::int = 0 then null
+                                   else greatest(coalesce(valid_until, now()), now()) + ($2 || ' days')::interval
+                              end,
+                enabled = true
+          where id = $1`,
+        [a, days],
+      );
+      return showKey(chatId, a);
+    }
     if (action === "renew") {
       return createRenewal(chatId, a);
     }
@@ -552,26 +656,12 @@ async function handleCallback(callback) {
 
   if (area === "pool") {
     if (action === "info") {
-      const rows = await query(
-        `select label, provider, hint, enabled, daily_limit, models, expires_at,
-                (select count(*) from key_assignments x where x.pool_key_id = p.id)::int as assigned
-           from private.key_pool p where p.id = $1`,
-        [a],
-      );
-      const row = rows[0];
-      if (!row) {
-        return reply(chatId, "Ключ не найден.");
-      }
-      const limits = [
-        row.daily_limit > 0 ? `${row.daily_limit}/день` : null,
-        row.models ? `модели: ${row.models}` : null,
-        row.expires_at ? `до ${new Date(row.expires_at).toLocaleDateString("ru-RU")}` : null,
-      ].filter(Boolean).join(" · ") || "без ограничений";
-      return reply(
-        chatId,
-        `<b>${esc(row.label)}</b> ••••${row.hint}\n${row.provider} · ${row.enabled ? "включён" : "выключен"}\nВыдан: ${row.assigned}\n${limits}`,
-        [[{ text: "« Хранилище", callback_data: "pool" }]],
-      );
+      return showPoolKey(chatId, a);
+    }
+    if (action === "limit") {
+      const limit = Math.max(0, Number.parseInt(b || "0", 10) || 0);
+      await query(`update private.key_pool set daily_limit = $2 where id = $1`, [a, limit]);
+      return showPoolKey(chatId, a);
     }
     if (action === "toggle") {
       await query(`update private.key_pool set enabled = not enabled where id = $1`, [a]);
@@ -629,6 +719,9 @@ async function handleMessage(message) {
   if (text.startsWith("/addkey")) {
     return addPoolKey(chatId, text.slice("/addkey".length));
   }
+  if (text.startsWith("/find")) {
+    return searchAccounts(chatId, text.slice("/find".length));
+  }
   if (text.startsWith("/order")) {
     return createOrder(chatId, text.slice("/order".length));
   }
@@ -637,6 +730,9 @@ async function handleMessage(message) {
   }
   if (text.startsWith("/setprice")) {
     return setPrice(chatId, text.slice("/setprice".length));
+  }
+  if (text.startsWith("/setproxy")) {
+    return setProxy(chatId, text.slice("/setproxy".length));
   }
   if (text.startsWith("/payments")) {
     return sendPayments(chatId, null);

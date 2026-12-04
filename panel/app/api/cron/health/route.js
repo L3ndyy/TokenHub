@@ -43,6 +43,13 @@ export async function GET(request) {
       where expires_at is not null and expires_at > now() and expires_at < now() + interval '3 days'`,
   );
 
+  const lapsing = await query(
+    `select label, valid_until from access_keys
+      where deleted_at is null and enabled and valid_until is not null
+        and valid_until > now() and valid_until < now() + interval '7 days'
+      order by valid_until`,
+  );
+
   const failing = await query(
     `select p.label as pool_label, a.label as access_label, s.requests_today, s.failures_total
        from key_assignments s
@@ -68,9 +75,14 @@ export async function GET(request) {
       lines.push(`· ${row.label} — ${new Date(row.expires_at).toLocaleDateString("ru-RU")}`);
     }
   }
+  if (lapsing.length) {
+    lines.push(`<b>Доступ скоро закончится</b>: ${lapsing.length}`);
+    for (const row of lapsing.slice(0, 10)) {
+      lines.push(`· ${row.label} — ${new Date(row.valid_until).toLocaleDateString("ru-RU")}`);
+    }
+  }
   if (failing.length) {
-    lines.push(`<b>Много ошибок</b>: ${failing.length}`);
-    for (const row of failing.slice(0, 10)) {
+    lines.push(`<b>Много ошибок</b>: ${failing.length}`);    for (const row of failing.slice(0, 10)) {
       lines.push(`· ${row.pool_label} → ${row.access_label}: ${row.failures_total} из ${row.requests_today}`);
     }
   }

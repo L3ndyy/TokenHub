@@ -1,6 +1,7 @@
 import { normaliseFingerprint, query } from "../../../lib/db";
 import { hashAccessKey } from "../../../lib/db";
 import { decryptSecret } from "../../../lib/secrets";
+import { notifyOnce } from "../../../lib/notify";
 
 export const dynamic = "force-dynamic";
 
@@ -96,6 +97,30 @@ export async function POST(request) {
     states[fingerprint] = saved[0].enabled;
   }
 
+  // A handed key that burned through today's quota is worth a ping: the app will not get
+  // it again until tomorrow, which otherwise looks like a mystery outage.
+  const exhausted = await query(
+    `select p.label
+       from key_assignments a
+       join private.key_pool p on p.id = a.pool_key_id
+      where a.access_key_id = $1
+        and p.enabled
+        and p.daily_limit > 0
+        and a.counter_date = current_date
+        and a.requests_today >= p.daily_limit`,
+    [access.id],
+  );
+  if (exhausted.length) {
+    const names = exhausted
+      .map((row) => `• ${String(row.label).replace(/&/g, "&amp;").replace(/</g, "&lt;")}`)
+      .join("\n");
+    await notifyOnce(
+      `alert_exhausted:${access.id}`,
+      `<b>Ключ исчерпан</b>: ${String(access.label).replace(/&/g, "&amp;").replace(/</g, "&lt;")}\n${names}\n\nДо завтра этот ключ не выдаётся.`,
+      query,
+    );
+  }
+
   // Keys the administrator handed to this installation. They travel encrypted and are
   // never shown in the app: the pool uses them, the person cannot copy them. A key whose
   // expiry has passed is no longer delivered, which is the auto-revoke.
@@ -147,11 +172,27 @@ export async function POST(request) {
       limit 100`,
   );
 
+  // The relay address can be rotated without reinstalling: every app learns the current
+  // one on its next sync. Only a valid access key ever sees this.
+  const relayRows = await query(
+    `select key, value from config where key in ('proxy_base', 'proxy_secret')`,
+  );
+  const relay = Object.fromEntries(relayRows.map((row) => [row.key, row.value]));
+  let proxy = null;
+  try {
+    if (relay.proxy_base && relay.proxy_secret) {
+      proxy = { base: relay.proxy_base, secret: decryptSecret(relay.proxy_secret) };
+    }
+  } catch {
+    proxy = null;
+  }
+
   return Response.json({
     ok: true,
     label: access.label,
     states,
     handed: delivered,
+    proxy,
     messages: messages.map((m) => ({
       id: m.id,
       title: m.title,
