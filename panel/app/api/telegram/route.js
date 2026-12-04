@@ -652,6 +652,7 @@ async function clientBuy(chatId, from, daysWanted) {
         : `Ссылку на оплату пришлёт администратор.\n\n`) +
       `После перевода я подтвержу оплату — ключ или продление придёт в этот чат.`,
     [
+      [{ text: "Я оплатил", callback_data: `c:paid:${paymentId}` }],
       [{ text: "Мой доступ", callback_data: "c:home" }],
       [{ text: "История", callback_data: "c:hist" }],
     ],
@@ -663,6 +664,54 @@ async function clientBuy(chatId, from, daysWanted) {
       `${esc(label)} · <a href="tg://user?id=${chatId}">${esc(clientName(from))}</a> (${esc(clientTag(from))})\n` +
       `${days} дн. · <b>${total}</b>${account ? " · продление" : " · новый ключ"}\n` +
       (link ? "" : "Ссылка на оплату не задана: /setlink https://..."),
+    [
+      [
+        { text: "✅ Подтвердить", callback_data: `pay:ok:${paymentId}` },
+        { text: "✖ Отменить", callback_data: `pay:no:${paymentId}` },
+      ],
+    ],
+  );
+}
+
+/** The client says the transfer is done: put it in front of the administrator with one tap. */
+async function clientPaid(chatId, from, paymentId) {
+  const rows = await query(
+    `select id, label, amount, kopecks, days, status, renew_access_key_id
+       from payments where id = $1 and telegram_id = $2`,
+    [paymentId, chatId],
+  );
+  const payment = rows[0];
+  if (!payment) {
+    return reply(chatId, "Заказ не найден. Создайте его заново кнопкой «Продлить».", [
+      [{ text: "« Мой доступ", callback_data: "c:home" }],
+    ]);
+  }
+
+  if (payment.status === "paid") {
+    return reply(chatId, "Эта оплата уже подтверждена — доступ продлён.", [
+      [{ text: "Мой доступ", callback_data: "c:home" }],
+    ]);
+  }
+
+  if (payment.status !== "pending") {
+    return reply(chatId, "Этот заказ отменён. Создайте новый кнопкой «Продлить».", [
+      [{ text: "« Мой доступ", callback_data: "c:home" }],
+    ]);
+  }
+
+  await reply(
+    chatId,
+    "<b>Спасибо!</b> Проверяю оплату — подтверждение и ключ придут в этот чат.",
+    [[{ text: "Мой доступ", callback_data: "c:home" }]],
+  );
+
+  await reply(
+    ADMIN_ID,
+    `<b>Клиент сообщил об оплате</b>\n` +
+      `${esc(payment.label)} · <a href="tg://user?id=${chatId}">${esc(clientName(from))}</a> (${esc(clientTag(from))})\n` +
+      `${payment.days} дн. · <b>${money(payment)}</b>` +
+      (payment.renew_access_key_id ? " · продление" : " · новый ключ") +
+      "\nСверьте перевод и подтвердите.",
     [
       [
         { text: "✅ Подтвердить", callback_data: `pay:ok:${paymentId}` },
@@ -694,6 +743,9 @@ async function handleClientCallback(callback) {
   }
   if (data === "c:hist") {
     return clientHistory(chatId);
+  }
+  if (data.startsWith("c:paid:")) {
+    return clientPaid(chatId, callback.from, data.slice("c:paid:".length));
   }
   if (data.startsWith("c:buy:")) {
     return clientBuy(chatId, callback.from, data.slice("c:buy:".length));
@@ -1144,6 +1196,24 @@ export async function POST(request) {
   const from = update.message?.from ?? update.callback_query?.from;
   if (!from) {
     return Response.json({ ok: true });
+  }
+
+  // Telegram repeats an update when the answer is slow. Every update_id is claimed once,
+  // so a repeat cannot create a second payment or extend a subscription twice.
+  const updateId = Number(update.update_id ?? 0);
+  if (Number.isFinite(updateId) && updateId > 0) {
+    const claimed = await query(
+      `insert into processed_updates (update_id) values ($1)
+       on conflict (update_id) do nothing returning update_id`,
+      [updateId],
+    );
+    if (!claimed.length) {
+      return Response.json({ ok: true });
+    }
+
+    if (updateId % 100 === 0) {
+      await query(`delete from processed_updates where received_at < now() - interval '7 days'`);
+    }
   }
 
   try {
