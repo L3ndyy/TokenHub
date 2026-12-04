@@ -147,7 +147,7 @@ export async function saveAccessKey(formData) {
   const until = parsed && !Number.isNaN(parsed.getTime()) ? parsed.toISOString() : null;
 
   await query(
-    `update access_keys set label = $2, enabled = $3, valid_until = $4 where id = $1`,
+    `update access_keys set label = $2, enabled = $3, valid_until = $4, reminder_stage = 0 where id = $1`,
     [id, label, enabled, until],
   );
 
@@ -166,7 +166,8 @@ export async function extendAccessKey(formData) {
   await query(
     `update access_keys
         set valid_until = greatest(coalesce(valid_until, now()), now()) + ($2 || ' days')::interval,
-            enabled = true
+            enabled = true,
+            reminder_stage = 0
       where id = $1`,
     [id, String(days)],
   );
@@ -178,7 +179,7 @@ export async function extendAccessKey(formData) {
 export async function clearAccessKeyExpiry(formData) {
   await requireAdmin();
   const id = text(formData, "id", 40);
-  await query(`update access_keys set valid_until = null where id = $1`, [id]);
+  await query(`update access_keys set valid_until = null, reminder_stage = 0 where id = $1`, [id]);
   await audit("срок снят (бессрочно)", id);
   revalidatePath("/admin");
 }
