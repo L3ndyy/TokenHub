@@ -103,6 +103,26 @@ jobs:
           Write-Host "screenshot: $length bytes"
           if ($length -lt 15000) { throw "The screenshot looks empty: $length bytes" }
 
+      - name: Inner pages render too
+        shell: pwsh
+        run: |
+          # A home-only smoke test misses a broken skills/settings page. Each page is
+          # rendered by name with --page, which the app only honours together with
+          # --screenshot, so the tray instance and the normal start are unaffected.
+          foreach ($page in @('profile', 'skills', 'settings')) {
+            $file = "ui\shots\$page.png"
+            $process = Start-Process -FilePath (Resolve-Path 'ui\TokenHub.exe').Path `
+              -ArgumentList '--screenshot', $file, '--page', $page -PassThru
+            if (-not $process.WaitForExit(120000)) {
+              $process.Kill()
+              throw "TokenHub did not finish the $page screenshot"
+            }
+            if ($process.ExitCode -ne 0) { throw "$page screenshot failed with $($process.ExitCode)" }
+            $size = (Get-Item $file).Length
+            Write-Host "$page screenshot: $size bytes"
+            if ($size -lt 15000) { throw "$page screenshot looks empty: $size bytes" }
+          }
+
       - name: Keep the screenshot
         uses: actions/upload-artifact@v4
         with:

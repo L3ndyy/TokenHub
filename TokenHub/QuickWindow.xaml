@@ -6,6 +6,7 @@
         WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False"
         AllowsTransparency="True" Background="Transparent" Topmost="True"
         FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13"
+        Foreground="{DynamicResource Br.Text}"
         TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
     <Border Background="{DynamicResource Br.Popup}" BorderBrush="{DynamicResource Br.CardBorder}"
             BorderThickness="1" CornerRadius="{StaticResource Rad.Lg}" Padding="14">

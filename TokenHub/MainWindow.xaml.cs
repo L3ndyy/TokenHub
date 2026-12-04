@@ -220,9 +220,19 @@ public partial class MainWindow : Window
         // sitting in the tray forever with nobody to look at it.
         if (App.ScreenshotPath is { Length: > 0 } shot)
         {
-            ContentRendered += (_, _) => Dispatcher.BeginInvoke(
-                DispatcherPriority.ContextIdle,
-                new Action(() => CaptureScreenshot(shot)));
+            ContentRendered += (_, _) =>
+            {
+                ApplyScreenshotPage();
+
+                // Let the chosen page lay out (and the panel sync land) before the frame.
+                var wait = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1200) };
+                wait.Tick += (_, _) =>
+                {
+                    wait.Stop();
+                    CaptureScreenshot(shot);
+                };
+                wait.Start();
+            };
         }
 
         // Item T14: an autostart launch should stay in the tray, not pop up. An update that
@@ -234,6 +244,32 @@ public partial class MainWindow : Window
             // first render, then slip into the tray.
             ContentRendered += (_, _) => Hide();
         }
+    }
+
+    /// <summary>
+    /// Picks the page named by <c>--page</c> so a screenshot can prove an inner section
+    /// renders. Unknown or missing names leave the home page as it is.
+    /// </summary>
+    private void ApplyScreenshotPage()
+    {
+        if (string.IsNullOrWhiteSpace(App.ScreenshotPage))
+        {
+            return;
+        }
+
+        RadioButton nav = App.ScreenshotPage.Trim().ToLowerInvariant() switch
+        {
+            "profile" => NavProfile,
+            "skills" => NavSkills,
+            "settings" => NavSettings,
+            "keys" => NavKeys,
+            "network" => NavNetwork,
+            "memory" => NavMemory,
+            "launch" => NavLaunch,
+            _ => NavHome,
+        };
+
+        nav.IsChecked = true;
     }
 
     /// <summary>
@@ -744,6 +780,7 @@ public partial class MainWindow : Window
         PanelKeys.Visibility = tag == "keys" ? Visibility.Visible : Visibility.Collapsed;
         PanelSkills.Visibility = tag == "skills" ? Visibility.Visible : Visibility.Collapsed;
         PanelMemory.Visibility = tag == "memory" ? Visibility.Visible : Visibility.Collapsed;
+        PanelProfile.Visibility = tag == "profile" ? Visibility.Visible : Visibility.Collapsed;
         PanelSettings.Visibility = tag == "settings" ? Visibility.Visible : Visibility.Collapsed;
 
         // Item V7: a short fade between panels, skipped when Windows disables animations.
@@ -754,6 +791,7 @@ public partial class MainWindow : Window
             "keys" => PanelKeys,
             "skills" => PanelSkills,
             "memory" => PanelMemory,
+            "profile" => PanelProfile,
             "settings" => PanelSettings,
             _ => PanelHome,
         };
@@ -786,6 +824,12 @@ public partial class MainWindow : Window
         {
             App.TryWireMemory();
             RenderMemory();
+        }
+
+        if (tag == "profile")
+        {
+            RenderAccessCard();
+            RenderProfileUpdateState();
         }
     }
 

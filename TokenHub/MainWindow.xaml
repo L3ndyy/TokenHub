@@ -7,6 +7,7 @@
         WindowStyle="None" AllowsTransparency="False" Background="Transparent"
         Icon="Assets/app.ico"
         FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13"
+        Foreground="{DynamicResource Br.Text}"
         TextOptions.TextFormattingMode="Display" UseLayoutRounding="True"
         SnapsToDevicePixels="True">
 
@@ -192,6 +193,15 @@
                         </StackPanel>
                     </RadioButton>
 
+                    <RadioButton x:Name="NavProfile" GroupName="nav" Style="{StaticResource NavItem}"
+                                 Tag="profile" Checked="Nav_Checked"
+                                 AutomationProperties.Name="Профиль">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE77B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center" />
+                            <TextBlock Text="Профиль" Margin="12,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </RadioButton>
+
                     <RadioButton x:Name="NavSettings" GroupName="nav" Style="{StaticResource NavItem}"
                                  Tag="settings" Checked="Nav_Checked"
                                  AutomationProperties.Name="Настройки">
@@ -255,36 +265,6 @@
                                 <StackPanel>
                                     <TextBlock Text="Сообщения" Style="{StaticResource CardTitle}" />
                                     <StackPanel x:Name="MessagesHost" Margin="0,10,0,0" />
-                                </StackPanel>
-                            </Border>
-
-                            <!-- what the panel says about this installation's own subscription -->
-                            <Border x:Name="CardMyAccess" Style="{StaticResource Card}" Margin="0,16,0,0">
-                                <StackPanel>
-                                    <DockPanel>
-                                        <TextBlock Text="Мой доступ" Style="{StaticResource CardTitle}" />
-                                        <TextBlock x:Name="TxtAccessState" DockPanel.Dock="Right"
-                                                   Style="{StaticResource Caption}" HorizontalAlignment="Right"
-                                                   VerticalAlignment="Center" Margin="12,0,0,0" Text="" />
-                                    </DockPanel>
-                                    <TextBlock x:Name="TxtAccessName" Style="{StaticResource Body}" Margin="0,8,0,0"
-                                               Text="Ключ доступа активен" TextWrapping="Wrap" />
-                                    <ProgressBar x:Name="AccessProgress" Height="8" Margin="0,10,0,0" Minimum="0"
-                                                 Maximum="1" Foreground="{DynamicResource Br.Accent}"
-                                                 Background="{DynamicResource Br.Control}" BorderThickness="0"
-                                                 Visibility="Collapsed" AutomationProperties.Name="Срок доступа" />
-                                    <TextBlock x:Name="TxtAccessTerm" Style="{StaticResource Caption}" Margin="0,6,0,0"
-                                               Text="" TextWrapping="Wrap" />
-                                    <TextBlock x:Name="TxtAccessQuota" Style="{StaticResource Caption}" Margin="0,2,0,0"
-                                               Text="" TextWrapping="Wrap" />
-                                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                                        <Button Style="{StaticResource AccentButton}" Content="Продлить"
-                                                Click="AccessRenew_Click"
-                                                AutomationProperties.Name="Продлить доступ в Telegram" />
-                                        <Button Style="{StaticResource SubtleButton}" Content="Сменить ключ"
-                                                Margin="8,0,0,0" Click="AccessChange_Click"
-                                                AutomationProperties.Name="Ввести другой ключ доступа" />
-                                    </StackPanel>
                                 </StackPanel>
                             </Border>
 
@@ -879,6 +859,118 @@
                                     <TextBlock x:Name="TxtMemoryEmpty" Style="{StaticResource Body}" Margin="0,10,0,0"
                                                Text="Пока пусто — память наполнится сама." TextWrapping="Wrap"
                                                Visibility="Collapsed" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <!-- ============ PROFILE ============ -->
+                        <StackPanel x:Name="PanelProfile" Margin="18,10,0,0" Visibility="Collapsed">
+                            <TextBlock Text="Профиль" Style="{StaticResource Title}" />
+                            <TextBlock Style="{StaticResource Subtitle}" Text="Ключ доступа, тариф и приложение" />
+
+                            <!-- hero: who this installation is -->
+                            <Border Style="{StaticResource Card}" Margin="0,18,0,0">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <Border Width="56" Height="56" CornerRadius="28" Margin="0,0,16,0"
+                                                Background="{DynamicResource Br.AccentSoft}"
+                                                VerticalAlignment="Top">
+                                            <TextBlock x:Name="TxtProfileInitial" Text="T" FontSize="24"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource Br.Accent}"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                       Typography.NumeralAlignment="Tabular" />
+                                        </Border>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock x:Name="TxtAccessName" Text="Ключ доступа активен"
+                                                       FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                            <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                                <Border Style="{StaticResource Badge}" Background="{DynamicResource Br.AccentSoft}"
+                                                        Padding="10,2" MinWidth="0" Height="22">
+                                                    <TextBlock x:Name="TxtAccessState" Text="активен"
+                                                               FontSize="12" FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource Br.Accent}" />
+                                                </Border>
+                                                <TextBlock x:Name="TxtProfileSince" Style="{StaticResource Caption}"
+                                                           Margin="10,0,0,0" VerticalAlignment="Center" Text="" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </DockPanel>
+
+                                    <ProgressBar x:Name="AccessProgress" Height="8" Margin="0,18,0,0" Minimum="0"
+                                                 Maximum="1" Foreground="{DynamicResource Br.Accent}"
+                                                 Background="{DynamicResource Br.Control}" BorderThickness="0"
+                                                 Visibility="Collapsed" AutomationProperties.Name="Срок доступа" />
+                                    <TextBlock x:Name="TxtAccessTerm" Style="{StaticResource Caption}" Margin="0,8,0,0"
+                                               Text="Срок не ограничен." TextWrapping="Wrap" />
+                                    <TextBlock x:Name="TxtAccessQuota" Style="{StaticResource Caption}" Margin="0,2,0,0"
+                                               Text="" TextWrapping="Wrap" />
+
+                                    <WrapPanel Margin="0,16,0,0">
+                                        <Button Style="{StaticResource AccentButton}" Content="Продлить"
+                                                Margin="0,0,8,8" Click="AccessRenew_Click"
+                                                AutomationProperties.Name="Продлить доступ в Telegram" />
+                                        <Button Style="{StaticResource SubtleButton}" Content="Сменить ключ"
+                                                Margin="0,0,8,8" Click="AccessChange_Click"
+                                                AutomationProperties.Name="Ввести другой ключ доступа" />
+                                        <Button Style="{StaticResource SubtleButton}" Content="Написать в поддержку"
+                                                Margin="0,0,8,8" Click="ProfileSupport_Click" />
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Grid Margin="0,16,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition />
+                                    <ColumnDefinition />
+                                </Grid.ColumnDefinitions>
+
+                                <Border Grid.Column="0" Style="{StaticResource Card}" Margin="0,0,8,0">
+                                    <StackPanel>
+                                        <TextBlock Text="Приложение" Style="{StaticResource CardTitle}" />
+                                        <TextBlock x:Name="TxtProfileVersion" Style="{StaticResource Body}"
+                                                   Margin="0,10,0,0" Text="Версия —" />
+                                        <TextBlock x:Name="TxtProfileUpdate" Style="{StaticResource Caption}"
+                                                   Margin="0,4,0,0" Text="" TextWrapping="Wrap" />
+                                        <WrapPanel Margin="0,12,0,0">
+                                            <Button x:Name="BtnProfileCheck" Style="{StaticResource SubtleButton}"
+                                                    Content="Проверить обновление" Margin="0,0,8,8"
+                                                    Click="ProfileCheckUpdate_Click" />
+                                            <Button x:Name="BtnProfileUpdate" Style="{StaticResource AccentButton}"
+                                                    Content="Обновить" Margin="0,0,8,8" Visibility="Collapsed"
+                                                    Click="ProfileInstallUpdate_Click" />
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Grid.Column="1" Style="{StaticResource Card}" Margin="8,0,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="Что входит" Style="{StaticResource CardTitle}" />
+                                        <TextBlock Style="{StaticResource Caption}" Margin="0,10,0,0"
+                                                   Text="• Ключи из панели и локальный пул" />
+                                        <TextBlock Style="{StaticResource Caption}" Margin="0,6,0,0"
+                                                   Text="• Каталог скиллов и обновления" />
+                                        <TextBlock Style="{StaticResource Caption}" Margin="0,6,0,0"
+                                                   Text="• Память ассистента между сессиями" />
+                                        <TextBlock Style="{StaticResource Caption}" Margin="0,6,0,0"
+                                                   Text="• Оплата и продление в Telegram" />
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+
+                            <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="Быстрые действия" Style="{StaticResource CardTitle}" />
+                                    <WrapPanel Margin="0,12,0,0">
+                                        <Button Style="{StaticResource SubtleButton}" Content="Открыть бота"
+                                                Margin="0,0,8,8" Click="AccessRenew_Click" />
+                                        <Button Style="{StaticResource SubtleButton}" Content="Журнал событий"
+                                                Margin="0,0,8,8" Click="OpenJournal_Click" />
+                                        <Button Style="{StaticResource SubtleButton}" Content="Диагностика"
+                                                Margin="0,0,8,8" Tag="SecDiagnostics" Click="ProfileDiagnostics_Click" />
+                                        <Button Style="{StaticResource SubtleButton}" Content="Папка TokenHub"
+                                                Margin="0,0,8,8" Click="OpenHubFolder_Click" />
+                                    </WrapPanel>
                                 </StackPanel>
                             </Border>
                         </StackPanel>

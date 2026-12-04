@@ -21,6 +21,12 @@ public partial class App : Application
     /// </summary>
     public static string? ScreenshotPath { get; private set; }
 
+    /// <summary>
+    /// Set by <c>--page &lt;nav&gt;</c>: which section to show before a screenshot is taken.
+    /// Lets CI prove the inner pages render, not only the home screen.
+    /// </summary>
+    public static string? ScreenshotPage { get; private set; }
+
     private Mutex? _instance;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -33,6 +39,11 @@ public partial class App : Application
             if (string.Equals(e.Args[i], "--screenshot", StringComparison.OrdinalIgnoreCase))
             {
                 ScreenshotPath = e.Args[i + 1];
+            }
+
+            if (string.Equals(e.Args[i], "--page", StringComparison.OrdinalIgnoreCase))
+            {
+                ScreenshotPage = e.Args[i + 1];
             }
         }
 
@@ -61,12 +72,17 @@ public partial class App : Application
         };
 
         // Item T3: only one TokenHub may run. A second launch just wakes the first.
-        _instance = new Mutex(true, @"Local\TokenHub.SingleInstance", out bool createdNew);
-        if (!createdNew)
+        // A screenshot run is a one-shot render, so it may run beside the tray instance:
+        // otherwise CI screenshots of inner pages would be impossible on a working PC.
+        if (ScreenshotPath is null)
         {
-            Native.RequestShow("TokenHub");
-            Shutdown();
-            return;
+            _instance = new Mutex(true, @"Local\TokenHub.SingleInstance", out bool createdNew);
+            if (!createdNew)
+            {
+                Native.RequestShow("TokenHub");
+                Shutdown();
+                return;
+            }
         }
 
         Settings = SettingsStore.Load();
