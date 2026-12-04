@@ -478,8 +478,25 @@ public partial class MainWindow : Window
                 ShowFromTray();
                 break;
 
+            case Tray.CmdToday:
+                NavHome.IsChecked = true;
+                ShowFromTray();
+                break;
+
+            case Tray.CmdJournal:
+                OpenJournal();
+                break;
+
             case Tray.CmdCheckKeys:
                 _ = CheckAllKeysAsync();
+                break;
+
+            case Tray.CmdCheckUpdate:
+                _ = CheckUpdatesFromTrayAsync();
+                break;
+
+            case Tray.CmdToggleProxy:
+                _ = ToggleProxyFromTrayAsync();
                 break;
 
             case Tray.CmdExit:
@@ -526,6 +543,72 @@ public partial class MainWindow : Window
                 OpenJournal();
                 break;
         }
+    }
+
+    /// <summary>Checks GitHub for a newer build and reports the result as a toast.</summary>
+    private async Task CheckUpdatesFromTrayAsync()
+    {
+        var handle = new WindowInteropHelper(this).Handle;
+        var (ok, _, info, message) = await Updater.CheckAsync();
+
+        if (info is not null)
+        {
+            if (App.Settings.NotifyUpdates)
+            {
+                Tray.Notify(handle, $"Доступна версия {info.Version}", "Откройте «Настройки» и нажмите «Обновить».");
+            }
+
+            Status($"Доступна версия {info.Version}", Kind.Busy);
+            return;
+        }
+
+        Tray.Notify(handle, "Обновление", ok ? message : "Не удалось проверить обновления.");
+        Status(message, ok ? Kind.Ok : Kind.Fail);
+    }
+
+    /// <summary>Pauses or resumes the in-process pool proxy from the tray.</summary>
+    private async Task ToggleProxyFromTrayAsync()
+    {
+        var handle = new WindowInteropHelper(this).Handle;
+
+        if (PoolService.Current == PoolService.State.Running)
+        {
+            Tray.Notify(
+                handle,
+                "Прокси управляется службой",
+                "Откройте «Служба пула», чтобы остановить или изменить её.");
+            return;
+        }
+
+        if (LocalProxy.Instance.Running)
+        {
+            await LocalProxy.Instance.StopAsync();
+            Tray.Notify(handle, "Прокси приостановлен", "OpenCode не получит ответы, пока вы не включите его снова.", warning: true);
+        }
+        else
+        {
+            await LocalProxy.Instance.StartAsync();
+            Tray.Notify(handle, "Прокси запущен", "Локальный пул снова обслуживает OpenCode.");
+        }
+
+        RefreshLocalState();
+    }
+
+    /// <summary>
+    /// Throttles a notification kind: true the first time and then no more often than
+    /// <paramref name="window"/>, so the same still-true fact is not repeated all day.
+    /// </summary>
+    private static bool AllowNotify(string kind, TimeSpan window)
+    {
+        var sent = App.Settings.NotificationsSent;
+        if (sent.TryGetValue(kind, out var last) && DateTime.UtcNow - last < window)
+        {
+            return false;
+        }
+
+        sent[kind] = DateTime.UtcNow;
+        SettingsStore.Save(App.Settings);
+        return true;
     }
 
     private void HideToTray()
@@ -581,7 +664,11 @@ public partial class MainWindow : Window
         Dispatcher.BeginInvoke(() =>
         {
             bool warning = title.Contains("исчерпан", StringComparison.OrdinalIgnoreCase);
-            Tray.Notify(new WindowInteropHelper(this).Handle, title, text, warning);
+            if (App.Settings.NotifyEvents && (warning || AllowNotify("pool", TimeSpan.FromHours(6))))
+            {
+                Tray.Notify(new WindowInteropHelper(this).Handle, title, text, warning);
+            }
+
             Status(text, warning ? Kind.Fail : Kind.Ok);
 
             RenderKeys();

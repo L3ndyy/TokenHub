@@ -18,6 +18,13 @@
         <StackPanel Grid.Row="0">
             <TextBlock Text="Первый запуск" Style="{StaticResource Title}" />
             <TextBlock Style="{StaticResource Subtitle}" Text="Настроим OpenCode за один шаг" />
+            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                <TextBlock x:Name="Step1" Style="{StaticResource Caption}" Text="1 · Ключ доступа" />
+                <TextBlock Style="{StaticResource Caption}" Text="   ›   " />
+                <TextBlock x:Name="Step2" Style="{StaticResource Caption}" Text="2 · OpenCode и скиллы" />
+                <TextBlock Style="{StaticResource Caption}" Text="   ›   " />
+                <TextBlock x:Name="Step3" Style="{StaticResource Caption}" Text="3 · Готово" />
+            </StackPanel>
         </StackPanel>
 
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,16,0,0">
@@ -55,6 +62,13 @@
                                    TextWrapping="Wrap" />
                         <TextBlock x:Name="TxtPlan" Style="{StaticResource Caption}" Margin="0,6,0,0"
                                    TextWrapping="Wrap" />
+                        <DockPanel Margin="0,12,0,0">
+                            <ToggleButton x:Name="TglAutostart" DockPanel.Dock="Right"
+                                          Style="{StaticResource Switch}" VerticalAlignment="Center"
+                                          AutomationProperties.Name="Запускать TokenHub при входе в Windows" />
+                            <TextBlock Text="Запускать TokenHub при входе в Windows (свёрнуто в трей)"
+                                       TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,10,0" />
+                        </DockPanel>
                     </StackPanel>
                 </Border>
 

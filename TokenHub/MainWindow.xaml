@@ -258,6 +258,36 @@
                                 </StackPanel>
                             </Border>
 
+                            <!-- what the panel says about this installation's own subscription -->
+                            <Border x:Name="CardMyAccess" Style="{StaticResource Card}" Margin="0,16,0,0">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <TextBlock Text="Мой доступ" Style="{StaticResource CardTitle}" />
+                                        <TextBlock x:Name="TxtAccessState" DockPanel.Dock="Right"
+                                                   Style="{StaticResource Caption}" HorizontalAlignment="Right"
+                                                   VerticalAlignment="Center" Margin="12,0,0,0" Text="" />
+                                    </DockPanel>
+                                    <TextBlock x:Name="TxtAccessName" Style="{StaticResource Body}" Margin="0,8,0,0"
+                                               Text="Ключ доступа активен" TextWrapping="Wrap" />
+                                    <ProgressBar x:Name="AccessProgress" Height="8" Margin="0,10,0,0" Minimum="0"
+                                                 Maximum="1" Foreground="{DynamicResource Br.Accent}"
+                                                 Background="{DynamicResource Br.Control}" BorderThickness="0"
+                                                 Visibility="Collapsed" AutomationProperties.Name="Срок доступа" />
+                                    <TextBlock x:Name="TxtAccessTerm" Style="{StaticResource Caption}" Margin="0,6,0,0"
+                                               Text="" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="TxtAccessQuota" Style="{StaticResource Caption}" Margin="0,2,0,0"
+                                               Text="" TextWrapping="Wrap" />
+                                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                        <Button Style="{StaticResource AccentButton}" Content="Продлить"
+                                                Click="AccessRenew_Click"
+                                                AutomationProperties.Name="Продлить доступ в Telegram" />
+                                        <Button Style="{StaticResource SubtleButton}" Content="Сменить ключ"
+                                                Margin="8,0,0,0" Click="AccessChange_Click"
+                                                AutomationProperties.Name="Ввести другой ключ доступа" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
                             <Grid Margin="0,18,0,0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition />
@@ -866,6 +896,7 @@
                                 <Button Style="{StaticResource SubtleButton}" Content="Профили" Tag="SecProfiles" Margin="0,0,8,8" Click="SettingsAnchor_Click" />
                                 <Button Style="{StaticResource SubtleButton}" Content="Копия" Tag="SecBackup" Margin="0,0,8,8" Click="SettingsAnchor_Click" />
                                 <Button Style="{StaticResource SubtleButton}" Content="Сброс" Tag="SecMaintenance" Margin="0,0,8,8" Click="SettingsAnchor_Click" />
+                                <Button Style="{StaticResource SubtleButton}" Content="Диагностика" Tag="SecDiagnostics" Margin="0,0,8,8" Click="SettingsAnchor_Click" />
                                 <Button Style="{StaticResource SubtleButton}" Content="Файлы" Tag="SecPaths" Margin="0,0,8,8" Click="SettingsAnchor_Click" />
                                 <Button Style="{StaticResource SubtleButton}" Content="Действия" Tag="SecActions" Margin="0,0,8,8" Click="SettingsAnchor_Click" />
                             </WrapPanel>
@@ -931,6 +962,58 @@
                                                 </ContextMenu>
                                             </Button.ContextMenu>
                                         </Button>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Border x:Name="SecNotifications" Style="{StaticResource Card}" Margin="0,18,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="Уведомления" Style="{StaticResource CardTitle}" />
+                                    <TextBlock Style="{StaticResource Caption}" Margin="0,4,0,0" TextWrapping="Wrap"
+                                               Text="Всплывающие уведомления Windows, когда окно свёрнуто в трей. Одно и то же не повторяется чаще, чем раз в несколько часов." />
+                                    <DockPanel Margin="0,12,0,0">
+                                        <ToggleButton x:Name="TglNotifyEvents" DockPanel.Dock="Right"
+                                                      Style="{StaticResource Switch}" VerticalAlignment="Center"
+                                                      Checked="Notify_Changed" Unchecked="Notify_Changed"
+                                                      AutomationProperties.Name="Уведомления о работе пула" />
+                                        <TextBlock Text="Ключи: переключения и исчерпание" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                    <DockPanel Margin="0,10,0,0">
+                                        <ToggleButton x:Name="TglNotifyMessages" DockPanel.Dock="Right"
+                                                      Style="{StaticResource Switch}" VerticalAlignment="Center"
+                                                      Checked="Notify_Changed" Unchecked="Notify_Changed"
+                                                      AutomationProperties.Name="Уведомления о сообщениях панели" />
+                                        <TextBlock Text="Сообщения из панели управления" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                    <DockPanel Margin="0,10,0,0">
+                                        <ToggleButton x:Name="TglNotifyUpdates" DockPanel.Dock="Right"
+                                                      Style="{StaticResource Switch}" VerticalAlignment="Center"
+                                                      Checked="Notify_Changed" Unchecked="Notify_Changed"
+                                                      AutomationProperties.Name="Уведомления об обновлениях" />
+                                        <TextBlock Text="Новая версия приложения" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Border x:Name="SecDiagnostics" Style="{StaticResource Card}" Margin="0,18,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="Диагностика" Style="{StaticResource CardTitle}" />
+                                    <TextBlock Style="{StaticResource Caption}" Margin="0,4,0,0" TextWrapping="Wrap"
+                                               Text="Версия, служба пула, доступность релея и последние события — чтобы понять «почему не работает» за один экран." />
+                                    <TextBox x:Name="TxtDiagReport" Style="{StaticResource Field}" Margin="0,12,0,0"
+                                             IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap" Height="220"
+                                             VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                                             FontFamily="Cascadia Mono, Consolas" FontSize="12"
+                                             AutomationProperties.Name="Отчёт диагностики" />
+                                    <WrapPanel Margin="0,12,0,0">
+                                        <Button Style="{StaticResource AccentButton}" Content="Обновить отчёт"
+                                                Margin="0,0,8,8" Click="DiagRefresh_Click" />
+                                        <Button Style="{StaticResource SubtleButton}" Content="Проверить связь"
+                                                Margin="0,0,8,8" Click="CheckAll_Click" />
+                                        <Button Style="{StaticResource SubtleButton}" Content="Скопировать отчёт"
+                                                Margin="0,0,8,8" Click="DiagCopy_Click" />
+                                        <Button Style="{StaticResource SubtleButton}" Content="Сохранить файл"
+                                                Margin="0,0,8,8" Click="ExportDiagnostics_Click" />
                                     </WrapPanel>
                                 </StackPanel>
                             </Border>

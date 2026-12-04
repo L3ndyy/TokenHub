@@ -261,7 +261,100 @@ public partial class MainWindow
         RenderPanelMessages();
         RenderPanelSkills();
         RenderSkills();
+        RenderAccessCard();
     }
+
+    // ---------------------------------------------------------------- my access
+
+    /// <summary>
+    /// The one-card answer to "what do I have": the panel's label, the term with a
+    /// progress bar, and the limits the handed keys carry.
+    /// </summary>
+    private void RenderAccessCard()
+    {
+        if (CardMyAccess is null)
+        {
+            return;
+        }
+
+        var snapshot = PanelClient.Latest;
+        var label = !string.IsNullOrWhiteSpace(snapshot?.Label)
+            ? snapshot!.Label
+            : App.Settings.AccessLabel;
+        TxtAccessName.Text = string.IsNullOrWhiteSpace(label) ? "Ключ доступа активен" : label;
+
+        DateTime? until = snapshot?.PlanExpiresAt;
+        if (until is null)
+        {
+            TxtAccessState.Text = "бессрочно";
+            AccessProgress.Visibility = Visibility.Collapsed;
+            TxtAccessTerm.Text = "Срок не ограничен.";
+        }
+        else
+        {
+            var left = until.Value.ToLocalTime() - DateTime.Now;
+            int days = (int)Math.Ceiling(left.TotalDays);
+            TxtAccessState.Text = days <= 0
+                ? "истекает сегодня"
+                : days == 1 ? "остался 1 день" : $"осталось {days} дн.";
+            TxtAccessTerm.Text = $"Действует до {until.Value.ToLocalTime():dd.MM.yyyy}.";
+
+            var since = App.Settings.AccessSince;
+            if (since is DateTime from && until.Value > from)
+            {
+                double total = (until.Value - from).TotalSeconds;
+                double done = (DateTime.UtcNow - from).TotalSeconds;
+                AccessProgress.Value = Math.Clamp(total <= 0 ? 1 : done / total, 0, 1);
+                AccessProgress.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                AccessProgress.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        var managed = App.Settings.Keys.Where(k => k.Managed).ToList();
+        var limits = managed.Where(k => k.PanelDailyLimit > 0)
+            .Select(k => $"{k.PanelDailyLimit}/день")
+            .Distinct()
+            .ToList();
+        var models = managed.SelectMany(k => k.PanelModels
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        TxtAccessQuota.Text = managed.Count == 0
+            ? "Ключи из панели ещё не выданы."
+            : $"Ключей из панели: {managed.Count}."
+              + (limits.Count > 0 ? $" Лимит: {string.Join(", ", limits)}." : string.Empty)
+              + (models.Count > 0 ? $" Модели: {string.Join(", ", models)}." : string.Empty);
+    }
+
+    private void AccessRenew_Click(object sender, RoutedEventArgs e)
+    {
+        string bot = PanelClient.Latest?.Bot ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(bot))
+        {
+            Status("Адрес бота неизвестен — обновите связь с панелью.", Kind.Fail);
+            return;
+        }
+
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = $"https://t.me/{bot}",
+                UseShellExecute = true,
+            });
+            Status("Открываю бота Telegram для продления.", Kind.Ok);
+        }
+        catch (Exception ex)
+        {
+            Status("Не удалось открыть Telegram: " + ex.Message, Kind.Fail);
+        }
+    }
+
+    private void AccessChange_Click(object sender, RoutedEventArgs e) =>
+        ShowGate(askForKey: true, "Смена ключа доступа");
 
     // ---------------------------------------------------------------- messages
 
@@ -287,7 +380,7 @@ public partial class MainWindow
 
         // A message the person has not seen yet is worth a balloon: the window is often
         // in the tray while OpenCode is being used.
-        if (_panelMessagesHash.Count > 0)
+        if (_panelMessagesHash.Count > 0 && App.Settings.NotifyMessages)
         {
             var fresh = messages[0];
             Tray.Notify(

@@ -45,6 +45,66 @@ internal static class Diagnostics
         return targetPath;
     }
 
+    /// <summary>
+    /// The same picture as the bundle, but as text for the on-screen diagnostics card:
+    /// environment, relay DNS, service state and the tail of the event log.
+    /// </summary>
+    public static string Report(AppSettings settings)
+    {
+        var sb = new StringBuilder(EnvironmentReport(settings));
+        sb.AppendLine();
+
+        string host = HostOf(settings.ProxyBase);
+        if (string.IsNullOrWhiteSpace(host))
+        {
+            sb.AppendLine("DNS релея:    прокси не настроен");
+        }
+        else
+        {
+            try
+            {
+                var addresses = System.Net.Dns.GetHostAddresses(host);
+                sb.AppendLine($"DNS релея:    {host} → {(addresses.Length > 0 ? addresses[0] : null)}");
+            }
+            catch (Exception ex)
+            {
+                sb.AppendLine($"DNS релея:    {host} → ошибка: {ex.Message}");
+            }
+        }
+
+        sb.AppendLine();
+        sb.AppendLine("Последние события:");
+        sb.AppendLine(Tail(EventLog.FilePath, 20));
+        return sb.ToString();
+    }
+
+    private static string HostOf(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.Host : string.Empty;
+
+    /// <summary>Last <paramref name="lines"/> lines of a text file, oldest first.</summary>
+    private static string Tail(string path, int lines)
+    {
+        try
+        {
+            if (!File.Exists(path))
+            {
+                return "(журнал пуст)";
+            }
+
+            var all = File.ReadAllLines(path);
+            if (all.Length <= lines)
+            {
+                return string.Join(Environment.NewLine, all);
+            }
+
+            return string.Join(Environment.NewLine, all[^lines..]);
+        }
+        catch (Exception ex)
+        {
+            return "(не удалось прочитать журнал: " + ex.Message + ")";
+        }
+    }
+
     private static string EnvironmentReport(AppSettings settings)
     {
         var sb = new StringBuilder();
