@@ -337,11 +337,12 @@ public partial class MainWindow
 
     private void RenderPanelSkills()
     {
-        // The catalogue below already lists everything the panel publishes. This card only
-        // lifts what is fresh to the top for three days, so it can be installed right away.
+        // The catalogue below already lists everything the panel publishes. This card lifts
+        // what is fresh (three days) and what is already installed, so both are one click away.
         var skills = (PanelClient.Latest?.Skills ?? Array.Empty<PanelSkill>())
-            .Where(skill => skill.IsNew)
-            .OrderByDescending(skill => skill.UpdatedAt ?? skill.CreatedAt)
+            .Where(skill => skill.IsNew || Skills.IsInstalled(skill.Slug))
+            .OrderByDescending(skill => skill.IsNew)
+            .ThenByDescending(skill => skill.UpdatedAt ?? skill.CreatedAt)
             .ToList();
 
         if (skills.Count == 0)
@@ -351,10 +352,11 @@ public partial class MainWindow
             return;
         }
 
+        int fresh = skills.Count(skill => skill.IsNew);
         CardPanelSkills.Visibility = Visibility.Visible;
         TxtPanelSkillsNote.Text =
-            $"Добавлены или обновлены за последние 3 дня: {skills.Count}. " +
-            "Они уже есть и в каталоге ниже; здесь — чтобы установить сразу.";
+            $"Новые за последние 3 дня: {fresh}. Установленные остаются здесь с пометкой. " +
+            "Всё это есть и в каталоге ниже.";
 
         PanelSkillsHost.Children.Clear();
 
