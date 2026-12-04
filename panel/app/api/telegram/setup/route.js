@@ -61,7 +61,8 @@ async function setBrand() {
       const form = new FormData();
       form.append("photo", new Blob([await photo.arrayBuffer()], { type: "image/png" }), "avatar.png");
       const response = await fetch(`${API}/setMyPhoto`, { method: "POST", body: form });
-      results.photo = (await response.json()).ok;
+      const json = await response.json().catch(() => ({}));
+      results.photo = json.ok ? true : json.description || false;
     }
   } catch (error) {
     results.photo = String(error?.message ?? error);
