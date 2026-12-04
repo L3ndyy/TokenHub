@@ -484,6 +484,7 @@ async function clientHome(chatId, messageId, from) {
     const buttons = [
       [{ text: `Купить · ${price} ₽`, callback_data: `c:buy:${days}` }],
       [{ text: "У меня уже есть ключ", callback_data: "c:link" }],
+      [{ text: "❓ Помощь", callback_data: "c:help" }],
     ];
     if (messageId) {
       await edit(chatId, messageId, text, buttons);
@@ -537,6 +538,7 @@ async function clientHome(chatId, messageId, from) {
     [{ text: `Продлить · ${price} ₽`, callback_data: `c:buy:${days}` }],
     [{ text: `Ещё 90 дней · ${Math.round((price * 90) / days)} ₽`, callback_data: "c:buy:90" }],
     [{ text: "У меня другой ключ", callback_data: "c:link" }],
+    [{ text: "❓ Помощь", callback_data: "c:help" }],
   ];
 
   if (messageId) {
@@ -544,6 +546,22 @@ async function clientHome(chatId, messageId, from) {
   } else {
     await reply(chatId, text, buttons);
   }
+}
+
+/** Short offline answers to the questions the bot gets most. */
+async function clientHelp(chatId) {
+  return reply(
+    chatId,
+    "<b>Помощь</b>\n" +
+      "• <b>Как подключить?</b> Скопируйте ключ <code>thub_…</code> из этого чата и вставьте в TokenHub на экране активации.\n" +
+      "• <b>Как продлить?</b> «Мой доступ» → «Продлить», переведите сумму с копейками и нажмите «Я оплатил».\n" +
+      "• <b>Когда придёт ключ?</b> После подтверждения оплаты — сразу в этот чат.\n" +
+      "• <b>Ключ не подходит?</b> Проверьте, что скопирован целиком; если не помогло — напишите администратору.",
+    [
+      [{ text: "Мой доступ", callback_data: "c:home" }],
+      [{ text: "История", callback_data: "c:hist" }],
+    ],
+  );
 }
 
 async function clientHistory(chatId) {
@@ -745,6 +763,9 @@ async function handleClientCallback(callback) {
   if (data === "c:hist") {
     return clientHistory(chatId);
   }
+  if (data === "c:help") {
+    return clientHelp(chatId);
+  }
   if (data.startsWith("c:paid:")) {
     return clientPaid(chatId, callback.from, data.slice("c:paid:".length));
   }
@@ -771,6 +792,9 @@ async function handleClientMessage(message) {
   }
   if (text.startsWith("/history")) {
     return clientHistory(chatId);
+  }
+  if (text.startsWith("/help")) {
+    return clientHelp(chatId);
   }
 
   return clientHome(chatId, null, message.from);
