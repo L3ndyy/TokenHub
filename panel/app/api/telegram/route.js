@@ -368,7 +368,8 @@ async function confirmPayment(chatId, id) {
     );
     await reply(
       chatId,
-      `<b>Продлено</b>: ${esc(account[0]?.label ?? "")} до ${new Date(account[0].valid_until).toLocaleDateString("ru-RU")}.`,
+      `<b>Продлено</b>: ${esc(account[0]?.label ?? "")} до ${new Date(account[0].valid_until).toLocaleDateString("ru-RU")}.\n` +
+        `Чек: «Мой налог» → ${money(payment)}.`,
       [[{ text: "« Оплаты", callback_data: "pay" }]],
     );
     return;
@@ -389,9 +390,10 @@ async function confirmPayment(chatId, id) {
 
   await reply(
     chatId,
-    `<b>Оплата подтверждена</b>: ${esc(payment.label)} · ${payment.amount} ₽\n\n` +
+    `<b>Оплата подтверждена</b>: ${esc(payment.label)} · ${money(payment)}\n\n` +
       `Ключ доступа (отправьте клиенту):\n<code>${key}</code>\n\n` +
-      `Действует до ${until.toLocaleDateString("ru-RU")}.`,
+      `Действует до ${until.toLocaleDateString("ru-RU")}.\n` +
+      `Чек: «Мой налог» → ${money(payment)}.`,
     [[{ text: "« Оплаты", callback_data: "pay" }]],
   );
 }
