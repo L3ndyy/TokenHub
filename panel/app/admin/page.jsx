@@ -8,6 +8,7 @@ import {
   assignKey,
   bulkAccounts,
   checkBot,
+  clearAccessKeyExpiry,
   createAccessKey,
   createPoolKey,
   deleteAccessKey,
@@ -15,9 +16,11 @@ import {
   deleteMessage,
   deletePoolKey,
   deleteSkill,
+  extendAccessKey,
   login,
   logout,
   restoreAccessKey,
+  saveAccessKey,
   saveMessage,
   savePoolKey,
   saveSkill,
@@ -356,7 +359,8 @@ export default async function AdminPage({ searchParams }) {
           </thead>
           <tbody>
             {accessKeys.map((row) => (
-              <tr key={row.id}>
+              <Fragment key={row.id}>
+              <tr>
                 <td>
                   <input type="checkbox" form="bulk" name="ids" value={row.id} aria-label={`Выбрать ${row.label}`} />
                 </td>
@@ -378,6 +382,9 @@ export default async function AdminPage({ searchParams }) {
                 </td>
                 <td>{row.key_count}</td>
                 <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                  <a className="buttonlink" href={`/admin?edit=${row.id}`}>
+                    Изменить
+                  </a>{" "}
                   <form className="inline" action={toggleAccessKey}>
                     <input type="hidden" name="id" value={row.id} />
                     <button className="ghost" type="submit">
@@ -392,6 +399,56 @@ export default async function AdminPage({ searchParams }) {
                   </form>
                 </td>
               </tr>
+              {editId === row.id && (
+                <tr>
+                  <td colSpan={9} style={{ background: "rgba(255,255,255,0.02)" }}>
+                    <form action={saveAccessKey} className="row" style={{ gap: 10 }}>
+                      <input type="hidden" name="id" value={row.id} />
+                      <label className="field" style={{ flex: "1 1 220px" }}>
+                        Название
+                        <input name="label" defaultValue={row.label} />
+                      </label>
+                      <label className="field" style={{ flex: "0 0 180px" }}>
+                        Действует до
+                        <input type="date" name="valid_until" defaultValue={dayValue(row.valid_until)} />
+                      </label>
+                      <label className="field" style={{ flex: "0 0 120px" }}>
+                        Включён
+                        <input type="checkbox" name="enabled" defaultChecked={row.enabled} />
+                      </label>
+                      <button className="primary" type="submit">
+                        Сохранить
+                      </button>
+                      <a className="hint" href="/admin?section=accounts">
+                        отмена
+                      </a>
+                    </form>
+                    <div className="row" style={{ marginTop: 8, gap: 8 }}>
+                      <form className="inline" action={extendAccessKey}>
+                        <input type="hidden" name="id" value={row.id} />
+                        <input type="hidden" name="days" value="30" />
+                        <button className="ghost" type="submit">
+                          +30 дней
+                        </button>
+                      </form>
+                      <form className="inline" action={extendAccessKey}>
+                        <input type="hidden" name="id" value={row.id} />
+                        <input type="hidden" name="days" value="90" />
+                        <button className="ghost" type="submit">
+                          +90 дней
+                        </button>
+                      </form>
+                      <form className="inline" action={clearAccessKeyExpiry}>
+                        <input type="hidden" name="id" value={row.id} />
+                        <button className="ghost" type="submit">
+                          Бессрочно
+                        </button>
+                      </form>
+                    </div>
+                  </td>
+                </tr>
+              )}
+              </Fragment>
             ))}
             {accessKeys.length === 0 && (
               <tr>
@@ -435,6 +492,10 @@ export default async function AdminPage({ searchParams }) {
           <label className="field" style={{ flex: "1 1 240px" }}>
             Название
             <input name="label" placeholder="Например, Никита — домашний ПК" />
+          </label>
+          <label className="field" style={{ flex: "0 0 170px" }}>
+            Дней доступа
+            <input type="number" name="days" min="0" step="1" placeholder="0 = бессрочно" />
           </label>
           <button className="primary" type="submit">
             Создать ключ

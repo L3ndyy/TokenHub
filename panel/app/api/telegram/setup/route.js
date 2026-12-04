@@ -9,6 +9,66 @@ const TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? "";
 const SECRET = process.env.TELEGRAM_WEBHOOK_SECRET ?? "";
 const ADMIN_ID = Number(process.env.TELEGRAM_ADMIN_ID ?? "0");
 const PANEL_URL = (process.env.PANEL_PUBLIC_URL || "https://tokenhub-panel.vercel.app").replace(/\/+$/, "");
+const API = `https://api.telegram.org/bot${TOKEN}`;
+
+const BRAND_NAME = "Token Hub — панель";
+const BRAND_SHORT = "Управление доступом и ключами";
+const BRAND_DESCRIPTION =
+  "Админ-бот Token Hub: аккаунты, выдача ключей, оплаты, сообщения и статистика.";
+
+/** Sets the visible name, descriptions and the avatar; every step is best-effort. */
+async function setBrand() {
+  const results = {};
+
+  try {
+    const name = await fetch(`${API}/setMyName`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: BRAND_NAME.slice(0, 64) }),
+    });
+    results.name = (await name.json()).ok;
+  } catch (error) {
+    results.name = String(error?.message ?? error);
+  }
+
+  try {
+    const short = await fetch(`${API}/setMyShortDescription`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ short_description: BRAND_SHORT.slice(0, 120) }),
+    });
+    results.short = (await short.json()).ok;
+  } catch (error) {
+    results.short = String(error?.message ?? error);
+  }
+
+  try {
+    const description = await fetch(`${API}/setMyDescription`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ description: BRAND_DESCRIPTION.slice(0, 512) }),
+    });
+    results.description = (await description.json()).ok;
+  } catch (error) {
+    results.description = String(error?.message ?? error);
+  }
+
+  try {
+    const photo = await fetch(`${PANEL_URL}/tokenhub-avatar.png`);
+    if (!photo.ok) {
+      results.photo = false;
+    } else {
+      const form = new FormData();
+      form.append("photo", new Blob([await photo.arrayBuffer()], { type: "image/png" }), "avatar.png");
+      const response = await fetch(`${API}/setMyPhoto`, { method: "POST", body: form });
+      results.photo = (await response.json()).ok;
+    }
+  } catch (error) {
+    results.photo = String(error?.message ?? error);
+  }
+
+  return results;
+}
 
 export async function GET(request) {
   const url = new URL(request.url);
@@ -20,7 +80,7 @@ export async function GET(request) {
   }
 
   const target = `${PANEL_URL}/api/telegram`;
-  const response = await fetch(`https://api.telegram.org/bot${TOKEN}/setWebhook`, {
+  const response = await fetch(`${API}/setWebhook`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
@@ -33,14 +93,14 @@ export async function GET(request) {
 
   const result = await response.json().catch(() => ({}));
 
-  const meResponse = await fetch(`https://api.telegram.org/bot${TOKEN}/getMe`);
+  const meResponse = await fetch(`${API}/getMe`);
   const me = await meResponse.json().catch(() => ({}));
 
   // A test message proves the bot can actually write to the administrator, which the
   // webhook response alone does not.
   let test = null;
   if (ADMIN_ID) {
-    const sent = await fetch(`https://api.telegram.org/bot${TOKEN}/sendMessage`, {
+    const sent = await fetch(`${API}/sendMessage`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
@@ -53,5 +113,7 @@ export async function GET(request) {
     test = await sent.json().catch(() => ({}));
   }
 
-  return NextResponse.json({ ok: Boolean(result.ok), webhook: target, telegram: result, me, test });
+  const brand = url.searchParams.get("brand") === "1" ? await setBrand() : undefined;
+
+  return NextResponse.json({ ok: Boolean(result.ok), webhook: target, telegram: result, me, test, brand });
 }
