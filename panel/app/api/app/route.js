@@ -11,7 +11,7 @@ export async function POST(request) {
   }
 
   const rows = await query(
-    `select id, label, enabled from access_keys where key_hash = $1 and deleted_at is null`,
+    `select id, label, enabled, valid_until from access_keys where key_hash = $1 and deleted_at is null`,
     [hashAccessKey(key)],
   );
 
@@ -25,6 +25,11 @@ export async function POST(request) {
     // Known key that the administrator switched off. Distinct from "unknown" so the app
     // keeps the key and waits instead of asking the person to type it again.
     return Response.json({ ok: false, error: "disabled" }, { status: 403 });
+  }
+
+  // A paid subscription that ran out behaves like a disabled key: keep it, do not ask for it.
+  if (access.valid_until && new Date(access.valid_until) < new Date()) {
+    return Response.json({ ok: false, error: "expired" }, { status: 403 });
   }
 
   let body = {};
