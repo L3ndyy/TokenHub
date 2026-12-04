@@ -1,5 +1,6 @@
 import { Fragment } from "react";
 import { cookies } from "next/headers";
+import ThemeToggle from "./theme-toggle";
 import { query } from "../../lib/db";
 import { isAdmin } from "../../lib/auth";
 import {
@@ -104,16 +105,62 @@ export default async function AdminPage({ searchParams }) {
   const like = q.length ? `%${q}%` : null;
   const editId = String(params?.edit ?? "").trim();
 
+  const sortField = ["created", "label", "status", "seen", "version"].includes(params?.sort)
+    ? params.sort
+    : "created";
+  const sortDir =
+    params?.dir === "asc" || params?.dir === "desc"
+      ? params.dir
+      : sortField === "created"
+        ? "desc"
+        : "asc";
+  const page = Math.max(1, Number.parseInt(String(params?.page ?? "1"), 10) || 1);
+  const pageSize = 40;
+  const orderBy = {
+    created: "a.created_at",
+    label: "a.label",
+    status: "a.enabled",
+    seen: "a.last_seen_at",
+    version: "a.app_version",
+  }[sortField];
+
+  const accountFilter = `($1::text is null
+             or a.label ilike $1
+             or coalesce(a.key_plain, '') ilike $1
+             or coalesce(a.app_version, '') ilike $1)`;
+
   const accessKeys = await query(
     `select a.*, (select count(*) from api_keys k where k.access_key_id = a.id)::int as key_count
        from access_keys a
-      where ($1::text is null
-             or a.label ilike $1
-             or coalesce(a.key_plain, '') ilike $1
-             or coalesce(a.app_version, '') ilike $1)
-      order by a.created_at desc`,
-    [like],
+      where ${accountFilter}
+      order by ${orderBy} ${sortDir} nulls last, a.created_at desc
+      limit $2 offset $3`,
+    [like, pageSize, (page - 1) * pageSize],
   );
+  const accountCount = (
+    await query(`select count(*)::int as n from access_keys a where ${accountFilter}`, [like])
+  )[0].n;
+  const pages = Math.max(1, Math.ceil(accountCount / pageSize));
+
+  // Dropdowns need every account, not just the current page.
+  const allAccounts = await query(`select id, label, enabled from access_keys order by label`);
+
+  const pageUrl = (target) => {
+    const search = new URLSearchParams();
+    if (q) search.set("q", q);
+    search.set("sort", sortField);
+    search.set("dir", sortDir);
+    search.set("page", String(Math.max(1, Math.min(pages, target))));
+    return `/admin?${search.toString()}`;
+  };
+
+  const sortUrl = (field) => {
+    const search = new URLSearchParams();
+    if (q) search.set("q", q);
+    search.set("sort", field);
+    search.set("dir", sortField === field && sortDir === "asc" ? "desc" : "asc");
+    return `/admin?${search.toString()}`;
+  };
   const apiKeys = await query(
     `select k.*, a.label as access_label
        from api_keys k
@@ -160,6 +207,7 @@ export default async function AdminPage({ searchParams }) {
   );
 
   const jar = await cookies();
+  const theme = jar.get("th_theme")?.value === "light" ? "light" : "dark";
   const newKey = params?.created ? jar.get("th_new_key")?.value : null;
   const botStatus = params?.bot ? jar.get("th_bot_status")?.value : null;
 
@@ -173,11 +221,14 @@ export default async function AdminPage({ searchParams }) {
             <p className="sub">Управление доступом, ключами, сообщениями и скиллами</p>
           </div>
         </div>
-        <form action={logout}>
-          <button className="ghost" type="submit">
-            Выйти
-          </button>
-        </form>
+        <div className="row" style={{ margin: 0, gap: 8 }}>
+          <ThemeToggle theme={theme} />
+          <form action={logout}>
+            <button className="ghost" type="submit">
+              Выйти
+            </button>
+          </form>
+        </div>
       </div>
 
       <div className="stat-row">
@@ -257,11 +308,27 @@ export default async function AdminPage({ searchParams }) {
           <thead>
             <tr>
               <th style={{ width: 26 }} />
-              <th>Название</th>
+              <th>
+                <a href={sortUrl("label")}>
+                  Название{sortField === "label" ? (sortDir === "asc" ? " ↑" : " ↓") : ""}
+                </a>
+              </th>
               <th>Ключ</th>
-              <th>Статус</th>
-              <th>Версия</th>
-              <th>Последний запуск</th>
+              <th>
+                <a href={sortUrl("status")}>
+                  Статус{sortField === "status" ? (sortDir === "asc" ? " ↑" : " ↓") : ""}
+                </a>
+              </th>
+              <th>
+                <a href={sortUrl("version")}>
+                  Версия{sortField === "version" ? (sortDir === "asc" ? " ↑" : " ↓") : ""}
+                </a>
+              </th>
+              <th>
+                <a href={sortUrl("seen")}>
+                  Последний запуск{sortField === "seen" ? (sortDir === "asc" ? " ↑" : " ↓") : ""}
+                </a>
+              </th>
               <th>API-ключей</th>
               <th />
             </tr>
@@ -309,6 +376,22 @@ export default async function AdminPage({ searchParams }) {
             )}
           </tbody>
         </table>
+
+        <div className="row" style={{ marginTop: 10, gap: 8, alignItems: "center" }}>
+          <span className="hint">
+            стр. {page} из {pages} · всего {accountCount}
+          </span>
+          {page > 1 && (
+            <a className="buttonlink" href={pageUrl(page - 1)}>
+              ← назад
+            </a>
+          )}
+          {page < pages && (
+            <a className="buttonlink" href={pageUrl(page + 1)}>
+              вперёд →
+            </a>
+          )}
+        </div>
 
         <div className="row" style={{ marginTop: 10, gap: 8 }}>
           <button className="ghost" type="submit" form="bulk" name="op" value="on">
@@ -586,7 +669,7 @@ export default async function AdminPage({ searchParams }) {
               <option value="" disabled>
                 Выберите аккаунт
               </option>
-              {accessKeys.map((row) => (
+              {allAccounts.map((row) => (
                 <option key={row.id} value={row.id}>
                   {row.label}
                 </option>
@@ -653,7 +736,7 @@ export default async function AdminPage({ searchParams }) {
               Кому
               <select name="target" defaultValue="">
                 <option value="">Всем</option>
-                {accessKeys.map((row) => (
+                {allAccounts.map((row) => (
                   <option key={row.id} value={row.id}>
                     {row.label}
                   </option>

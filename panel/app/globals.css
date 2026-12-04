@@ -296,6 +296,76 @@ input[type="checkbox"] {
   accent-color: var(--accent);
 }
 
+/* ---------------------------------------------------------------- light theme */
+
+[data-theme="light"] {
+  --bg: #f6f7fb;
+  --layer: #ffffff;
+  --card: #ffffff;
+  --border: #e3e6ee;
+  --text: #15181f;
+  --muted: #667085;
+  --accent: #7c3aed;
+  --accent-soft: #f1ebff;
+  --ok: #059669;
+  --warn: #b45309;
+  --danger: #dc2626;
+}
+
+[data-theme="light"] body {
+  background: radial-gradient(900px 400px at 50% -140px, #ece7ff 0%, transparent 60%), var(--bg);
+}
+
+[data-theme="light"] .topbar {
+  background: rgba(246, 247, 251, 0.85);
+}
+
+[data-theme="light"] button,
+[data-theme="light"] a.buttonlink {
+  background: #eef1f7;
+}
+
+[data-theme="light"] input,
+[data-theme="light"] select,
+[data-theme="light"] textarea {
+  background: #ffffff;
+}
+
+[data-theme="light"] td {
+  border-bottom-color: #eef0f5;
+}
+
+[data-theme="light"] tbody tr:hover {
+  background: rgba(15, 23, 42, 0.03);
+}
+
+[data-theme="light"] section {
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.06);
+}
+
+/* ---------------------------------------------------------------- mobile cards */
+
+@media (max-width: 760px) {
+  thead {
+    display: none;
+  }
+
+  tbody tr {
+    display: block;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px;
+    margin-bottom: 10px;
+  }
+
+  td {
+    display: block;
+    border: 0;
+    padding: 3px 0;
+    text-align: left !important;
+  }
+}
+
 /* ---------------------------------------------------------------- polish */
 
 body {
