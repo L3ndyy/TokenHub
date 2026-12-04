@@ -427,8 +427,21 @@ public partial class MainWindow
 
         _pendingUpdate = info;
         TxtUpdateTitle.Text = $"Доступна версия {info.Version}";
-        TxtUpdateDetail.Text = $"У вас {Updater.CurrentVersion}. Обновится и запустится сама.";
+        string notes = HeadlineOf(info.Notes);
+        TxtUpdateDetail.Text = (notes.Length > 0 ? $"Что нового: {notes} " : string.Empty) +
+                               $"У вас {Updater.CurrentVersion}. Обновится и запустится сама.";
         UpdateBanner.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>First meaningful lines of the release notes, short enough for the banner.</summary>
+    private static string HeadlineOf(string notes)
+    {
+        var line = (notes ?? string.Empty)
+            .Split('\n')
+            .Select(part => part.Trim().TrimStart('*', '-', '#'))
+            .FirstOrDefault(part => part.Length > 0) ?? string.Empty;
+
+        return line.Length <= 160 ? line : line[..157] + "…";
     }
 
     private void DismissUpdateBanner_Click(object sender, RoutedEventArgs e) =>
