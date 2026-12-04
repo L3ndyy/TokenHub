@@ -9,6 +9,7 @@ export const dynamic = "force-dynamic";
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? "";
 const ADMIN_ID = Number(process.env.TELEGRAM_ADMIN_ID ?? "0");
 const WEBHOOK_SECRET = process.env.TELEGRAM_WEBHOOK_SECRET ?? "";
+const PANEL_URL = (process.env.PANEL_PUBLIC_URL || "https://tokenhub-panel.vercel.app").replace(/\/+$/, "");
 
 async function telegram(method, payload) {
   const response = await fetch(`https://api.telegram.org/bot${TOKEN}/${method}`, {
@@ -54,7 +55,20 @@ const menuRows = [
   [{ text: "✉️ Сообщение всем", callback_data: "msg" }],
 ];
 
-const mainMenu = (chatId) => reply(chatId, "<b>Token Hub</b>\nУправление панелью", menuRows);
+async function mainMenu(chatId) {
+  const photo = await telegram("sendPhoto", {
+    chat_id: chatId,
+    photo: `${PANEL_URL}/tokenhub-banner.png`,
+    caption: "<b>Token Hub</b>\nУправление панелью",
+    parse_mode: "HTML",
+    reply_markup: keyboard(menuRows),
+  });
+
+  if (!photo?.ok) {
+    // A blocked or missing banner must never hide the controls.
+    await reply(chatId, "<b>Token Hub</b>\nУправление панелью", menuRows);
+  }
+}
 
 async function sendAccounts(chatId, messageId) {
   const rows = await query(
