@@ -349,6 +349,7 @@ export default async function AdminPage({ searchParams }) {
                   Последний запуск{sortField === "seen" ? (sortDir === "asc" ? " ↑" : " ↓") : ""}
                 </a>
               </th>
+              <th>Подписка</th>
               <th>API-ключей</th>
               <th />
             </tr>
@@ -370,6 +371,11 @@ export default async function AdminPage({ searchParams }) {
                 </td>
                 <td className="mono">{row.app_version || "—"}</td>
                 <td>{when(row.last_seen_at)}</td>
+                <td>
+                  {row.valid_until
+                    ? new Date(row.valid_until).toLocaleDateString("ru-RU")
+                    : "бессрочно"}
+                </td>
                 <td>{row.key_count}</td>
                 <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                   <form className="inline" action={toggleAccessKey}>
@@ -389,7 +395,7 @@ export default async function AdminPage({ searchParams }) {
             ))}
             {accessKeys.length === 0 && (
               <tr>
-                <td colSpan={8} className="hint">
+                <td colSpan={9} className="hint">
                   Ключей пока нет — создайте первый, приложение без него не запустится.
                 </td>
               </tr>

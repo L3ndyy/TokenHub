@@ -52,7 +52,7 @@ function edit(chatId, messageId, text, rows) {
 const menuRows = [
   [{ text: "👤 Аккаунты", callback_data: "accs" }, { text: "🗄 Хранилище", callback_data: "pool" }],
   [{ text: "📊 Статистика", callback_data: "stats" }, { text: "🔄 Версии", callback_data: "vers" }],
-  [{ text: "✉️ Сообщение всем", callback_data: "msg" }],
+  [{ text: "💰 Оплаты", callback_data: "pay" }, { text: "✉️ Сообщение всем", callback_data: "msg" }],
 ];
 
 async function mainMenu(chatId) {
@@ -173,6 +173,91 @@ async function sendVersions(chatId, messageId) {
   }
 }
 
+// ---------------------------------------------------------------- payments
+
+async function sendPayments(chatId, messageId) {
+  const rows = await query(
+    `select id, label, amount, days, created_at from payments
+      where status = 'pending' order by created_at desc limit 20`,
+  );
+
+  const buttons = rows.map((row) => [
+    { text: `✅ ${row.label} · ${row.amount} ₽`, callback_data: `pay:ok:${row.id}` },
+    { text: "✖", callback_data: `pay:no:${row.id}` },
+  ]);
+  buttons.push([{ text: "➕ Новый заказ", callback_data: "pay:new" }]);
+  buttons.push([{ text: "« Меню", callback_data: "menu" }]);
+
+  const text = rows.length
+    ? `<b>Ожидают оплаты</b> (${rows.length})\nНажмите ✅, когда деньги пришли на счёт.`
+    : "<b>Оплат нет</b>";
+
+  if (messageId) {
+    await edit(chatId, messageId, text, buttons);
+  } else {
+    await reply(chatId, text, buttons);
+  }
+}
+
+async function createOrder(chatId, args) {
+  const [labelPart, amountPart, daysPart] = args.split("|").map((part) => part?.trim());
+  const amount = Number.parseInt(amountPart || "0", 10);
+  const days = Number.parseInt(daysPart || "30", 10);
+
+  if (!labelPart || !amount || amount <= 0) {
+    return reply(chatId, "Формат: <code>/order Имя | 690 | 30</code> — имя, сумма, дней доступа.");
+  }
+
+  await query(`insert into payments (label, amount, days) values ($1, $2, $3)`, [
+    labelPart,
+    amount,
+    Number.isFinite(days) && days > 0 ? days : 30,
+  ]);
+
+  const link = process.env.PAYMENT_LINK || "";
+  await reply(
+    chatId,
+    `<b>Заказ создан</b>: ${esc(labelPart)} · ${amount} ₽ · ${days || 30} дн.\n\n` +
+      `Ссылка на оплату: ${link ? esc(link) : "(PAYMENT_LINK не задан)"}\n\n` +
+      `После перевода откройте «Оплаты» и нажмите ✅ напротив заказа — бот выдаст ключ.`,
+    [[{ text: "« Оплаты", callback_data: "pay" }]],
+  );
+}
+
+async function confirmPayment(chatId, id) {
+  const rows = await query(`select * from payments where id = $1 and status = 'pending'`, [id]);
+  const payment = rows[0];
+  if (!payment) {
+    return reply(chatId, "Заказ не найден или уже обработан.");
+  }
+
+  const key = newAccessKey();
+  const until = new Date(Date.now() + payment.days * 86400000);
+  const created = await query(
+    `insert into access_keys (key_hash, hint, label, key_cipher, valid_until)
+     values ($1, $2, $3, $4, $5) returning id`,
+    [hashAccessKey(key), key.slice(-4), payment.label, encryptSecret(key), until.toISOString()],
+  );
+
+  await query(
+    `update payments set status = 'paid', paid_at = now(), access_key_id = $2 where id = $1`,
+    [payment.id, created.rows[0].id],
+  );
+
+  await reply(
+    chatId,
+    `<b>Оплата подтверждена</b>: ${esc(payment.label)} · ${payment.amount} ₽\n\n` +
+      `Ключ доступа (отправьте клиенту):\n<code>${key}</code>\n\n` +
+      `Действует до ${until.toLocaleDateString("ru-RU")}.`,
+    [[{ text: "« Оплаты", callback_data: "pay" }]],
+  );
+}
+
+async function cancelPayment(chatId, messageId, id) {
+  await query(`update payments set status = 'cancelled' where id = $1 and status = 'pending'`, [id]);
+  return sendPayments(chatId, messageId);
+}
+
 async function showKey(chatId, id) {
   const rows = await query(
     `select label, key_cipher, hint, enabled from access_keys where id = $1 and deleted_at is null`,
@@ -284,11 +369,26 @@ async function handleCallback(callback) {
   if (data === "msg") {
     return reply(chatId, "Отправьте: <code>/msg текст сообщения</code> — увидят все приложения.");
   }
+  if (data === "pay") {
+    return sendPayments(chatId, messageId);
+  }
+  if (data === "pay:new") {
+    return reply(chatId, "Отправьте: <code>/order Имя | 690 | 30</code> — имя, сумма, дней доступа.");
+  }
   if (data === "acc:new") {
     return reply(chatId, "Отправьте: <code>/newacc Название</code> — бот выдаст ключ доступа.");
   }
   if (data === "pool:new") {
     return reply(chatId, "Отправьте: <code>/addkey Название | thk_ключ</code>");
+  }
+
+  if (area === "pay") {
+    if (action === "ok") {
+      return confirmPayment(chatId, a);
+    }
+    if (action === "no") {
+      return cancelPayment(chatId, messageId, a);
+    }
   }
 
   if (area === "acc") {
@@ -365,6 +465,12 @@ async function handleMessage(message) {
   }
   if (text.startsWith("/addkey")) {
     return addPoolKey(chatId, text.slice("/addkey".length));
+  }
+  if (text.startsWith("/order")) {
+    return createOrder(chatId, text.slice("/order".length));
+  }
+  if (text.startsWith("/payments")) {
+    return sendPayments(chatId, null);
   }
   if (text.startsWith("/msg")) {
     return broadcast(chatId, text.slice("/msg".length));
