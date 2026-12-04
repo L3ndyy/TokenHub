@@ -199,6 +199,27 @@ async function sendPayments(chatId, messageId) {
   }
 }
 
+async function paymentLink() {
+  const rows = await query(`select value from config where key = 'payment_link'`);
+  return rows[0]?.value || process.env.PAYMENT_LINK || "";
+}
+
+async function setLink(chatId, args) {
+  const url = args.trim();
+  if (!/^https?:\/\//i.test(url)) {
+    return reply(chatId, "Формат: <code>/setlink https://...</code> — ваша ссылка на сбор в Т-Банке.");
+  }
+
+  await query(
+    `insert into config (key, value) values ('payment_link', $1)
+     on conflict (key) do update set value = excluded.value`,
+    [url],
+  );
+  await reply(chatId, "Ссылка на оплату сохранена. Теперь она будет в каждом заказе.", [
+    [{ text: "« Оплаты", callback_data: "pay" }],
+  ]);
+}
+
 async function createOrder(chatId, args) {
   const [labelPart, amountPart, daysPart] = args.split("|").map((part) => part?.trim());
   const amount = Number.parseInt(amountPart || "0", 10);
@@ -214,11 +235,11 @@ async function createOrder(chatId, args) {
     Number.isFinite(days) && days > 0 ? days : 30,
   ]);
 
-  const link = process.env.PAYMENT_LINK || "";
+  const link = await paymentLink();
   await reply(
     chatId,
     `<b>Заказ создан</b>: ${esc(labelPart)} · ${amount} ₽ · ${days || 30} дн.\n\n` +
-      `Ссылка на оплату: ${link ? esc(link) : "(PAYMENT_LINK не задан)"}\n\n` +
+      `Ссылка на оплату: ${link ? esc(link) : "(задайте: /setlink https://...)"}\n\n` +
       `После перевода откройте «Оплаты» и нажмите ✅ напротив заказа — бот выдаст ключ.`,
     [[{ text: "« Оплаты", callback_data: "pay" }]],
   );
@@ -373,7 +394,11 @@ async function handleCallback(callback) {
     return sendPayments(chatId, messageId);
   }
   if (data === "pay:new") {
-    return reply(chatId, "Отправьте: <code>/order Имя | 690 | 30</code> — имя, сумма, дней доступа.");
+    return reply(
+      chatId,
+      "Отправьте: <code>/order Имя | 690 | 30</code> — имя, сумма, дней доступа.\n" +
+        "Ссылку на сбор задайте: <code>/setlink https://...</code>",
+    );
   }
   if (data === "acc:new") {
     return reply(chatId, "Отправьте: <code>/newacc Название</code> — бот выдаст ключ доступа.");
@@ -468,6 +493,9 @@ async function handleMessage(message) {
   }
   if (text.startsWith("/order")) {
     return createOrder(chatId, text.slice("/order".length));
+  }
+  if (text.startsWith("/setlink")) {
+    return setLink(chatId, text.slice("/setlink".length));
   }
   if (text.startsWith("/payments")) {
     return sendPayments(chatId, null);
