@@ -5,7 +5,11 @@ using System.Text;
 namespace TokenHub.Services;
 
 /// <summary>One skill folder shipped inside the app.</summary>
-public sealed record SkillInfo(string Name, string Description);
+public sealed record SkillInfo(string Name, string Description, string? Title = null)
+{
+    /// <summary>A Russian title from the panel, or the folder name when there is none.</summary>
+    public string DisplayName => string.IsNullOrWhiteSpace(Title) ? Name : Title;
+}
 
 /// <summary>A purpose-based bucket, so the long list stays readable.</summary>
 public sealed record SkillGroup(string Name, string Description, string[] Keywords);

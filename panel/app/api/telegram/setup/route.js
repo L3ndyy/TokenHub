@@ -94,6 +94,51 @@ export async function GET(request) {
 
   const result = await response.json().catch(() => ({}));
 
+  // Clients see only their own three commands; the administrator's chat keeps the
+  // operational ones on top of them.
+  const clientCommands = [
+    { command: "start", description: "Мой доступ и оплата" },
+    { command: "status", description: "Сколько дней осталось" },
+    { command: "buy", description: "Купить или продлить доступ" },
+    { command: "history", description: "История оплат" },
+  ];
+  const adminCommands = [
+    { command: "start", description: "Меню администратора" },
+    { command: "payments", description: "Ожидают оплаты" },
+    { command: "order", description: "Новый заказ: /order Имя | 690 | 30" },
+    { command: "find", description: "Найти аккаунт" },
+    { command: "stats", description: "Статистика" },
+    { command: "msg", description: "Сообщение во все приложения" },
+  ];
+
+  let commands = {};
+  try {
+    const client = await fetch(`${API}/setMyCommands`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ commands: clientCommands }),
+    });
+    commands.client = (await client.json()).ok;
+  } catch (error) {
+    commands.client = String(error?.message ?? error);
+  }
+
+  if (ADMIN_ID) {
+    try {
+      const admin = await fetch(`${API}/setMyCommands`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          commands: adminCommands,
+          scope: { type: "chat", chat_id: ADMIN_ID },
+        }),
+      });
+      commands.admin = (await admin.json()).ok;
+    } catch (error) {
+      commands.admin = String(error?.message ?? error);
+    }
+  }
+
   const meResponse = await fetch(`${API}/getMe`);
   const me = await meResponse.json().catch(() => ({}));
 
@@ -116,5 +161,5 @@ export async function GET(request) {
 
   const brand = url.searchParams.get("brand") === "1" ? await setBrand() : undefined;
 
-  return NextResponse.json({ ok: Boolean(result.ok), webhook: target, telegram: result, me, test, brand });
+  return NextResponse.json({ ok: Boolean(result.ok), webhook: target, telegram: result, commands, me, test, brand });
 }

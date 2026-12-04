@@ -734,7 +734,7 @@ public partial class MainWindow : Window
         int broken = App.Settings.Keys.Count(k => !k.Available);
         SetBadge(BadgeKeys, BadgeKeysText, broken, $"Недоступных ключей: {broken}");
 
-        int missing = Math.Max(0, Skills.Catalog.Count - Skills.InstalledCount);
+        int missing = Math.Max(0, AllSkills().Count - InstalledSkillCount);
         SetBadge(BadgeSkills, BadgeSkillsText, missing, $"Не установлено скиллов: {missing}");
     }
 

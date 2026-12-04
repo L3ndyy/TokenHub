@@ -193,9 +193,10 @@ public partial class MainWindow
         bool favoriteOnly = TglSkillFav?.IsChecked == true;
         var favorites = App.Settings.FavoriteSkills ?? new List<string>();
 
-        var visible = Skills.Catalog
+        var visible = AllSkills()
             .Where(skill => filter.Length == 0
                             || skill.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)
+                            || skill.DisplayName.Contains(filter, StringComparison.OrdinalIgnoreCase)
                             || skill.Description.Contains(filter, StringComparison.OrdinalIgnoreCase))
             .Where(skill => !favoriteOnly || favorites.Contains(skill.Name, StringComparer.OrdinalIgnoreCase))
             .ToList();
@@ -226,10 +227,58 @@ public partial class MainWindow
         UpdateSkillsHint();
     }
 
+    /// <summary>
+    /// The local catalogue plus everything the panel publishes. A panel skill appears here
+    /// before it is installed, and its Russian title/description wins over the folder name.
+    /// </summary>
+    private static IReadOnlyList<SkillInfo> AllSkills()
+    {
+        var published = PanelClient.Latest?.Skills ?? Array.Empty<PanelSkill>();
+        var bySlug = new Dictionary<string, PanelSkill>(StringComparer.OrdinalIgnoreCase);
+        foreach (var skill in published)
+        {
+            if (!string.IsNullOrWhiteSpace(skill.Slug))
+            {
+                bySlug[skill.Slug] = skill;
+            }
+        }
+
+        var result = new List<SkillInfo>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var skill in Skills.Catalog)
+        {
+            bySlug.TryGetValue(skill.Name, out var panelSkill);
+            string description = panelSkill is not null && !string.IsNullOrWhiteSpace(panelSkill.Description)
+                ? panelSkill.Description
+                : skill.Description;
+            result.Add(skill with { Description = description, Title = panelSkill?.Title });
+            seen.Add(skill.Name);
+        }
+
+        foreach (var skill in published)
+        {
+            if (string.IsNullOrWhiteSpace(skill.Slug) || !seen.Add(skill.Slug))
+            {
+                continue;
+            }
+
+            result.Add(new SkillInfo(skill.Slug, skill.Description, skill.Title));
+        }
+
+        return result;
+    }
+
+    private static PanelSkill? PanelSkillFor(string name) =>
+        (PanelClient.Latest?.Skills ?? Array.Empty<PanelSkill>())
+        .FirstOrDefault(skill => string.Equals(skill.Slug, name, StringComparison.OrdinalIgnoreCase));
+
+    private static int InstalledSkillCount => AllSkills().Count(skill => Skills.IsInstalled(skill.Name));
+
     /// <summary>Why the catalogue is empty: nothing installed, nothing starred, or a filter that matches nothing.</summary>
     private FrameworkElement SkillsEmptyState(bool favoriteOnly, int favorites)
     {
-        if (Skills.Catalog.Count == 0)
+        if (AllSkills().Count == 0)
         {
             return EmptyState(
                 "\uE8F1",
@@ -361,6 +410,7 @@ public partial class MainWindow
     {
         bool installed = Skills.IsInstalled(skill.Name);
         bool expanded = _openSkills.Contains(skill.Name);
+        var published = PanelSkillFor(skill.Name);
 
         var body = new StackPanel
         {
@@ -383,15 +433,17 @@ public partial class MainWindow
         {
             body.Children.Add(new TextBlock
             {
-                Text = Skills.IsShipped(skill.Name)
-                    ? "Уже установлено"
-                    : "Уже установлено из общего каталога ~/.agents\\skills",
+                Text = published is not null
+                    ? "Уже установлено из панели"
+                    : Skills.IsShipped(skill.Name)
+                        ? "Уже установлено"
+                        : "Уже установлено из общего каталога ~/.agents\\skills",
                 Style = (Style)FindResource("Caption"),
                 Foreground = (Brush)FindResource("Br.Success"),
                 Margin = new Thickness(0, 8, 0, 0),
             });
 
-            if (Skills.IsShipped(skill.Name))
+            if (Skills.IsShipped(skill.Name) || published is not null)
             {
                 var reinstall = new Button
                 {
@@ -402,8 +454,8 @@ public partial class MainWindow
                     HorizontalAlignment = HorizontalAlignment.Left,
                     Margin = new Thickness(0, 8, 0, 0),
                 };
-                AutomationProperties.SetName(reinstall, "Обновить " + skill.Name);
-                reinstall.Click += (_, _) => InstallSkills(new[] { skill.Name }, skill.Name);
+                AutomationProperties.SetName(reinstall, "Обновить " + skill.DisplayName);
+                reinstall.Click += (_, _) => InstallSkills(new[] { skill.Name }, skill.DisplayName);
                 body.Children.Add(reinstall);
             }
         }
@@ -418,14 +470,14 @@ public partial class MainWindow
                 HorizontalAlignment = HorizontalAlignment.Left,
                 Margin = new Thickness(0, 10, 0, 0),
             };
-            install.Click += (_, _) => InstallSkills(new[] { skill.Name }, skill.Name);
+            install.Click += (_, _) => InstallSkills(new[] { skill.Name }, skill.DisplayName);
             body.Children.Add(install);
         }
 
         var label = new StackPanel();
         label.Children.Add(new TextBlock
         {
-            Text = skill.Name,
+            Text = skill.DisplayName,
             FontWeight = FontWeights.SemiBold,
             Foreground = (Brush)FindResource("Br.Text"),
         });
@@ -536,9 +588,9 @@ public partial class MainWindow
             return;
         }
 
-        TxtSkillsState.Text = Skills.Catalog.Count == 0
+        TxtSkillsState.Text = AllSkills().Count == 0
             ? "В этой сборке нет набора скиллов."
-            : $"Скиллов в наборе: {Skills.Catalog.Count} · уже установлено: {Skills.InstalledCount}";
+            : $"Скиллов в наборе: {AllSkills().Count} · уже установлено: {InstalledSkillCount}";
         TxtSkillsPath.Text = Skills.Folder;
         RefreshNavBadges();
     }
@@ -550,9 +602,9 @@ public partial class MainWindow
             return;
         }
 
-        TxtSkillsHint.Text = Skills.Catalog.Count == 0
+        TxtSkillsHint.Text = AllSkills().Count == 0
             ? "Скиллов пока нет. Установите OpenCode — скиллы появятся здесь автоматически."
-            : $"Показано: {_skillsShown} из {Skills.Catalog.Count}. Установлено: {Skills.InstalledCount}. Каталог лежит в {Skills.Folder}";
+            : $"Показано: {_skillsShown} из {AllSkills().Count}. Установлено: {InstalledSkillCount}. Каталог лежит в {Skills.Folder}";
     }
 
     // ---------------------------------------------------------------- memory
@@ -761,12 +813,13 @@ public partial class MainWindow
     }
 
     private void InstallAllSkills_Click(object sender, RoutedEventArgs e) =>
-        InstallSkills(Skills.Catalog.Select(skill => skill.Name), "все");
+        InstallSkills(AllSkills().Select(skill => skill.Name), "все");
 
     private void UpdateInstalledSkills_Click(object sender, RoutedEventArgs e)
     {
-        var installed = Skills.Catalog
-            .Where(skill => Skills.IsShipped(skill.Name) && Skills.IsInstalled(skill.Name))
+        var installed = AllSkills()
+            .Where(skill => (Skills.IsShipped(skill.Name) || PanelSkillFor(skill.Name) is not null)
+                            && Skills.IsInstalled(skill.Name))
             .Select(skill => skill.Name)
             .ToList();
 
@@ -959,10 +1012,32 @@ public partial class MainWindow
         try
         {
             Busy(true);
-            int copied = Skills.Install(names);
+
+            int copied = 0;
+            var shipped = new List<string>();
+
+            foreach (string name in names.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                var published = PanelSkillFor(name);
+                if (published is not null)
+                {
+                    if (WritePanelSkill(published))
+                    {
+                        copied++;
+                    }
+                }
+                else
+                {
+                    shipped.Add(name);
+                }
+            }
+
+            copied += Skills.Install(shipped);
+            Skills.Reload();
             Busy(false);
 
             RenderSkills();
+            RenderPanelSkills();
             Journal($"Скиллы ({what}): установлено {copied} в {Skills.Folder}", Kind.Ok);
         }
         catch (Exception ex)
