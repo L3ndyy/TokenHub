@@ -86,6 +86,26 @@ export default async function AnalyticsPage({ searchParams }) {
     )
   )[0];
 
+  const lifetime = (
+    await query(
+      `select coalesce(sum(amount + kopecks / 100.0), 0)::float as total,
+              count(*)::int as payments,
+              coalesce(avg(days), 0)::float as avg_days
+         from payments
+        where status = 'paid'`,
+    )
+  )[0];
+
+  const orders = (
+    await query(
+      `select count(*)::int as total,
+              count(*) filter (where status = 'paid')::int as paid
+         from payments
+        where created_at >= now() - ($1 || ' days')::interval`,
+      [String(range)],
+    )
+  )[0];
+
   const created = (
     await query(
       `select count(*)::int as n from access_keys
@@ -196,6 +216,26 @@ export default async function AnalyticsPage({ searchParams }) {
           title="Средний чек"
           value={paidTotal ? money(revenue.total / paidTotal) : "—"}
           hint={paidTotal ? `${paidTotal} оплат` : "оплат не было"}
+        />
+        <Metric
+          title="Выручка всего"
+          value={money(lifetime.total)}
+          hint={`${lifetime.payments} оплат за всё время`}
+        />
+        <Metric
+          title="ARPU"
+          value={active.length ? money(lifetime.total / active.length) : "—"}
+          hint="выручка на активный аккаунт"
+        />
+        <Metric
+          title={`Конверсия · ${range} дн.`}
+          value={orders.total ? `${Math.round((orders.paid / orders.total) * 100)}%` : "—"}
+          hint={orders.total ? `${orders.paid} из ${orders.total} заказов` : "заказов не было"}
+        />
+        <Metric
+          title="Средний срок"
+          value={lifetime.avg_days ? `${Math.round(lifetime.avg_days)} дн.` : "—"}
+          hint="средний оплаченный период"
         />
       </div>
 

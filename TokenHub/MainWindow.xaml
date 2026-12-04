@@ -989,6 +989,7 @@
                                 <Button Style="{StaticResource SubtleButton}" Content="Копия" Tag="SecBackup" Margin="0,0,8,8" Click="SettingsAnchor_Click" />
                                 <Button Style="{StaticResource SubtleButton}" Content="Сброс" Tag="SecMaintenance" Margin="0,0,8,8" Click="SettingsAnchor_Click" />
                                 <Button Style="{StaticResource SubtleButton}" Content="Диагностика" Tag="SecDiagnostics" Margin="0,0,8,8" Click="SettingsAnchor_Click" />
+                                <Button Style="{StaticResource SubtleButton}" Content="Помощь" Tag="SecHelp" Margin="0,0,8,8" Click="SettingsAnchor_Click" />
                                 <Button Style="{StaticResource SubtleButton}" Content="Файлы" Tag="SecPaths" Margin="0,0,8,8" Click="SettingsAnchor_Click" />
                                 <Button Style="{StaticResource SubtleButton}" Content="Действия" Tag="SecActions" Margin="0,0,8,8" Click="SettingsAnchor_Click" />
                             </WrapPanel>
@@ -1107,6 +1108,30 @@
                                         <Button Style="{StaticResource SubtleButton}" Content="Сохранить файл"
                                                 Margin="0,0,8,8" Click="ExportDiagnostics_Click" />
                                     </WrapPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Border x:Name="SecHelp" Style="{StaticResource Card}" Margin="0,18,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="Помощь" Style="{StaticResource CardTitle}" />
+                                    <TextBlock Style="{StaticResource Caption}" Margin="0,4,0,0" TextWrapping="Wrap"
+                                               Text="Короткие ответы без интернета. Если не помогло — «Диагностика» выше." />
+
+                                    <TextBlock Text="OpenCode не отвечает. С чего начать?" FontWeight="SemiBold" Margin="0,14,0,0" />
+                                    <TextBlock Style="{StaticResource Caption}" Margin="0,4,0,0" TextWrapping="Wrap"
+                                               Text="Откройте «Профиль»: если срок истёк — продлите доступ. Если срок в порядке, проверьте «Настройки → Диагностика»: там видно, отвечает ли релей и работает ли пул." />
+
+                                    <TextBlock Text="Как продлить доступ?" FontWeight="SemiBold" Margin="0,12,0,0" />
+                                    <TextBlock Style="{StaticResource Caption}" Margin="0,4,0,0" TextWrapping="Wrap"
+                                               Text="«Профиль» → «Продлить» откроет бота Telegram. Оплатите по ссылке, нажмите «Я оплатил» — после подтверждения ключ или продление придут в тот же чат и подхватятся приложением." />
+
+                                    <TextBlock Text="Где хранятся ключи и настройки?" FontWeight="SemiBold" Margin="0,12,0,0" />
+                                    <TextBlock Style="{StaticResource Caption}" Margin="0,4,0,0" TextWrapping="Wrap"
+                                               Text="В папке %APPDATA%\TokenHub. Ключи провайдеров шифруются средствами Windows (DPAPI) и не покидают компьютер; в панель уходят только отпечатки." />
+
+                                    <TextBlock Text="Как обновиться?" FontWeight="SemiBold" Margin="0,12,0,0" />
+                                    <TextBlock Style="{StaticResource Caption}" Margin="0,4,0,0" TextWrapping="Wrap"
+                                               Text="«Профиль» → «Проверить обновление». Если версия новее — рядом появится кнопка «Обновить»: приложение скачает сборку, перезапустится и останется на виду." />
                                 </StackPanel>
                             </Border>
 

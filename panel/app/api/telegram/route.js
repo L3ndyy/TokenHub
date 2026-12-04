@@ -357,7 +357,8 @@ async function confirmPayment(chatId, id) {
     await query(
       `update access_keys
           set valid_until = greatest(coalesce(valid_until, now()), now()) + ($2 || ' days')::interval,
-              enabled = true
+              enabled = true,
+              reminder_stage = 0
         where id = $1`,
       [payment.renew_access_key_id, String(payment.days)],
     );
@@ -777,7 +778,8 @@ async function handleClientMessage(message) {
 
 async function showKey(chatId, id) {
   const rows = await query(
-    `select label, key_cipher, hint, enabled, valid_until, telegram_id from access_keys where id = $1 and deleted_at is null`,
+    `select label, key_cipher, hint, enabled, valid_until, telegram_id, created_at, last_seen_at
+       from access_keys where id = $1 and deleted_at is null`,
     [id],
   );
   if (!rows.length) {
@@ -793,6 +795,20 @@ async function showKey(chatId, id) {
   const until = row.valid_until
     ? `Действует до ${new Date(row.valid_until).toLocaleDateString("ru-RU")}`
     : "Бессрочно";
+
+  // The last payments of this account, so the admin sees the client without leaving the card.
+  const payments = await query(
+    `select amount, kopecks, days, status, paid_at, created_at
+       from payments
+      where access_key_id = $1 or renew_access_key_id = $1
+      order by created_at desc limit 5`,
+    [id],
+  );
+  const paid = payments.find((p) => p.status === "paid");
+  const payLine = payments.length
+    ? `Оплат: ${payments.length}${paid ? ` · последняя ${money(paid)} ${dateText(paid.paid_at)}` : ""}`
+    : "Оплат не было.";
+
   const buttons = [
     [
       { text: "+30 дней", callback_data: `acc:days:${id}:30` },
@@ -801,14 +817,25 @@ async function showKey(chatId, id) {
     [{ text: "Бессрочно", callback_data: `acc:days:${id}:0` }],
   ];
   if (row.telegram_id) {
-    buttons.push([{ text: "✉️ Написать клиенту в Telegram", callback_data: `acc:tg:${id}` }]);
+    buttons.push([{ text: "✉️ Написать клиенту", callback_data: `acc:tg:${id}` }]);
+    buttons.push([{ text: "🔓 Отвязать Telegram", callback_data: `acc:unlink:${id}` }]);
   }
+  buttons.push([
+    { text: "История оплат", callback_data: `acc:hist:${id}` },
+    {
+      text: row.enabled ? "Выключить" : "Включить",
+      callback_data: `acc:block:${id}`,
+    },
+  ]);
   buttons.push([{ text: "« Аккаунты", callback_data: "accs" }]);
 
   await reply(
     chatId,
-    `<b>${esc(row.label)}</b> (${row.enabled ? "включён" : "выключен"})\n<code>${plain || `…${row.hint}`}</code>\n${until}` +
-      (row.telegram_id ? "\nTelegram: привязан" : ""),
+    `<b>${esc(row.label)}</b> (${row.enabled ? "включён" : "выключен"})\n` +
+      `<code>${plain || `…${row.hint}`}</code>\n${until}\n` +
+      (row.telegram_id ? "Telegram: привязан\n" : "") +
+      `${payLine}\n` +
+      `Последний запуск: ${dateText(row.last_seen_at) || "—"}`,
     buttons,
   );
 }
@@ -1038,7 +1065,8 @@ async function handleCallback(callback) {
             set valid_until = case when $2::int = 0 then null
                                    else greatest(coalesce(valid_until, now()), now()) + ($2 || ' days')::interval
                               end,
-                enabled = true
+                enabled = true,
+                reminder_stage = 0
           where id = $1`,
         [a, days],
       );
@@ -1046,6 +1074,35 @@ async function handleCallback(callback) {
     }
     if (action === "renew") {
       return createRenewal(chatId, a);
+    }
+    if (action === "unlink") {
+      await query(`update access_keys set telegram_id = null where id = $1`, [a]);
+      return showKey(chatId, a);
+    }
+    if (action === "block") {
+      await query(`update access_keys set enabled = not enabled where id = $1`, [a]);
+      return showKey(chatId, a);
+    }
+    if (action === "hist") {
+      const rows = await query(
+        `select amount, kopecks, days, status, paid_at, created_at
+           from payments
+          where access_key_id = $1 or renew_access_key_id = $1
+          order by created_at desc limit 10`,
+        [a],
+      );
+      const text = rows.length
+        ? rows
+            .map((p) => {
+              const status =
+                p.status === "paid" ? "✅" : p.status === "pending" ? "⏳" : "✖";
+              return `${status} ${money(p)} · ${p.days} дн. · ${dateText(p.paid_at || p.created_at)}`;
+            })
+            .join("\n")
+        : "Оплат не было.";
+      return reply(chatId, `<b>История оплат</b>\n${text}`, [
+        [{ text: "« К аккаунту", callback_data: `acc:key:${a}` }],
+      ]);
     }
     if (action === "toggle") {
       await query(`update access_keys set enabled = not enabled where id = $1`, [a]);
