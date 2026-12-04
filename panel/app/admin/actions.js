@@ -80,12 +80,16 @@ export async function createAccessKey(formData) {
   const label = text(formData, "label", 120) || "Ключ доступа";
   const key = newAccessKey();
 
+  const days = Math.max(0, Number.parseInt(text(formData, "days", 10) || "0", 10));
+  const until = days > 0 ? new Date(Date.now() + days * 86400000).toISOString() : null;
+
   await query(
-    `insert into access_keys (key_hash, hint, label, key_cipher) values ($1, $2, $3, $4)`,
-    [hashAccessKey(key), key.slice(-4), label, encryptSecret(key)],
+    `insert into access_keys (key_hash, hint, label, key_cipher, valid_until)
+     values ($1, $2, $3, $4, $5)`,
+    [hashAccessKey(key), key.slice(-4), label, encryptSecret(key), until],
   );
 
-  await audit("создан ключ доступа", label);
+  await audit("создан ключ доступа", days > 0 ? `${label} · ${days} дн.` : label);
 
   (await cookies()).set({
     name: "th_new_key",
@@ -124,6 +128,58 @@ export async function restoreAccessKey(formData) {
   const id = text(formData, "id", 40);
   await query(`update access_keys set deleted_at = null where id = $1`, [id]);
   await audit("аккаунт восстановлен", id);
+  revalidatePath("/admin");
+}
+
+/** Edits the account itself: name, on/off and an absolute expiry date (empty = forever). */
+export async function saveAccessKey(formData) {
+  await requireAdmin();
+
+  const id = text(formData, "id", 40);
+  if (!id) {
+    redirect("/admin?error=account");
+  }
+
+  const label = text(formData, "label", 120) || "Ключ доступа";
+  const enabled = String(formData.get("enabled") ?? "") === "on";
+  const raw = text(formData, "valid_until", 40);
+  const parsed = raw ? new Date(raw) : null;
+  const until = parsed && !Number.isNaN(parsed.getTime()) ? parsed.toISOString() : null;
+
+  await query(
+    `update access_keys set label = $2, enabled = $3, valid_until = $4 where id = $1`,
+    [id, label, enabled, until],
+  );
+
+  await audit("аккаунт изменён", label);
+  revalidatePath("/admin");
+  redirect("/admin?section=accounts");
+}
+
+/** Adds days to the current expiry (or from today when it has already lapsed). */
+export async function extendAccessKey(formData) {
+  await requireAdmin();
+
+  const id = text(formData, "id", 40);
+  const days = Math.min(3650, Math.max(1, Number.parseInt(text(formData, "days", 10) || "30", 10)));
+
+  await query(
+    `update access_keys
+        set valid_until = greatest(coalesce(valid_until, now()), now()) + ($2 || ' days')::interval,
+            enabled = true
+      where id = $1`,
+    [id, String(days)],
+  );
+
+  await audit("доступ продлён", `${id}: +${days} дн.`);
+  revalidatePath("/admin");
+}
+
+export async function clearAccessKeyExpiry(formData) {
+  await requireAdmin();
+  const id = text(formData, "id", 40);
+  await query(`update access_keys set valid_until = null where id = $1`, [id]);
+  await audit("срок снят (бессрочно)", id);
   revalidatePath("/admin");
 }
 
