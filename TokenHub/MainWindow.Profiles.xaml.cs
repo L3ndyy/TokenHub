@@ -414,14 +414,21 @@ public partial class MainWindow
     /// </summary>
     private async Task CheckUpdateSilentlyAsync()
     {
-        if (App.StartMinimized)
+        // A start in the tray still deserves an update: the banner waits in the window
+        // until it is opened, and a six-hour throttle keeps GitHub out of the hot path.
+        var last = App.Settings.LastUpdateCheckUtc;
+        if (last is DateTime when && DateTime.UtcNow - when < TimeSpan.FromHours(6))
         {
             return;
         }
 
+        App.Settings.LastUpdateCheckUtc = DateTime.UtcNow;
+        SettingsStore.Save(App.Settings);
+
         var (ok, newer, info, _) = await Updater.CheckAsync();
         if (!ok || !newer || info is null)
         {
+            RenderProfileUpdateState();
             return;
         }
 
@@ -431,6 +438,7 @@ public partial class MainWindow
         TxtUpdateDetail.Text = (notes.Length > 0 ? $"Что нового: {notes} " : string.Empty) +
                                $"У вас {Updater.CurrentVersion}. Обновится и запустится сама.";
         UpdateBanner.Visibility = Visibility.Visible;
+        RenderProfileUpdateState();
     }
 
     /// <summary>First meaningful lines of the release notes, short enough for the banner.</summary>
@@ -442,6 +450,76 @@ public partial class MainWindow
             .FirstOrDefault(part => part.Length > 0) ?? string.Empty;
 
         return line.Length <= 160 ? line : line[..157] + "…";
+    }
+
+    // ---------------------------------------------------------------- profile
+
+    /// <summary>Version and update state on the profile page.</summary>
+    private void RenderProfileUpdateState()
+    {
+        if (TxtProfileVersion is null)
+        {
+            return;
+        }
+
+        TxtProfileVersion.Text = $"Версия {Updater.CurrentVersion}";
+        if (_pendingUpdate is not null)
+        {
+            string notes = HeadlineOf(_pendingUpdate.Notes);
+            TxtProfileUpdate.Text = $"Доступна {_pendingUpdate.Version}." + (notes.Length > 0 ? " " + notes : string.Empty);
+            BtnProfileUpdate.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            TxtProfileUpdate.Text = "Обновлений нет.";
+            BtnProfileUpdate.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private async void ProfileCheckUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        BtnProfileCheck.IsEnabled = false;
+        TxtProfileUpdate.Text = "Проверяю обновления…";
+
+        var (ok, _, info, message) = await Updater.CheckAsync();
+        if (info is not null)
+        {
+            _pendingUpdate = info;
+        }
+
+        BtnProfileCheck.IsEnabled = true;
+        RenderProfileUpdateState();
+
+        if (!ok || info is null)
+        {
+            TxtProfileUpdate.Text = message;
+            Status(message, ok ? Kind.Ok : Kind.Fail);
+        }
+    }
+
+    private async void ProfileInstallUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        if (_pendingUpdate is null)
+        {
+            return;
+        }
+
+        await InstallUpdateAsync(_pendingUpdate);
+    }
+
+    private void ProfileSupport_Click(object sender, RoutedEventArgs e) => AccessRenew_Click(sender, e);
+
+    /// <summary>Jumps to the diagnostics card in Settings and brings it into view.</summary>
+    private void ProfileDiagnostics_Click(object sender, RoutedEventArgs e)
+    {
+        NavSettings.IsChecked = true;
+        Dispatcher.BeginInvoke(
+            new Action(() =>
+            {
+                RenderDiagnostics();
+                SecDiagnostics.BringIntoView();
+            }),
+            DispatcherPriority.Loaded);
     }
 
     private void DismissUpdateBanner_Click(object sender, RoutedEventArgs e) =>

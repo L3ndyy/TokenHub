@@ -120,7 +120,14 @@ public partial class MainWindow
             // while the user is still looking at it. Ten seconds keeps that feeling live
             // and is still cheap enough to leave running while the window sits in the tray.
             _panelTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
-            _panelTimer.Tick += (_, _) => _ = RefreshPanelAsync();
+            _panelTimer.Tick += (_, _) =>
+            {
+                _ = RefreshPanelAsync();
+
+                // Throttled inside: a real GitHub call at most every six hours, so a start
+                // in the tray still learns about a new version.
+                _ = CheckUpdateSilentlyAsync();
+            };
             _panelTimer.Start();
 
             PanelClient.Changed += () => Dispatcher.BeginInvoke(
@@ -262,6 +269,7 @@ public partial class MainWindow
         RenderPanelSkills();
         RenderSkills();
         RenderAccessCard();
+        RenderProfileUpdateState();
     }
 
     // ---------------------------------------------------------------- my access
@@ -272,7 +280,7 @@ public partial class MainWindow
     /// </summary>
     private void RenderAccessCard()
     {
-        if (CardMyAccess is null)
+        if (TxtAccessName is null)
         {
             return;
         }
@@ -282,6 +290,12 @@ public partial class MainWindow
             ? snapshot!.Label
             : App.Settings.AccessLabel;
         TxtAccessName.Text = string.IsNullOrWhiteSpace(label) ? "Ключ доступа активен" : label;
+        TxtProfileInitial.Text = string.IsNullOrWhiteSpace(label)
+            ? "T"
+            : label.Trim()[..1].ToUpperInvariant();
+        TxtProfileSince.Text = snapshot?.PlanCreatedAt is DateTime created
+            ? $"ключ от {created.ToLocalTime():dd.MM.yyyy}"
+            : string.Empty;
 
         DateTime? until = snapshot?.PlanExpiresAt;
         if (until is null)

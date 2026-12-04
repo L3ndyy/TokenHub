@@ -147,6 +147,9 @@ public sealed class AppSettings
     /// <summary>The expiry the last sync reported; a later one means a renewal began.</summary>
     public DateTime? AccessSeenUntil { get; set; }
 
+    /// <summary>Last silent look at GitHub Releases, so the check runs at most every 6 hours.</summary>
+    public DateTime? LastUpdateCheckUtc { get; set; }
+
     /// <summary>
     /// Set when the panel no longer recognises this installation. The proxy refuses
     /// every request while it is on, so a revoked app really is off.
