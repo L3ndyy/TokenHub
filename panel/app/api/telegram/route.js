@@ -599,6 +599,12 @@ async function clientLink(chatId, from, key) {
     );
   }
 
+  // One chat, one account: binding a second key moves the link instead of leaving two.
+  const current = await clientAccount(chatId);
+  if (current && current.id !== account.id) {
+    await query(`update access_keys set telegram_id = null where id = $1`, [current.id]);
+  }
+
   await query(`update access_keys set telegram_id = $2 where id = $1`, [account.id, chatId]);
   await reply(
     chatId,

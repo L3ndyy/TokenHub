@@ -727,7 +727,9 @@
                                     <TextBlock Text="Новые скиллы" Style="{StaticResource CardTitle}" />
                                     <TextBlock x:Name="TxtPanelSkillsNote" Style="{StaticResource Caption}"
                                                Margin="0,4,0,0" TextWrapping="Wrap" Text="" />
-                                    <StackPanel x:Name="PanelSkillsHost" Margin="0,12,0,0" />
+                                    <ScrollViewer MaxHeight="360" VerticalScrollBarVisibility="Auto" Margin="0,12,0,0">
+                                        <StackPanel x:Name="PanelSkillsHost" Margin="0,0,6,0" />
+                                    </ScrollViewer>
                                 </StackPanel>
                             </Border>
 
