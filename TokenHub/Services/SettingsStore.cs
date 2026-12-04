@@ -63,6 +63,15 @@ public sealed class ApiKeyEntry
     [JsonIgnore]
     public bool Managed => !string.IsNullOrEmpty(PanelId);
 
+    /// <summary>Quota the panel set for this key, shown next to it. Zero means no daily cap.</summary>
+    public int PanelDailyLimit { get; set; }
+
+    /// <summary>Comma-separated models the panel allows, empty means all.</summary>
+    public string PanelModels { get; set; } = string.Empty;
+
+    /// <summary>When the panel's handout lapses; null is forever.</summary>
+    public DateTime? PanelExpiresAt { get; set; }
+
     /// <summary>Set when Token Harbor answered "invalid_api_key". Cleared by a successful check.</summary>
     public bool Invalid { get; set; }
 

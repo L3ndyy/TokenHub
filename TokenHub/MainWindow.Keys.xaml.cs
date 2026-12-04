@@ -284,6 +284,26 @@ public partial class MainWindow
         {
             statusLine += $" · нет плана: {string.Join(", ", key.BlockedModels)}";
         }
+        if (key.Managed)
+        {
+            var quota = new List<string>();
+            if (key.PanelDailyLimit > 0)
+            {
+                quota.Add($"{key.PanelDailyLimit}/день");
+            }
+            if (!string.IsNullOrWhiteSpace(key.PanelModels))
+            {
+                quota.Add($"модели: {key.PanelModels}");
+            }
+            if (key.PanelExpiresAt is DateTime expires)
+            {
+                quota.Add($"до {expires.ToLocalTime():dd.MM.yyyy}");
+            }
+            if (quota.Count > 0)
+            {
+                statusLine += " · " + string.Join(" · ", quota);
+            }
+        }
 
         var caption = new TextBlock
         {

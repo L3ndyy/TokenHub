@@ -290,6 +290,12 @@
                                         </DockPanel>
                                         <TextBlock x:Name="HomeProxyStatus" Style="{StaticResource Body}" Margin="0,8,0,0" Text="Проверка…" />
                                         <TextBlock x:Name="HomeProxyDetail" Style="{StaticResource Caption}" Margin="0,4,0,0" Text="" />
+                                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                            <TextBlock x:Name="TxtPanelSync" Style="{StaticResource Caption}"
+                                                       VerticalAlignment="Center" Text="Панель: ещё не синхронизировалась" />
+                                            <Button Style="{StaticResource SubtleButton}" Content="Обновить"
+                                                    Margin="10,0,0,0" Click="PanelSync_Click" />
+                                        </StackPanel>
                                         <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                                             <Button Style="{StaticResource AccentButton}" Content="Проверить" Click="CheckProxy_Click" />
                                         </StackPanel>

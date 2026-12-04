@@ -30,6 +30,9 @@ public sealed class PanelKey
     public string Provider { get; init; } = Providers.TokenHarbor;
     public string Key { get; init; } = string.Empty;
     public string Label { get; init; } = string.Empty;
+    public int DailyLimit { get; init; }
+    public string Models { get; init; } = string.Empty;
+    public DateTime? ExpiresAt { get; init; }
 }
 
 /// <summary>How much a handed key was used, reported so the panel can show it.</summary>
@@ -83,6 +86,9 @@ public static class PanelClient
     public static bool KeyUnknown { get; private set; }
 
     public static string? LastError { get; private set; }
+
+    /// <summary>When the panel last answered, so the window can say how fresh it is.</summary>
+    public static DateTime? LastSyncUtc { get; private set; }
 
     /// <summary>Raised after a sync or a failed sync so the window can redraw.</summary>
     public static event Action? Changed;
@@ -167,6 +173,7 @@ public static class PanelClient
             KeyUnknown = false;
             settings.PanelBlocked = false;
             LastError = null;
+            LastSyncUtc = DateTime.UtcNow;
             Latest = Parse(text);
             ApplyStates(settings, Latest.States);
             ApplyHanded(settings, Latest.Handed);
@@ -300,6 +307,17 @@ public static class PanelClient
                     Provider = Text(item, "provider"),
                     Key = Text(item, "key"),
                     Label = Text(item, "label"),
+                    DailyLimit =
+                        item.TryGetProperty("dailyLimit", out var limit) && limit.TryGetInt32(out int number)
+                            ? number
+                            : 0,
+                    Models = Text(item, "models"),
+                    ExpiresAt =
+                        item.TryGetProperty("expiresAt", out var expires)
+                        && expires.ValueKind == JsonValueKind.String
+                        && expires.TryGetDateTime(out var when)
+                            ? when
+                            : null,
                 });
             }
         }
@@ -362,6 +380,9 @@ public static class PanelClient
                     Key = key.Key,
                     Provider = Providers.Normalize(key.Provider, key.Key),
                     Label = string.IsNullOrWhiteSpace(key.Label) ? "Ключ от панели" : key.Label,
+                    PanelDailyLimit = key.DailyLimit,
+                    PanelModels = key.Models,
+                    PanelExpiresAt = key.ExpiresAt,
                     Enabled = true,
                 });
                 continue;
@@ -370,6 +391,9 @@ public static class PanelClient
             entry.Key = key.Key;
             entry.Provider = Providers.Normalize(key.Provider, key.Key);
             entry.Enabled = true;
+            entry.PanelDailyLimit = key.DailyLimit;
+            entry.PanelModels = key.Models;
+            entry.PanelExpiresAt = key.ExpiresAt;
             if (!string.IsNullOrWhiteSpace(key.Label))
             {
                 entry.Label = key.Label;
