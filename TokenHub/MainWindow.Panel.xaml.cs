@@ -153,6 +153,7 @@ public partial class MainWindow
         }
 
         RenderPanelState();
+        UpdatePanelSyncText();
 
         if (PanelClient.Denied)
         {
@@ -208,6 +209,27 @@ public partial class MainWindow
         }
 
         return usage;
+    }
+
+    private void PanelSync_Click(object sender, RoutedEventArgs e) => _ = RefreshPanelAsync();
+
+    /// <summary>Shows how fresh the panel copy is, or why the last sync failed.</summary>
+    private void UpdatePanelSyncText()
+    {
+        if (TxtPanelSync is null)
+        {
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(PanelClient.LastError))
+        {
+            TxtPanelSync.Text = "Панель: " + PanelClient.LastError;
+            return;
+        }
+
+        TxtPanelSync.Text = PanelClient.LastSyncUtc is DateTime at
+            ? $"Панель: обновлено в {at.ToLocalTime():HH:mm:ss}"
+            : "Панель: ещё не синхронизировалась";
     }
 
     private void UnlockIfNeeded()
