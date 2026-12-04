@@ -1,3 +1,4 @@
+import { decryptSecret } from "../../lib/secrets";
 import { Fragment } from "react";
 import { cookies } from "next/headers";
 import ThemeToggle from "./theme-toggle";
@@ -16,6 +17,7 @@ import {
   deleteSkill,
   login,
   logout,
+  restoreAccessKey,
   saveMessage,
   savePoolKey,
   saveSkill,
@@ -66,6 +68,15 @@ const expiresBadge = (value) => {
 };
 
 const dayValue = (value) => (value ? new Date(value).toISOString().slice(0, 10) : "");
+
+/** The access key is stored encrypted; the admin may read it and nothing else can. */
+const keyText = (row) => {
+  try {
+    return row.key_cipher ? decryptSecret(row.key_cipher) : `…${row.hint}`;
+  } catch {
+    return `…${row.hint}`;
+  }
+};
 
 export default async function AdminPage({ searchParams }) {
   const params = await searchParams;
@@ -124,9 +135,10 @@ export default async function AdminPage({ searchParams }) {
     version: "a.app_version",
   }[sortField];
 
-  const accountFilter = `($1::text is null
+  const accountFilter = `a.deleted_at is null
+             and ($1::text is null
              or a.label ilike $1
-             or coalesce(a.key_plain, '') ilike $1
+             or coalesce(a.hint, '') ilike $1
              or coalesce(a.app_version, '') ilike $1)`;
 
   const accessKeys = await query(
@@ -143,7 +155,14 @@ export default async function AdminPage({ searchParams }) {
   const pages = Math.max(1, Math.ceil(accountCount / pageSize));
 
   // Dropdowns need every account, not just the current page.
-  const allAccounts = await query(`select id, label, enabled from access_keys order by label`);
+  const allAccounts = await query(
+    `select id, label, enabled from access_keys where deleted_at is null order by label`,
+  );
+  const archived = await query(
+    `select id, label, hint, deleted_at from access_keys
+      where deleted_at is not null order by deleted_at desc limit 100`,
+  );
+  const auditRows = await query(`select * from audit order by at desc limit 50`);
 
   const pageUrl = (target) => {
     const search = new URLSearchParams();
@@ -179,9 +198,10 @@ export default async function AdminPage({ searchParams }) {
   const summary = (
     await query(
       `select
-         (select count(*)::int from access_keys) as accounts,
-         (select count(*)::int from access_keys where enabled) as accounts_on,
-         (select count(*)::int from access_keys where last_seen_at > now() - interval '2 minutes') as online,
+         (select count(*)::int from access_keys where deleted_at is null) as accounts,
+         (select count(*)::int from access_keys where deleted_at is null and enabled) as accounts_on,
+         (select count(*)::int from access_keys
+           where deleted_at is null and last_seen_at > now() - interval '2 minutes') as online,
          (select count(*)::int from private.key_pool) as pool,
          (select count(*)::int from private.key_pool
            where expires_at is not null and expires_at > now() and expires_at < now() + interval '3 days') as soon`,
@@ -341,7 +361,7 @@ export default async function AdminPage({ searchParams }) {
                 </td>
                 <td>{row.label}</td>
                 <td className="mono" style={{ userSelect: "all", wordBreak: "break-all" }}>
-                  {row.key_plain || `…${row.hint}`}
+                  {keyText(row)}
                 </td>
                 <td>
                   <span className={row.enabled ? "pill ok" : "pill off"}>
@@ -415,6 +435,42 @@ export default async function AdminPage({ searchParams }) {
           </button>
         </form>
       </section>
+
+      {archived.length > 0 && (
+        <section>
+          <h2>Архив аккаунтов</h2>
+          <p className="hint" style={{ marginTop: -6 }}>
+            Удалённые аккаунты не работают, но ключ не потерян — его можно вернуть.
+          </p>
+          <table>
+            <thead>
+              <tr>
+                <th>Название</th>
+                <th>Ключ</th>
+                <th>Удалён</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {archived.map((row) => (
+                <tr key={row.id}>
+                  <td>{row.label}</td>
+                  <td className="mono">…{row.hint}</td>
+                  <td>{when(row.deleted_at)}</td>
+                  <td style={{ textAlign: "right" }}>
+                    <form className="inline" action={restoreAccessKey}>
+                      <input type="hidden" name="id" value={row.id} />
+                      <button className="ghost" type="submit">
+                        Вернуть
+                      </button>
+                    </form>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
 
       <section>
         <h2>API-ключи пользователей</h2>
@@ -502,7 +558,10 @@ export default async function AdminPage({ searchParams }) {
                 <td className="mono">{maskHint(row.hint)}</td>
                 <td className="mono">{row.provider}</td>
                 <td>{row.assigned_count}</td>
-                <td className="hint">{quotaText(row)}</td>
+                <td className="hint">
+                  {quotaText(row)}
+                  {row.status && row.status !== "unknown" && <> · проверка: {row.status}</>}
+                </td>
                 <td>
                   <span className={row.enabled && !expired ? "pill ok" : "pill off"}>
                     {expired ? "истёк" : row.enabled ? "работает" : "выключен"}
@@ -846,6 +905,38 @@ export default async function AdminPage({ searchParams }) {
             Сохранить скилл
           </button>
         </form>
+      </section>
+
+      <section>
+        <h2>Журнал действий</h2>
+        <p className="hint" style={{ marginTop: -6 }}>
+          Последние 50 действий администратора.
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>Когда</th>
+              <th>Действие</th>
+              <th>Детали</th>
+            </tr>
+          </thead>
+          <tbody>
+            {auditRows.map((row) => (
+              <tr key={row.id}>
+                <td>{when(row.at)}</td>
+                <td>{row.action}</td>
+                <td className="hint">{row.detail}</td>
+              </tr>
+            ))}
+            {auditRows.length === 0 && (
+              <tr>
+                <td colSpan={3} className="hint">
+                  Пока пусто.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
       </section>
     </main>
   );

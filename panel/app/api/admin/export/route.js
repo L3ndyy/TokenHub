@@ -1,5 +1,6 @@
 import { query } from "../../../../lib/db";
 import { isAdmin } from "../../../../lib/auth";
+import { decryptSecret } from "../../../../lib/secrets";
 
 // Downloads the access keys as a CSV: a backup before a reset, or a hand-off sheet.
 // Separator is ";" and there is a BOM so Excel on a Russian Windows reads it cleanly.
@@ -12,14 +13,22 @@ const cell = (value) => {
 
 const stamp = (value) => (value ? new Date(value).toISOString() : "");
 
+const plainKey = (row) => {
+  try {
+    return row.key_cipher ? decryptSecret(row.key_cipher) : "";
+  } catch {
+    return "";
+  }
+};
+
 export async function GET() {
   if (!(await isAdmin())) {
     return new Response("unauthorized", { status: 401 });
   }
 
   const rows = await query(
-    `select label, key_plain, enabled, app_version, last_seen_at, created_at
-       from access_keys order by created_at desc`,
+    `select label, key_cipher, hint, enabled, app_version, last_seen_at, created_at
+       from access_keys where deleted_at is null order by created_at desc`,
   );
 
   const lines = ["Название;Ключ;Статус;Версия;Последний запуск;Создан"];
@@ -27,7 +36,7 @@ export async function GET() {
     lines.push(
       [
         cell(row.label),
-        cell(row.key_plain),
+        cell(plainKey(row)),
         row.enabled ? "активен" : "выключен",
         cell(row.app_version),
         stamp(row.last_seen_at),

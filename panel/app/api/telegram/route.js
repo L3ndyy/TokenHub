@@ -1,5 +1,5 @@
 import { hashAccessKey, newAccessKey, query } from "../../../lib/db";
-import { encryptSecret, keyHint } from "../../../lib/secrets";
+import { decryptSecret, encryptSecret, keyHint } from "../../../lib/secrets";
 
 // Telegram admin bot for the panel. Telegram calls this webhook; every update is checked
 // against the shared secret header and the single admin user id, so a stranger who finds
@@ -58,7 +58,8 @@ const mainMenu = (chatId) => reply(chatId, "<b>Token Hub</b>\nУправлени
 
 async function sendAccounts(chatId, messageId) {
   const rows = await query(
-    `select id, label, enabled, app_version, last_seen_at from access_keys order by created_at desc`,
+    `select id, label, enabled, app_version, last_seen_at from access_keys
+      where deleted_at is null order by created_at desc`,
   );
 
   const buttons = rows.map((row) => [
@@ -113,7 +114,7 @@ async function sendStats(chatId, messageId) {
     `select count(*)::int total,
             count(*) filter (where enabled)::int enabled,
             count(*) filter (where last_seen_at > now() - interval '2 minutes')::int online
-       from access_keys`,
+       from access_keys where deleted_at is null`,
   );
   const pool = await query(
     `select count(*)::int total, count(*) filter (where enabled)::int enabled from private.key_pool`,
@@ -145,7 +146,7 @@ async function sendStats(chatId, messageId) {
 async function sendVersions(chatId, messageId) {
   const rows = await query(
     `select coalesce(app_version, 'неизвестно') as version, count(*)::int n
-       from access_keys group by 1 order by n desc`,
+       from access_keys where deleted_at is null group by 1 order by n desc`,
   );
   const text = rows.length
     ? `<b>Версии</b>\n` + rows.map((r) => `${r.version}: ${r.n}`).join("\n")
@@ -159,20 +160,31 @@ async function sendVersions(chatId, messageId) {
 }
 
 async function showKey(chatId, id) {
-  const rows = await query(`select label, key_plain, enabled from access_keys where id = $1`, [id]);
+  const rows = await query(
+    `select label, key_cipher, hint, enabled from access_keys where id = $1 and deleted_at is null`,
+    [id],
+  );
   if (!rows.length) {
     return reply(chatId, "Аккаунт не найден.");
   }
   const row = rows[0];
+  let plain = "";
+  try {
+    plain = row.key_cipher ? decryptSecret(row.key_cipher) : "";
+  } catch {
+    plain = "";
+  }
   await reply(
     chatId,
-    `<b>${esc(row.label)}</b> (${row.enabled ? "включён" : "выключен"})\n<code>${row.key_plain ?? "(ключ недоступен)"}</code>`,
+    `<b>${esc(row.label)}</b> (${row.enabled ? "включён" : "выключен"})\n<code>${plain || `…${row.hint}`}</code>`,
     [[{ text: "« Аккаунты", callback_data: "accs" }]],
   );
 }
 
 async function assignPicker(chatId, messageId, poolId) {
-  const accounts = await query(`select id, label, enabled from access_keys order by label`);
+  const accounts = await query(
+    `select id, label, enabled from access_keys where deleted_at is null order by label`,
+  );
   const buttons = accounts.map((row) => [
     { text: `${row.enabled ? "🟢" : "🔴"} ${row.label}`, callback_data: `pool:do:${poolId}:${row.id}` },
   ]);
@@ -189,8 +201,8 @@ async function createAccount(chatId, label) {
   const name = label?.trim().slice(0, 120) || "Ключ доступа";
   const key = newAccessKey();
   await query(
-    `insert into access_keys (key_hash, hint, label, key_plain) values ($1, $2, $3, $4)`,
-    [hashAccessKey(key), key.slice(-4), name, key],
+    `insert into access_keys (key_hash, hint, label, key_cipher) values ($1, $2, $3, $4)`,
+    [hashAccessKey(key), key.slice(-4), name, encryptSecret(key)],
   );
   await reply(
     chatId,
@@ -274,7 +286,7 @@ async function handleCallback(callback) {
       return sendAccounts(chatId, messageId);
     }
     if (action === "del") {
-      await query(`delete from access_keys where id = $1`, [a]);
+      await query(`update access_keys set deleted_at = now(), enabled = false where id = $1`, [a]);
       return sendAccounts(chatId, messageId);
     }
   }

@@ -11,7 +11,7 @@ export async function POST(request) {
   }
 
   const rows = await query(
-    `select id, label, enabled from access_keys where key_hash = $1`,
+    `select id, label, enabled from access_keys where key_hash = $1 and deleted_at is null`,
     [hashAccessKey(key)],
   );
 

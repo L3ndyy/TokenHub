@@ -36,6 +36,42 @@ function text(formData, name, max = 4000) {
   return String(formData.get(name) ?? "").trim().slice(0, max);
 }
 
+/** Append-only trail of what the administrator did, so a public service stays auditable. */
+async function audit(action, detail = "") {
+  try {
+    await query(`insert into audit (action, detail) values ($1, $2)`, [
+      action,
+      String(detail ?? "").slice(0, 400),
+    ]);
+  } catch {
+    // Auditing must never break the action itself.
+  }
+}
+
+/** Asks the provider whether a key works, so a broken one is flagged right away. */
+async function probeProvider(provider, key) {
+  const url =
+    provider === "nvidia"
+      ? "https://integrate.api.nvidia.com/v1/models"
+      : "https://tokenharbor.ai/v1/models";
+
+  try {
+    const response = await fetch(url, {
+      headers: { authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(6000),
+    });
+    if (response.ok || response.status === 402 || response.status === 429) {
+      return "рабочий";
+    }
+    if (response.status === 401 || response.status === 403) {
+      return "ключ отклонён";
+    }
+    return `HTTP ${response.status}`;
+  } catch {
+    return "нет связи";
+  }
+}
+
 // ---------------------------------------------------------------- access keys
 
 export async function createAccessKey(formData) {
@@ -45,9 +81,11 @@ export async function createAccessKey(formData) {
   const key = newAccessKey();
 
   await query(
-    `insert into access_keys (key_hash, hint, label, key_plain) values ($1, $2, $3, $4)`,
-    [hashAccessKey(key), key.slice(-4), label, key],
+    `insert into access_keys (key_hash, hint, label, key_cipher) values ($1, $2, $3, $4)`,
+    [hashAccessKey(key), key.slice(-4), label, encryptSecret(key)],
   );
+
+  await audit("создан ключ доступа", label);
 
   (await cookies()).set({
     name: "th_new_key",
@@ -65,15 +103,27 @@ export async function createAccessKey(formData) {
 
 export async function toggleAccessKey(formData) {
   await requireAdmin();
-  await query(`update access_keys set enabled = not enabled where id = $1`, [
-    text(formData, "id", 40),
-  ]);
+  const id = text(formData, "id", 40);
+  await query(`update access_keys set enabled = not enabled where id = $1`, [id]);
+  await audit("переключён ключ доступа", id);
   revalidatePath("/admin");
 }
 
 export async function deleteAccessKey(formData) {
   await requireAdmin();
-  await query(`delete from access_keys where id = $1`, [text(formData, "id", 40)]);
+  const id = text(formData, "id", 40);
+
+  // Soft delete: the account disappears from the lists but can be restored from the archive.
+  await query(`update access_keys set deleted_at = now(), enabled = false where id = $1`, [id]);
+  await audit("аккаунт в архив", id);
+  revalidatePath("/admin");
+}
+
+export async function restoreAccessKey(formData) {
+  await requireAdmin();
+  const id = text(formData, "id", 40);
+  await query(`update access_keys set deleted_at = null where id = $1`, [id]);
+  await audit("аккаунт восстановлен", id);
   revalidatePath("/admin");
 }
 
@@ -110,9 +160,11 @@ export async function createPoolKey(formData) {
     redirect("/admin?error=pool");
   }
 
+  const status = await probeProvider(provider, key);
+
   await query(
-    `insert into private.key_pool (provider, key_cipher, label, hint, expires_at, daily_limit, models)
-     values ($1, $2, $3, $4, $5, $6, $7)`,
+    `insert into private.key_pool (provider, key_cipher, label, hint, expires_at, daily_limit, models, status, status_at)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, now())`,
     [
       provider,
       encryptSecret(key),
@@ -121,8 +173,11 @@ export async function createPoolKey(formData) {
       expires && !Number.isNaN(expires.getTime()) ? expires.toISOString() : null,
       dailyLimit,
       models,
+      status,
     ],
   );
+
+  await audit("ключ добавлен в хранилище", `${label}: ${status}`);
 
   revalidatePath("/admin");
   redirect("/admin?section=pool");
@@ -162,15 +217,17 @@ export async function assignKey(formData) {
     );
   }
 
+  await audit("ключи выданы аккаунту", `${poolKeyIds.length} → ${accessKeyId}`);
+
   revalidatePath("/admin");
   redirect("/admin?section=pool");
 }
 
 export async function unassignKey(formData) {
   await requireAdmin();
-  await query(`delete from key_assignments where id = $1`, [
-    text(formData, "id", 40),
-  ]);
+  const id = text(formData, "id", 40);
+  await query(`delete from key_assignments where id = $1`, [id]);
+  await audit("выдача снята", id);
   revalidatePath("/admin");
 }
 
@@ -204,6 +261,8 @@ export async function savePoolKey(formData) {
       expires && !Number.isNaN(expires.getTime()) ? expires.toISOString() : null,
     ],
   );
+
+  await audit("ключ хранилища изменён", label);
 
   revalidatePath("/admin");
   redirect("/admin?section=pool");
@@ -294,6 +353,8 @@ export async function saveMessage(formData) {
     );
   }
 
+  await audit("сообщение сохранено", title);
+
   revalidatePath("/admin");
   redirect("/admin?section=messages");
 }
@@ -340,6 +401,8 @@ export async function saveSkill(formData) {
             updated_at = now()`,
     [slug, title, description, body],
   );
+
+  await audit("скилл сохранён", slug);
 
   revalidatePath("/admin");
   redirect("/admin?section=skills");
