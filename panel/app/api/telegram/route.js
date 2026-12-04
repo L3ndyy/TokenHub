@@ -241,7 +241,7 @@ async function confirmPayment(chatId, id) {
 
   await query(
     `update payments set status = 'paid', paid_at = now(), access_key_id = $2 where id = $1`,
-    [payment.id, created.rows[0].id],
+    [payment.id, created[0]?.id],
   );
 
   await reply(
