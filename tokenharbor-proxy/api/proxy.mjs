@@ -112,6 +112,13 @@ export default {
       path = path.slice(matched.length + 1) || '/';
     }
 
+    // The Telegram Web App ("визитка + профиль") is public: Russian clients cannot
+    // reach *.vercel.app, so it lives on this host under /app without a secret. The
+    // profile data still needs valid initData, verified by the panel.
+    if (path === '/app' || path.startsWith('/app/')) {
+      return await forward(request, panelOrigin, path, params);
+    }
+
     if (path === '/health') {
       return json({ ok: true, upstream: upstreamOrigin, nvidia: nvidiaOrigin, panel: panelOrigin });
     }
@@ -127,8 +134,13 @@ export default {
       path = path.slice('/panel'.length) || '/';
     }
 
-    const rest = params.toString();
-    const target = origin + path + (rest ? `?${rest}` : '');
+    return await forward(request, origin, path, params);
+  },
+};
+
+async function forward(request, origin, path, params) {
+  const rest = params.toString();
+  const target = origin + path + (rest ? `?${rest}` : '');
 
     const headers = new Headers(request.headers);
     for (const name of HOP_BY_HOP) headers.delete(name);
@@ -189,5 +201,4 @@ export default {
       statusText: upstream.statusText,
       headers: responseHeaders,
     });
-  },
-};
+}
