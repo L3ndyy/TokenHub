@@ -11,6 +11,10 @@ const ADMIN_ID = Number(process.env.TELEGRAM_ADMIN_ID ?? "0");
 const WEBHOOK_SECRET = process.env.TELEGRAM_WEBHOOK_SECRET ?? "";
 const PANEL_URL = (process.env.PANEL_PUBLIC_URL || "https://tokenhub-panel.vercel.app").replace(/\/+$/, "");
 
+// The Telegram Web App ("визитка + профиль") is served through the RF-reachable relay:
+// *.vercel.app is blocked for Russian clients, so the default points at the public /app.
+const WEBAPP_URL = (process.env.WEBAPP_URL || "https://th.postroenie.online/app").trim();
+
 async function telegram(method, payload) {
   const response = await fetch(`https://api.telegram.org/bot${TOKEN}/${method}`, {
     method: "POST",
@@ -484,6 +488,7 @@ async function clientHome(chatId, messageId, from) {
     const buttons = [
       [{ text: `Купить · ${price} ₽`, callback_data: `c:buy:${days}` }],
       [{ text: "У меня уже есть ключ", callback_data: "c:link" }],
+      [{ text: "🌐 Визитка и профиль", web_app: { url: WEBAPP_URL } }],
       [{ text: "❓ Помощь", callback_data: "c:help" }],
     ];
     if (messageId) {
@@ -538,6 +543,7 @@ async function clientHome(chatId, messageId, from) {
     [{ text: `Продлить · ${price} ₽`, callback_data: `c:buy:${days}` }],
     [{ text: `Ещё 90 дней · ${Math.round((price * 90) / days)} ₽`, callback_data: "c:buy:90" }],
     [{ text: "У меня другой ключ", callback_data: "c:link" }],
+    [{ text: "🌐 Визитка и профиль", web_app: { url: WEBAPP_URL } }],
     [{ text: "❓ Помощь", callback_data: "c:help" }],
   ];
 
