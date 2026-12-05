@@ -35,7 +35,7 @@ public partial class MainWindow
         if (!proxy.Running && !serviceRunning)
         {
             Dot(DotPool, Kind.Fail);
-            TxtPoolState.Text = "Локальный прокси не запущен.";
+            TxtPoolState.Text = "Локальное подключение не запущено.";
             TxtPoolHint.Text = string.IsNullOrEmpty(proxy.LastError)
                 ? "Перезапустите TokenHub."
                 : proxy.LastError;
@@ -726,7 +726,7 @@ public partial class MainWindow
 
             if (!LocalProxy.Instance.Running && PoolService.Current != PoolService.State.Running)
             {
-                Status("Локальный прокси не запустился: " + LocalProxy.Instance.LastError, Kind.Fail);
+                Status("Локальное подключение не запустилось: " + LocalProxy.Instance.LastError, Kind.Fail);
                 return false;
             }
 

@@ -215,7 +215,7 @@ public sealed class LocalProxy
             }
             catch (Exception ex)
             {
-                SetError("Локальный прокси не запустился: " + ex.Message);
+                SetError("Локальное подключение не запустилось: " + ex.Message);
                 return false;
             }
         }
@@ -425,7 +425,7 @@ public sealed class LocalProxy
                          " Добавьте рабочий ключ в TokenHub.";
 
         SetError(message);
-        Raise("Пул ключей исчерпан", message);
+        Raise("Резервные ключи исчерпаны", message);
         EventLog.Write("Пул исчерпан: " + message);
 
         context.Response.StatusCode = StatusCodes.Status429TooManyRequests;

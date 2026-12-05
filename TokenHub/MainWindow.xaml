@@ -130,42 +130,6 @@
                         </StackPanel>
                     </RadioButton>
 
-                    <RadioButton x:Name="NavLaunch" GroupName="nav" Style="{StaticResource NavItem}"
-                                 Tag="launch" Checked="Nav_Checked"
-                                 AutomationProperties.Name="Запуск">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE768;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center" />
-                            <TextBlock Text="Запуск" Margin="12,0,0,0" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </RadioButton>
-
-                    <RadioButton x:Name="NavNetwork" GroupName="nav" Style="{StaticResource NavItem}"
-                                 Tag="network" Checked="Nav_Checked"
-                                 AutomationProperties.Name="Сеть и прокси">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE774;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center" />
-                            <TextBlock Text="Сеть и прокси" Margin="12,0,0,0" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </RadioButton>
-
-                    <RadioButton x:Name="NavKeys" GroupName="nav" Style="{StaticResource NavItem}"
-                                 Tag="keys" Checked="Nav_Checked"
-                                 AutomationProperties.Name="Ключи">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="&#xE72E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="1" Text="Ключи" Margin="12,0,8,0" VerticalAlignment="Center" />
-                            <Border x:Name="BadgeKeys" Grid.Column="2" Style="{StaticResource Badge}"
-                                    Visibility="Collapsed" ToolTip="Ключи, которые сейчас не работают">
-                                <TextBlock x:Name="BadgeKeysText" Style="{StaticResource BadgeText}" Text="0" />
-                            </Border>
-                        </Grid>
-                    </RadioButton>
-
                     <RadioButton x:Name="NavSkills" GroupName="nav" Style="{StaticResource NavItem}"
                                  Tag="skills" Checked="Nav_Checked"
                                  AutomationProperties.Name="Скиллы">
@@ -182,15 +146,6 @@
                                 <TextBlock x:Name="BadgeSkillsText" Style="{StaticResource BadgeText}" Text="0" />
                             </Border>
                         </Grid>
-                    </RadioButton>
-
-                    <RadioButton x:Name="NavMemory" GroupName="nav" Style="{StaticResource NavItem}"
-                                 Tag="memory" Checked="Nav_Checked"
-                                 AutomationProperties.Name="Память">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE82F;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center" />
-                            <TextBlock Text="Память" Margin="12,0,0,0" VerticalAlignment="Center" />
-                        </StackPanel>
                     </RadioButton>
 
                     <RadioButton x:Name="NavProfile" GroupName="nav" Style="{StaticResource NavItem}"
@@ -210,17 +165,90 @@
                             <TextBlock Text="Настройки" Margin="12,0,0,0" VerticalAlignment="Center" />
                         </StackPanel>
                     </RadioButton>
+
+                    <!-- advanced tools: out of the way for a first run, one click away when needed -->
+                    <Border Height="1" Margin="10,16,10,10" Background="{DynamicResource Br.ControlBorder}" />
+                    <TextBlock Text="Дополнительно" FontSize="11"
+                               Foreground="{DynamicResource Br.TextSecondary}" Margin="14,0,0,6" />
+
+                    <RadioButton x:Name="NavNetwork" GroupName="nav" Style="{StaticResource NavItem}"
+                                 Tag="network" Checked="Nav_Checked"
+                                 AutomationProperties.Name="Подключение">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE774;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center" />
+                            <TextBlock Text="Подключение" Margin="12,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </RadioButton>
+
+                    <RadioButton x:Name="NavKeys" GroupName="nav" Style="{StaticResource NavItem}"
+                                 Tag="keys" Checked="Nav_Checked"
+                                 AutomationProperties.Name="Резервные ключи">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="&#xE72E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="Резервные ключи" Margin="12,0,8,0" VerticalAlignment="Center" />
+                            <Border x:Name="BadgeKeys" Grid.Column="2" Style="{StaticResource Badge}"
+                                    Visibility="Collapsed" ToolTip="Ключи, которые сейчас не работают">
+                                <TextBlock x:Name="BadgeKeysText" Style="{StaticResource BadgeText}" Text="0" />
+                            </Border>
+                        </Grid>
+                    </RadioButton>
+
+                    <RadioButton x:Name="NavMemory" GroupName="nav" Style="{StaticResource NavItem}"
+                                 Tag="memory" Checked="Nav_Checked"
+                                 AutomationProperties.Name="Память ассистента">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE82F;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center" />
+                            <TextBlock Text="Память ассистента" Margin="12,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </RadioButton>
+
+                    <RadioButton x:Name="NavLaunch" GroupName="nav" Style="{StaticResource NavItem}"
+                                 Tag="launch" Checked="Nav_Checked"
+                                 AutomationProperties.Name="Быстрый запуск">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE768;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center" />
+                            <TextBlock Text="Быстрый запуск" Margin="12,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </RadioButton>
                 </StackPanel>
 
                 <ScrollViewer x:Name="ContentHost" Grid.Column="1" VerticalScrollBarVisibility="Auto" Padding="0,6,20,14">
-                    <Grid>
+                    <Grid MaxWidth="860" HorizontalAlignment="Left">
 
                         <!-- ============ HOME ============ -->
                         <StackPanel x:Name="PanelHome" Margin="18,10,0,0">
                             <TextBlock Text="Главная" Style="{StaticResource Title}" />
                             <TextBlock Style="{StaticResource Subtitle}" Text="Состояние сервисов и быстрый запуск" />
 
-                            <Border x:Name="UpdateBanner" Style="{StaticResource Card}" Margin="0,18,0,0"
+                            <!-- one answer first: is everything fine, and the single next action -->
+                            <Border x:Name="HomeHero" Style="{StaticResource Card}" Margin="0,16,0,0">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource AccentButton}"
+                                            Content="Открыть OpenCode" Click="LaunchOpenCode_Click"
+                                            VerticalAlignment="Center" Margin="20,0,0,0"
+                                            AutomationProperties.Name="Открыть OpenCode" />
+                                    <StackPanel VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Ellipse x:Name="HeroDot" Width="10" Height="10"
+                                                     Fill="{DynamicResource Br.Muted}" VerticalAlignment="Center" />
+                                            <TextBlock x:Name="TxtHomeHero" Text="Проверяем…"
+                                                       FontSize="24" FontWeight="SemiBold" Margin="10,0,0,0"
+                                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                        <TextBlock x:Name="TxtHomeHeroDetail" Style="{StaticResource Caption}"
+                                                   Margin="0,6,0,0" Text="Состояние подключения и OpenCode"
+                                                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                                   ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+
+                            <Border x:Name="UpdateBanner" Style="{StaticResource Card}" Margin="0,16,0,0"
                                     Visibility="Collapsed">
                                 <DockPanel>
                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"
@@ -264,11 +292,11 @@
                                     Visibility="Collapsed">
                                 <StackPanel>
                                     <TextBlock Text="Сообщения" Style="{StaticResource CardTitle}" />
-                                    <StackPanel x:Name="MessagesHost" Margin="0,10,0,0" />
+                                    <StackPanel x:Name="MessagesHost" Margin="0,12,0,0" />
                                 </StackPanel>
                             </Border>
 
-                            <Grid Margin="0,18,0,0">
+                            <Grid Margin="0,16,0,0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition />
                                     <ColumnDefinition />
@@ -285,8 +313,7 @@
                                         <TextBlock x:Name="HomeOcStatus" Style="{StaticResource Body}" Margin="0,8,0,0" Text="Проверка…" />
                                         <TextBlock x:Name="HomeOcDetail" Style="{StaticResource Caption}" Margin="0,4,0,0" Text="" />
                                         <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                                            <Button Style="{StaticResource AccentButton}" Content="Запустить" Click="LaunchOpenCode_Click" />
-                                            <Button Style="{StaticResource SubtleButton}" Content="Перезапустить" Margin="8,0,0,0" Click="RestartOpenCode_Click" />
+                                            <Button Style="{StaticResource SubtleButton}" Content="Перезапустить" Click="RestartOpenCode_Click" />
                                         </StackPanel>
                                     </StackPanel>
                                 </Border>
@@ -318,7 +345,7 @@
 
                             <Border Style="{StaticResource Card}" Margin="0,16,0,0">
                                 <StackPanel>
-                                    <TextBlock Text="Статистика пула" Style="{StaticResource CardTitle}" />
+                                    <TextBlock Text="Статистика" Style="{StaticResource CardTitle}" />
 
                                     <!-- the one number worth reading from across the room -->
                                     <StackPanel Margin="0,10,0,0">
@@ -403,7 +430,7 @@
                                                 BorderBrush="{DynamicResource Br.ControlBorder}" BorderThickness="1"
                                                 VerticalAlignment="Stretch">
                                             <StackPanel Margin="10,8">
-                                                <TextBlock Text="Стратегия" Style="{StaticResource CardTitle}" />
+                                                <TextBlock Text="Когда переключать ключи" Style="{StaticResource CardTitle}" />
                                                 <TextBlock x:Name="TxtStrategy" Style="{StaticResource Mono}" Margin="0,6,0,0"
                                                            Text="—" TextWrapping="Wrap" />
                                                 <TextBlock x:Name="TxtKeys" Style="{StaticResource Mono}" Margin="0,6,0,0"
@@ -425,7 +452,7 @@
                             <TextBlock Text="Запуск" Style="{StaticResource Title}" />
                             <TextBlock Style="{StaticResource Subtitle}" Text="Один клик — и всё открыто" />
 
-                            <UniformGrid Columns="2" Margin="0,18,0,0">
+                            <UniformGrid Columns="2" Margin="0,16,0,0">
 
                                 <Button Style="{StaticResource TileButton}" Margin="0,0,8,8" Click="LaunchOpenCode_Click">
                                     <StackPanel Orientation="Horizontal">
@@ -488,15 +515,15 @@
 
                         <!-- ============ NETWORK ============ -->
                         <StackPanel x:Name="PanelNetwork" Margin="18,10,0,0" Visibility="Collapsed">
-                            <TextBlock Text="Сеть и прокси" Style="{StaticResource Title}" />
+                            <TextBlock Text="Подключение" Style="{StaticResource Title}" />
                             <TextBlock Style="{StaticResource Subtitle}" Text="Маршрут запросов" />
 
-                            <Border Style="{StaticResource Card}" Margin="0,18,0,0">
+                            <Border Style="{StaticResource Card}" Margin="0,16,0,0">
                                 <StackPanel>
                                     <TextBlock Text="Текущий режим" Style="{StaticResource CardTitle}" />
                                     <TextBlock x:Name="TxtMode" Style="{StaticResource Body}" Margin="0,8,0,0" Text="…" />
                                     <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                                        <Button Style="{StaticResource AccentButton}" Content="Включить прокси" Click="UseProxy_Click" />
+                                        <Button Style="{StaticResource AccentButton}" Content="Включить подключение" Click="UseProxy_Click" />
                                         <Button Style="{StaticResource SubtleButton}" Content="Вернуть напрямую" Margin="8,0,0,0" Click="UseDirect_Click" />
                                     </StackPanel>
                                 </StackPanel>
@@ -516,8 +543,8 @@
                                 <StackPanel>
                                     <TextBlock Text="Проверки" Style="{StaticResource CardTitle}" />
                                     <WrapPanel Margin="0,12,0,0">
-                                        <Button Style="{StaticResource AccentButton}" Content="Прокси" Margin="0,0,8,8" Click="CheckProxy_Click" />
-                                        <Button Style="{StaticResource SubtleButton}" Content="Модели через прокси" Margin="0,0,8,8" Click="CheckModels_Click" />
+                                        <Button Style="{StaticResource AccentButton}" Content="Подключение" Margin="0,0,8,8" Click="CheckProxy_Click" />
+                                        <Button Style="{StaticResource SubtleButton}" Content="Модели через подключение" Margin="0,0,8,8" Click="CheckModels_Click" />
                                         <Button Style="{StaticResource SubtleButton}" Content="Напрямую (для сравнения)" Margin="0,0,8,8" Click="CheckDirect_Click" />
                                     </WrapPanel>
                                     <TextBox x:Name="TxtChecks" Style="{StaticResource Field}"
@@ -530,14 +557,14 @@
                         <!-- ============ KEYS ============ -->
                         <StackPanel x:Name="PanelKeys" Margin="18,10,0,0" Visibility="Collapsed">
                             <TextBlock Text="Ключи Token Hub" Style="{StaticResource Title}" />
-                            <TextBlock Style="{StaticResource Subtitle}" Text="Пул ключей с автопереключением" />
+                            <TextBlock Style="{StaticResource Subtitle}" Text="Резервные ключи с автопереключением" />
 
-                            <Border Style="{StaticResource Card}" Margin="0,18,0,0">
+                            <Border Style="{StaticResource Card}" Margin="0,16,0,0">
                                 <StackPanel>
                                     <DockPanel>
                                         <Ellipse x:Name="DotPool" DockPanel.Dock="Right" Width="10" Height="10"
                                                  Fill="{DynamicResource Br.Muted}" VerticalAlignment="Center" />
-                                        <TextBlock Text="Локальный прокси" Style="{StaticResource CardTitle}" />
+                                        <TextBlock Text="Локальное подключение" Style="{StaticResource CardTitle}" />
                                     </DockPanel>
                                     <TextBlock x:Name="TxtPoolState" Style="{StaticResource Body}" Margin="0,8,0,0" Text="Проверка..." />
                                     <TextBlock x:Name="TxtPoolHint" Style="{StaticResource Caption}" Margin="0,6,0,0" Text="" />
@@ -603,7 +630,7 @@
                                     </Grid>
                                     <TextBlock Style="{StaticResource Caption}" Margin="0,8,0,0" TextWrapping="Wrap">
                                         Вставьте ключ доступа — он показывается один раз, поэтому скопируйте его сразу.
-                                        После добавления ключ проверяется автоматически и уходит в общий пул.
+                                        После добавления ключ проверяется автоматически и уходит в общий набор.
                                     </TextBlock>
                                 </StackPanel>
                             </Border>
@@ -645,11 +672,11 @@
 
                             <Border Style="{StaticResource Card}" Margin="0,12,0,0">
                                 <StackPanel>
-                                    <TextBlock Text="Поведение пула" Style="{StaticResource CardTitle}" />
-                                    <TextBlock Text="Стратегия выбора ключа" Style="{StaticResource Caption}" Margin="0,12,0,4" />
+                                    <TextBlock Text="Как работают ключи" Style="{StaticResource CardTitle}" />
+                                    <TextBlock Text="Когда переключать ключи" Style="{StaticResource Caption}" Margin="0,12,0,4" />
                                     <ComboBox x:Name="CmbStrategy" Width="260" HorizontalAlignment="Left"
                                               Style="{StaticResource Picker}" SelectionChanged="Strategy_Changed"
-                                              AutomationProperties.Name="Стратегия выбора ключа">
+                                              AutomationProperties.Name="Когда переключать ключи">
                                         <ComboBoxItem Content="По порядку (сверху вниз)" Tag="ordered" />
                                         <ComboBoxItem Content="По кругу (round-robin)" Tag="roundRobin" />
                                         <ComboBoxItem Content="Реже использованный" Tag="leastUsed" />
@@ -733,7 +760,7 @@
 
                             <!-- skills published from the panel; installing one writes it into
                                  the same folder the shipped catalogue goes to -->
-                            <Border x:Name="CardPanelSkills" Style="{StaticResource Card}" Margin="0,18,0,0"
+                            <Border x:Name="CardPanelSkills" Style="{StaticResource Card}" Margin="0,16,0,0"
                                     Visibility="Collapsed">
                                 <StackPanel>
                                     <TextBlock Text="Новые скиллы" Style="{StaticResource CardTitle}" />
@@ -745,7 +772,7 @@
                                 </StackPanel>
                             </Border>
 
-                            <Border x:Name="CardSkillsImport" Style="{StaticResource Card}" Margin="0,18,0,0"
+                            <Border x:Name="CardSkillsImport" Style="{StaticResource Card}" Margin="0,16,0,0"
                                     AllowDrop="True" DragOver="SkillsImport_DragOver" DragLeave="SkillsImport_DragLeave"
                                     Drop="SkillsImport_Drop">
                                 <StackPanel>
@@ -815,7 +842,7 @@
                             <TextBlock Style="{StaticResource Subtitle}"
                                        Text="Что ассистент уже знает о ваших проектах" />
 
-                            <Border Style="{StaticResource Card}" Margin="0,18,0,0">
+                            <Border Style="{StaticResource Card}" Margin="0,16,0,0">
                                 <StackPanel>
                                     <DockPanel>
                                         <Ellipse x:Name="DotMemory" DockPanel.Dock="Right" Width="10" Height="10"
@@ -871,7 +898,7 @@
                             <TextBlock Style="{StaticResource Subtitle}" Text="Ключ доступа, тариф и приложение" />
 
                             <!-- hero: who this installation is -->
-                            <Border Style="{StaticResource Card}" Margin="0,18,0,0">
+                            <Border Style="{StaticResource Card}" Margin="0,16,0,0">
                                 <StackPanel>
                                     <DockPanel>
                                         <Border Width="56" Height="56" CornerRadius="28" Margin="0,0,16,0"
@@ -899,7 +926,7 @@
                                         </StackPanel>
                                     </DockPanel>
 
-                                    <ProgressBar x:Name="AccessProgress" Height="8" Margin="0,18,0,0" Minimum="0"
+                                    <ProgressBar x:Name="AccessProgress" Height="8" Margin="0,16,0,0" Minimum="0"
                                                  Maximum="1" Foreground="{DynamicResource Br.Accent}"
                                                  Background="{DynamicResource Br.Control}" BorderThickness="0"
                                                  Visibility="Collapsed" AutomationProperties.Name="Срок доступа" />
@@ -949,7 +976,7 @@
                                     <StackPanel>
                                         <TextBlock Text="Что входит" Style="{StaticResource CardTitle}" />
                                         <TextBlock Style="{StaticResource Caption}" Margin="0,10,0,0"
-                                                   Text="• Ключи из панели и локальный пул" />
+                                                   Text="• Ключи из панели и переключение между ними" />
                                         <TextBlock Style="{StaticResource Caption}" Margin="0,6,0,0"
                                                    Text="• Каталог скиллов и обновления" />
                                         <TextBlock Style="{StaticResource Caption}" Margin="0,6,0,0"
@@ -966,7 +993,7 @@
                             <TextBlock Text="Настройки" Style="{StaticResource Title}" />
                             <TextBlock Style="{StaticResource Subtitle}" Text="Внешний вид и поведение" />
 
-                                                        <Border x:Name="SecActions" Style="{StaticResource Card}" Margin="0,18,0,0">
+                                                        <Border x:Name="SecActions" Style="{StaticResource Card}" Margin="0,16,0,0">
                                 <StackPanel>
                                     <TextBlock Text="Быстрые действия" Style="{StaticResource CardTitle}" />
                                     <WrapPanel Margin="0,14,0,0">
@@ -1012,6 +1039,12 @@
                                                                        Foreground="{DynamicResource Br.TextSecondary}" />
                                                         </MenuItem.Icon>
                                                     </MenuItem>
+                                                    <MenuItem Header="Скопировать отчёт" Click="DiagCopy_Click">
+                                                        <MenuItem.Icon>
+                                                            <TextBlock Text="&#xE8C8;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                                       Foreground="{DynamicResource Br.TextSecondary}" />
+                                                        </MenuItem.Icon>
+                                                    </MenuItem>
                                                     <MenuItem Header="Открыть конфиг OpenCode" Click="OpenConfig_Click">
                                                         <MenuItem.Icon>
                                                             <TextBlock Text="&#xE713;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
@@ -1031,7 +1064,7 @@
                                 </StackPanel>
                             </Border>
 
-                            <Border x:Name="SecNotifications" Style="{StaticResource Card}" Margin="0,18,0,0">
+                            <Border x:Name="SecNotifications" Style="{StaticResource Card}" Margin="0,16,0,0">
                                 <StackPanel>
                                     <TextBlock Text="Уведомления" Style="{StaticResource CardTitle}" />
                                     <TextBlock Style="{StaticResource Caption}" Margin="0,4,0,0" TextWrapping="Wrap"
@@ -1060,11 +1093,11 @@
                                 </StackPanel>
                             </Border>
 
-                            <Border x:Name="SecDiagnostics" Style="{StaticResource Card}" Margin="0,18,0,0">
+                            <Border x:Name="SecDiagnostics" Style="{StaticResource Card}" Margin="0,16,0,0">
                                 <StackPanel>
                                     <TextBlock Text="Диагностика" Style="{StaticResource CardTitle}" />
                                     <TextBlock Style="{StaticResource Caption}" Margin="0,4,0,0" TextWrapping="Wrap"
-                                               Text="Версия, служба пула, доступность релея и последние события — чтобы понять «почему не работает» за один экран." />
+                                               Text="Версия, служба пула, доступность сервера подключения и последние события — чтобы понять «почему не работает» за один экран." />
                                     <TextBox x:Name="TxtDiagReport" Style="{StaticResource Field}" Margin="0,12,0,0"
                                              IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap" Height="220"
                                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
@@ -1075,15 +1108,11 @@
                                                 Margin="0,0,8,8" Click="DiagRefresh_Click" />
                                         <Button Style="{StaticResource SubtleButton}" Content="Проверить связь"
                                                 Margin="0,0,8,8" Click="CheckAll_Click" />
-                                        <Button Style="{StaticResource SubtleButton}" Content="Скопировать отчёт"
-                                                Margin="0,0,8,8" Click="DiagCopy_Click" />
-                                        <Button Style="{StaticResource SubtleButton}" Content="Сохранить файл"
-                                                Margin="0,0,8,8" Click="ExportDiagnostics_Click" />
                                     </WrapPanel>
                                 </StackPanel>
                             </Border>
 
-                            <Border x:Name="SecHelp" Style="{StaticResource Card}" Margin="0,18,0,0">
+                            <Border x:Name="SecHelp" Style="{StaticResource Card}" Margin="0,16,0,0">
                                 <StackPanel>
                                     <TextBlock Text="Помощь" Style="{StaticResource CardTitle}" />
                                     <TextBlock Style="{StaticResource Caption}" Margin="0,4,0,0" TextWrapping="Wrap"
@@ -1091,7 +1120,7 @@
 
                                     <TextBlock Text="OpenCode не отвечает. С чего начать?" FontWeight="SemiBold" Margin="0,14,0,0" />
                                     <TextBlock Style="{StaticResource Caption}" Margin="0,4,0,0" TextWrapping="Wrap"
-                                               Text="Откройте «Профиль»: если срок истёк — продлите доступ. Если срок в порядке, проверьте «Настройки → Диагностика»: там видно, отвечает ли релей и работает ли пул." />
+                                               Text="Откройте «Профиль»: если срок истёк — продлите доступ. Если срок в порядке, проверьте «Настройки → Диагностика»: там видно, отвечает ли сервер подключения и работают ли ключи." />
 
                                     <TextBlock Text="Как продлить доступ?" FontWeight="SemiBold" Margin="0,12,0,0" />
                                     <TextBlock Style="{StaticResource Caption}" Margin="0,4,0,0" TextWrapping="Wrap"
@@ -1107,7 +1136,7 @@
                                 </StackPanel>
                             </Border>
 
-                            <Border x:Name="SecLook" Style="{StaticResource Card}" Margin="0,18,0,0">
+                            <Border x:Name="SecLook" Style="{StaticResource Card}" Margin="0,16,0,0">
                                 <StackPanel>
                                     <TextBlock Text="Тема" Style="{StaticResource CardTitle}" />
                                     <Border CornerRadius="{StaticResource Rad.Sm}" Background="{DynamicResource Br.Control}"
@@ -1134,7 +1163,7 @@
                                         <Button Style="{StaticResource Swatch}" Background="#FFF59E0B" Tag="#FFF59E0B" Click="Accent_Click" Margin="0,0,8,0" ToolTip="Янтарный" />
                                     </WrapPanel>
 
-                                    <DockPanel Margin="0,18,0,0">
+                                    <DockPanel Margin="0,16,0,0">
                                         <ToggleButton x:Name="TglCompact" Style="{StaticResource Switch}" DockPanel.Dock="Right"
                                                       VerticalAlignment="Center" Checked="Compact_Changed" Unchecked="Compact_Changed"
                                                       AutomationProperties.Name="Компактный режим" />
@@ -1184,7 +1213,7 @@
                                         <StackPanel>
                                             <TextBlock Text="Только бесплатные модели" Style="{StaticResource CardTitle}" />
                                             <TextBlock Style="{StaticResource Caption}"
-                                                       Text="Прокси не пропустит платную модель, даже если её запросит OpenCode." />
+                                                       Text="Подключение не пропустит платную модель, даже если её запросит OpenCode." />
                                         </StackPanel>
                                     </DockPanel>
                                 </StackPanel>
@@ -1214,11 +1243,10 @@
                                 <StackPanel>
                                     <TextBlock Text="Резервная копия" Style="{StaticResource CardTitle}" />
                                     <TextBlock Style="{StaticResource Caption}" Margin="0,8,0,0"
-                                               Text="Полная копия настроек (ключи, тема, режим пула) одним файлом. Ключи в копии зашифрованы DPAPI и открываются только на этом компьютере." />
+                                               Text="Полная копия настроек (ключи, тема, режим подключения) одним файлом. Ключи в копии зашифрованы DPAPI и открываются только на этом компьютере." />
                                     <WrapPanel Margin="0,12,0,0">
                                         <Button Style="{StaticResource SubtleButton}" Content="Сохранить копию" Margin="0,0,8,8" Click="BackupAll_Click" />
                                         <Button Style="{StaticResource SubtleButton}" Content="Восстановить из копии" Margin="0,0,8,8" Click="RestoreAll_Click" />
-                                        <Button Style="{StaticResource SubtleButton}" Content="Диагностика" Margin="0,0,8,8" Click="ExportDiagnostics_Click" />
                                     </WrapPanel>
                                 </StackPanel>
                             </Border>
@@ -1243,7 +1271,6 @@
                                     <TextBlock x:Name="SettingsPaths" Style="{StaticResource Mono}" Margin="0,10,0,0" Text="…" />
                                     <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                                         <Button Style="{StaticResource SubtleButton}" Content="Настройки TokenHub" Click="OpenHubFolder_Click" />
-                                        <Button Style="{StaticResource SubtleButton}" Content="Конфиг OpenCode" Margin="8,0,0,0" Click="OpenConfig_Click" />
                                     </StackPanel>
                                 </StackPanel>
                             </Border>
@@ -1286,11 +1313,11 @@
                     </Border>
 
                     <TextBlock x:Name="TxtGateTitle" Text="Нужен ключ доступа" Style="{StaticResource Title}"
-                               Margin="0,18,0,0" />
+                               Margin="0,16,0,0" />
                     <TextBlock x:Name="TxtGateLead" Style="{StaticResource Subtitle}" Margin="0,6,0,0" TextWrapping="Wrap"
                                Text="Token Hub работает только с ключом доступа: он выдаётся в панели управления и привязывает эту установку к вашему аккаунту." />
 
-                    <Border x:Name="AccessForm" Style="{StaticResource Card}" Margin="0,18,0,0">
+                    <Border x:Name="AccessForm" Style="{StaticResource Card}" Margin="0,16,0,0">
                         <StackPanel>
                             <TextBlock Text="Ключ доступа" Style="{StaticResource CardTitle}" />
                             <TextBox x:Name="TxtAccessKey" Style="{StaticResource Field}" Margin="0,10,0,0"
@@ -1319,11 +1346,11 @@
                     </Border>
 
                     <TextBlock x:Name="TxtUpdateLayerTitle" Text="Обновление" Style="{StaticResource Title}"
-                               Margin="0,18,0,0" />
+                               Margin="0,16,0,0" />
                     <TextBlock x:Name="TxtUpdateStage" Style="{StaticResource Subtitle}" Margin="0,6,0,0"
                                TextWrapping="Wrap" Text="Готовимся скачать обновление..." />
 
-                    <Border Style="{StaticResource Card}" Margin="0,18,0,0">
+                    <Border Style="{StaticResource Card}" Margin="0,16,0,0">
                         <StackPanel>
                             <Grid>
                                 <TextBlock Text="Загрузка" Style="{StaticResource CardTitle}" />

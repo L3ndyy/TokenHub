@@ -611,7 +611,7 @@ public partial class MainWindow : Window
         {
             Tray.Notify(
                 handle,
-                "Прокси управляется службой",
+                "Подключение управляется службой",
                 "Откройте «Служба пула», чтобы остановить или изменить её.");
             return;
         }
@@ -619,12 +619,12 @@ public partial class MainWindow : Window
         if (LocalProxy.Instance.Running)
         {
             await LocalProxy.Instance.StopAsync();
-            Tray.Notify(handle, "Прокси приостановлен", "OpenCode не получит ответы, пока вы не включите его снова.", warning: true);
+            Tray.Notify(handle, "Подключение приостановлено", "OpenCode не получит ответы, пока вы не включите его снова.", warning: true);
         }
         else
         {
             await LocalProxy.Instance.StartAsync();
-            Tray.Notify(handle, "Прокси запущен", "Локальный пул снова обслуживает OpenCode.");
+            Tray.Notify(handle, "Подключение запущено", "Резервные ключи снова обслуживают OpenCode.");
         }
 
         RefreshLocalState();
@@ -665,7 +665,7 @@ public partial class MainWindow : Window
             new WindowInteropHelper(this).Handle,
             "TokenHub продолжает работать",
             pool
-                ? "Пул ключей остаётся доступен для OpenCode. Двойной щелчок по значку откроет окно."
+                ? "Резервные ключи остаются доступны для OpenCode. Двойной щелчок по значку откроет окно."
                 : "Приложение свёрнуто в трей. Двойной щелчок по значку откроет окно.");
     }
 
@@ -674,9 +674,9 @@ public partial class MainWindow : Window
         if (App.Settings.UsePool && LocalProxy.Instance.Running)
         {
             var answer = MessageBox.Show(
-                "TokenHub держит локальный прокси, через который OpenCode получает ответы." + Environment.NewLine + Environment.NewLine +
-                "Если выйти сейчас, прокси остановится и OpenCode перестанет работать до следующего запуска TokenHub." + Environment.NewLine + Environment.NewLine +
-                "Проще нажать «Закрыть» — окно свернётся в трей, а прокси продолжит работать. Всё равно выйти?",
+                "TokenHub держит локальное подключение, через которое OpenCode получает ответы." + Environment.NewLine + Environment.NewLine +
+                "Если выйти сейчас, подключение остановится и OpenCode перестанет работать до следующего запуска TokenHub." + Environment.NewLine + Environment.NewLine +
+                "Проще нажать «Закрыть» — окно свернётся в трей, а подключение продолжит работать. Всё равно выйти?",
                 "TokenHub",
                 MessageBoxButton.OKCancel,
                 MessageBoxImage.Warning);

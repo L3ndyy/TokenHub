@@ -57,7 +57,7 @@ internal static class Diagnostics
         string host = HostOf(settings.ProxyBase);
         if (string.IsNullOrWhiteSpace(host))
         {
-            sb.AppendLine("DNS релея:    прокси не настроен");
+            sb.AppendLine("DNS подключения: подключение не настроено");
         }
         else
         {
@@ -114,14 +114,14 @@ internal static class Diagnostics
         sb.AppendLine($"ОС:           {Environment.OSVersion} ({(Environment.Is64BitOperatingSystem ? "x64" : "x86")})");
         sb.AppendLine($"Платформа:    {Environment.Version}");
         sb.AppendLine();
-        sb.AppendLine($"Режим пула:   {(settings.UsePool ? "локальный пул" : "прокси напрямую")}");
-        sb.AppendLine($"Стратегия:    {settings.KeyStrategy}");
+        sb.AppendLine($"Режим:        {(settings.UsePool ? "через TokenHub" : "напрямую")}");
+        sb.AppendLine($"Ключи:        {settings.KeyStrategy}");
         sb.AppendLine($"Кулдаун:      {settings.CooldownMinutes} мин");
         sb.AppendLine($"Автоперекл.:  {settings.AutoFailover}");
         sb.AppendLine($"Порт:         {settings.LocalPort}");
         sb.AppendLine($"Ключей:       {settings.Keys.Count}");
         sb.AppendLine($"Служба:       {PoolService.Describe()}");
-        sb.AppendLine($"Прокси:       {(LocalProxy.Instance.Running ? "работает" : "остановлен")}");
+        sb.AppendLine($"Подключение:  {(LocalProxy.Instance.Running ? "работает" : "остановлено")}");
         return sb.ToString();
     }
 

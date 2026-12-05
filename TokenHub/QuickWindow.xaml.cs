@@ -61,12 +61,12 @@ public partial class QuickWindow : Window
         int available = App.Settings.Keys.Count(k => k.Available);
 
         TrayDot.Fill = (Brush)Application.Current.Resources[running ? "Br.Success" : "Br.Danger"];
-        TxtHead.Text = running ? "Пул работает" : "Пул остановлен";
+        TxtHead.Text = running ? "Подключение работает" : "Подключение остановлено";
 
         int port = service ? App.Settings.LocalPort : proxy.Port;
         TxtSummary.Text = running
             ? $"http://127.0.0.1:{port}/v1 · доступно ключей: {available} из {App.Settings.Keys.Count}"
-            : "Локальный прокси не запущен. Откройте TokenHub и запустите его.";
+            : "Локальное подключение не запущено. Откройте TokenHub и запустите его.";
 
         KeyList.Children.Clear();
         foreach (var key in App.Settings.Keys)

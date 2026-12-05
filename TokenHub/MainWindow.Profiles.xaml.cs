@@ -302,7 +302,7 @@ public partial class MainWindow
         App.Settings.KeyStrategy = tag;
         SettingsStore.Save(App.Settings);
         RefreshStats();
-        Journal($"Стратегия выбора ключа: {StrategyName(tag)}", Kind.Ok);
+        Journal($"Переключение ключей: {StrategyName(tag)}", Kind.Ok);
     }
 
     private void Cooldown_Changed(object sender, TextChangedEventArgs e)

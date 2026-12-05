@@ -278,7 +278,7 @@ public partial class MainWindow
         }
         else
         {
-            strategy.Append("локальный прокси не запущен");
+            strategy.Append("подключение не запущено");
         }
 
         if (TxtStrategy is not null)

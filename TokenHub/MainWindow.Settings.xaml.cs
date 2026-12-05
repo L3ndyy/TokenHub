@@ -168,6 +168,9 @@ public partial class MainWindow
 
     // ---------------------------------------------------------------- local state
 
+    /// <summary>Last relay check outcome; null until the user has run a check.</summary>
+    private bool? _proxyOk;
+
     private void RefreshLocalState()
     {
         int oc = Launcher.OpenCodeRunningCount();
@@ -178,6 +181,52 @@ public partial class MainWindow
             : $"Процессов: {oc}";
 
         RefreshModeText();
+        RefreshHomeHero();
+    }
+
+    /// <summary>The one-line answer on the home page: fine, needs attention, or ready to start.</summary>
+    private void RefreshHomeHero()
+    {
+        if (TxtHomeHero is null || TxtHomeHeroDetail is null || HeroDot is null)
+        {
+            return;
+        }
+
+        bool running = Launcher.OpenCodeRunningCount() > 0;
+        bool panelOk = string.IsNullOrWhiteSpace(PanelClient.LastError);
+
+        string title;
+        string detail;
+        Kind kind;
+
+        if (!panelOk)
+        {
+            title = "Нужно внимание";
+            detail = "Нет связи с панелью — проверьте интернет";
+            kind = Kind.Fail;
+        }
+        else if (_proxyOk == false)
+        {
+            title = "Нужно внимание";
+            detail = "Подключение не отвечает — откройте «Настройки → Диагностика»";
+            kind = Kind.Fail;
+        }
+        else if (running)
+        {
+            title = "Всё работает";
+            detail = "OpenCode запущен, подключение активно";
+            kind = Kind.Ok;
+        }
+        else
+        {
+            title = "Готово к запуску";
+            detail = "OpenCode ещё не запущен — нажмите «Открыть OpenCode»";
+            kind = Kind.Unknown;
+        }
+
+        Dot(HeroDot, kind);
+        TxtHomeHero.Text = title;
+        TxtHomeHeroDetail.Text = detail;
     }
 
     private void RefreshModeText()
@@ -193,11 +242,11 @@ public partial class MainWindow
         else if (current.Contains("127.0.0.1", StringComparison.OrdinalIgnoreCase)
                  || current.Contains("localhost", StringComparison.OrdinalIgnoreCase))
         {
-            mode = "Через локальный пул ключей — переключение идёт без перезапуска.";
+            mode = "Через локальное подключение — переключение идёт без перезапуска.";
         }
         else if (current.Contains("/api/proxy/", StringComparison.OrdinalIgnoreCase))
         {
-            mode = "Открыт через прокси — регион не важен.";
+            mode = "Открыт через подключение — регион не важен.";
         }
         else if (current.Contains(settings.Upstream, StringComparison.OrdinalIgnoreCase))
         {
@@ -215,7 +264,7 @@ public partial class MainWindow
     private async Task CheckAllAsync()
     {
         Busy(true);
-        Status("Проверяю соединение и прокси...", Kind.Busy);
+        Status("Проверяю соединение и подключение...", Kind.Busy);
 
         var settings = App.Settings;
 
@@ -223,13 +272,15 @@ public partial class MainWindow
         HomeProxyStatus.Text = "Проверка...";
 
         var health = await Probes.ProxyHealthAsync(settings);
+        _proxyOk = health.Ok;
         SetDot(DotProxy, health.Ok ? Kind.Ok : Kind.Fail);
         HomeProxyStatus.Text = health.Ok ? "Работает" : "Не отвечает";
         HomeProxyDetail.Text = health.Ok ? "Защищённый маршрут активен" : health.Detail;
+        RefreshHomeHero();
 
         Busy(false);
         Status(
-            health.Ok ? "Прокси отвечает" : "Прокси не отвечает — смотрите вкладку «Сеть и прокси»",
+            health.Ok ? "Подключение отвечает" : "Подключение не отвечает — смотрите раздел «Подключение»",
             health.Ok ? Kind.Ok : Kind.Fail);
     }
 
@@ -277,12 +328,14 @@ public partial class MainWindow
     private async void CheckProxy_Click(object sender, RoutedEventArgs e)
     {
         Busy(true);
-        Status("Проверяю прокси…", Kind.Busy);
+        Status("Проверяю подключение…", Kind.Busy);
         var result = await Probes.ProxyHealthAsync(App.Settings);
         LogCheck(result);
+        _proxyOk = result.Ok;
         SetDot(DotProxy, result.Ok ? Kind.Ok : Kind.Fail);
         HomeProxyStatus.Text = result.Ok ? "Работает" : "Не отвечает";
         HomeProxyDetail.Text = result.Ok ? "Защищённый маршрут активен" : result.Detail;
+        RefreshHomeHero();
         Busy(false);
         Status(result.Summary, result.Ok ? Kind.Ok : Kind.Fail);
     }
