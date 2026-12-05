@@ -223,6 +223,48 @@ export async function clearAccessKeyExpiry(formData) {
   revalidatePath("/admin");
 }
 
+/** Выпускает новый ключ доступа вместо текущего и присылает его администратору в Telegram. */
+export async function rotateAccessKey(formData) {
+  await requireAdmin();
+
+  const id = text(formData, "id", 40);
+  const rows = await query(
+    `select label from access_keys where id = $1 and deleted_at is null`,
+    [id],
+  );
+  if (!rows.length) {
+    redirect("/admin?section=accounts");
+  }
+
+  const key = newAccessKey();
+  await query(
+    `update access_keys set key_hash = $2, hint = $3, key_cipher = $4 where id = $1`,
+    [id, hashAccessKey(key), key.slice(-4), encryptSecret(key)],
+  );
+  await audit("ключ перевыпущен", rows[0].label);
+
+  const token = process.env.TELEGRAM_BOT_TOKEN ?? "";
+  const admin = Number(process.env.TELEGRAM_ADMIN_ID ?? "0");
+  if (token && admin) {
+    try {
+      await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          chat_id: admin,
+          text: `<b>Ключ перевыпущен</b>\n«${rows[0].label}»\n<code>${key}</code>\nПередайте клиенту.`,
+          parse_mode: "HTML",
+        }),
+      });
+    } catch {
+      // The key is already rotated; the bot message is a convenience, not the audit trail.
+    }
+  }
+
+  revalidatePath("/admin");
+  redirect("/admin?section=accounts");
+}
+
 // ---------------------------------------------------------------- api keys
 
 export async function toggleApiKey(formData) {

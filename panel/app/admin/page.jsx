@@ -20,6 +20,7 @@ import {
   login,
   logout,
   restoreAccessKey,
+  rotateAccessKey,
   saveAccessKey,
   saveMessage,
   savePoolKey,
@@ -313,6 +314,10 @@ export default async function AdminPage({ searchParams }) {
             </button>
           </form>
         </div>
+        <p className="hint" style={{ marginTop: 8, marginBottom: 0 }}>
+          Аватар и описание бота ставятся вручную: @BotFather → /setuserpic →
+          @T0kenHub_bot → <span className="mono">panel/public/tokenhub-avatar.png</span>.
+        </p>
       </div>
 
       {botStatus && (
@@ -418,6 +423,16 @@ export default async function AdminPage({ searchParams }) {
                     <input type="hidden" name="id" value={row.id} />
                     <button className="danger" type="submit">
                       Удалить
+                    </button>
+                  </form>{" "}
+                  <form
+                    className="inline"
+                    action={rotateAccessKey}
+                    title="Новый ключ взамен текущего; приходит администратору в Telegram"
+                  >
+                    <input type="hidden" name="id" value={row.id} />
+                    <button className="ghost" type="submit">
+                      Перевыпустить
                     </button>
                   </form>
                 </td>

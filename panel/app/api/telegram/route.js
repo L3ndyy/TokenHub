@@ -1,5 +1,6 @@
 import { hashAccessKey, newAccessKey, query } from "../../../lib/db";
 import { decryptSecret, encryptSecret, keyHint } from "../../../lib/secrets";
+import { esc, money, dateText, dayCount } from "../../../lib/messages";
 
 // Telegram admin bot for the panel. Telegram calls this webhook; every update is checked
 // against the shared secret header and the single admin user id, so a stranger who finds
@@ -25,12 +26,6 @@ async function telegram(method, payload) {
 }
 
 const keyboard = (rows) => ({ inline_keyboard: rows });
-
-const esc = (value) =>
-  String(value ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
 
 function reply(chatId, text, rows) {
   return telegram("sendMessage", {
@@ -224,8 +219,67 @@ async function configValue(key, fallback) {
   return rows[0]?.value || fallback;
 }
 
-const money = (row) =>
-  `${row.amount}${row.kopecks ? `,${String(row.kopecks).padStart(2, "0")}` : ""} ₽`;
+/** Тарифы: "30:690,90:1800,365:5990" — дни:цена. Первый — базовый (по умолчанию). */
+const plansList = async () => {
+  const raw = (await configValue("plans", "30:690,90:1800,365:5990")).trim();
+  return raw
+    .split(",")
+    .map((pair) => {
+      const [days, price] = pair.split(":").map((n) => Number.parseInt(n, 10));
+      return { days: Math.max(1, days || 30), price: Math.max(1, price || 690) };
+    })
+    .filter((p) => Number.isFinite(p.days) && Number.isFinite(p.price));
+};
+
+const planPrice = async (days) =>
+  (await plansList()).find((p) => p.days === days)?.price ?? null;
+
+/** Client applies a promo code to their last pending order. */
+async function applyPromo(chatId, code) {
+  const value = String(code ?? "").trim();
+  if (!value) {
+    return reply(chatId, "Формат: <code>/promo КОД</code>");
+  }
+
+  const promo = (
+    await query(
+      `select id, code, discount_pct, max_uses, used, expires_at
+         from promo_codes
+        where upper(code) = upper($1)
+          and (max_uses is null or used < max_uses)
+          and (expires_at is null or expires_at > now())
+        limit 1`,
+      [value],
+    )
+  )[0];
+
+  if (!promo) {
+    return reply(chatId, "Промокод не найден, истёк или уже использован.");
+  }
+
+  const payment = (
+    await query(
+      `select id, amount, kopecks, days, status from payments
+        where telegram_id = $1 and status = 'pending'
+        order by created_at desc limit 1`,
+      [chatId],
+    )
+  )[0];
+
+  if (!payment) {
+    return reply(chatId, "Сначала создайте заказ кнопкой «Продлить», затем отправьте промокод.");
+  }
+
+  const discounted = Math.max(1, Math.round((payment.amount * (100 - promo.discount_pct)) / 100));
+  await query(
+    `update payments set amount = $2, promo_code = $3, discount_pct = $4 where id = $1`,
+    [payment.id, discounted, promo.code, promo.discount_pct],
+  );
+
+  return reply(chatId, `<b>Промокод применён</b>\nСкидка ${promo.discount_pct}%. Новая сумма: <b>${discounted},${String(payment.kopecks).padStart(2, "0")} ₽</b>.`, [
+    [{ text: "Я оплатил", callback_data: `c:paid:${payment.id}` }],
+  ]);
+}
 
 /** A renewal order: the same account gets extra days instead of a brand-new key. */
 async function createRenewal(chatId, accessKeyId) {
@@ -356,6 +410,12 @@ async function confirmPayment(chatId, id) {
     return reply(chatId, "Заказ не найден или уже обработан.");
   }
 
+  if (payment.promo_code) {
+    await query(`update promo_codes set used = used + 1 where upper(code) = upper($1)`, [
+      payment.promo_code,
+    ]);
+  }
+
   // A renewal extends the account that is already in use; nothing new to send.
   if (payment.renew_access_key_id) {
     await query(
@@ -451,15 +511,45 @@ const clientTag = (from) => (from?.username ? `@${from.username}` : "без user
 
 const clientLabel = (from) => `${clientName(from)}${from?.username ? ` (@${from.username})` : ""}`;
 
-const dayCount = (until) => {
-  if (!until) {
-    return null;
+/** Создаёт или обновляет промокод: /promo КОД СКИДКА% [ЛИМИТ] [ДНЕЙ_ДЕЙСТВИЯ] */
+async function adminPromo(chatId, rest) {
+  const parts = String(rest ?? "").trim().split(/\s+/).filter(Boolean);
+  const code = (parts[0] ?? "").toUpperCase();
+  const discount = Math.min(90, Math.max(1, Number.parseInt(parts[1] ?? "0", 10) || 0));
+  const uses = parts[2] ? Math.max(1, Number.parseInt(parts[2], 10)) : null;
+  const validDays = parts[3] ? Math.max(1, Number.parseInt(parts[3], 10)) : null;
+  if (!code || !discount) {
+    return reply(chatId, "Формат: <code>/promo КОД СКИДКА% [ЛИМИТ] [ДНЕЙ]</code>\nНапример: <code>/promo WIN10 10 50 30</code>");
   }
-  return Math.ceil((new Date(until).getTime() - Date.now()) / 86400000);
-};
 
-const dateText = (value) =>
-  value ? new Date(value).toLocaleDateString("ru-RU") : "";
+  await query(
+    `insert into promo_codes (code, discount_pct, max_uses, expires_at)
+     values ($1, $2, $3, $4)
+     on conflict (upper(code)) do update
+        set discount_pct = excluded.discount_pct, max_uses = excluded.max_uses, expires_at = excluded.expires_at`,
+    [code, discount, uses, validDays ? new Date(Date.now() + validDays * 86400000).toISOString() : null],
+  );
+  await query(`insert into audit (action, detail) values ('промокод', $1)`, [`${code} ${discount}%`]);
+  return reply(chatId, `Промокод <b>${code}</b>: скидка ${discount}%${uses ? `, лимит ${uses}` : ""}${validDays ? `, ${validDays} дн.` : ""}.`);
+}
+
+/** Задаёт тарифы: /setplans 30:690,90:1800,365:5990 */
+async function adminPlans(chatId, rest) {
+  const value = String(rest ?? "").trim();
+  const pairs = value.split(",").map((pair) => pair.split(":").map((n) => Number.parseInt(n, 10)));
+  const valid = pairs.every(([d, p]) => Number.isInteger(d) && d > 0 && Number.isInteger(p) && p > 0);
+  if (!valid) {
+    return reply(chatId, "Формат: <code>/setplans 30:690,90:1800,365:5990</code> (дни:цена)");
+  }
+
+  await query(
+    `insert into config (key, value) values ('plans', $1)
+     on conflict (key) do update set value = excluded.value`,
+    [value],
+  );
+  await query(`insert into audit (action, detail) values ('тарифы', $1)`, [value]);
+  return reply(chatId, `Тарифы сохранены: <code>${value}</code>`);
+}
 
 /** The account this Telegram chat owns, if any. */
 async function clientAccount(chatId) {
@@ -539,13 +629,21 @@ async function clientHome(chatId, messageId, from) {
     lastLine +
     historyText;
 
-  const buttons = [
-    [{ text: `Продлить · ${price} ₽`, callback_data: `c:buy:${days}` }],
-    [{ text: `Ещё 90 дней · ${Math.round((price * 90) / days)} ₽`, callback_data: "c:buy:90" }],
+  const buttons = [];
+  const plans = await plansList();
+  if (plans.length > 0) {
+    buttons.push(
+      plans.map((p) => ({
+        text: `${p.days} дн. · ${p.price} ₽`,
+        callback_data: `c:buy:${p.days}`,
+      })),
+    );
+  }
+  buttons.push(
     [{ text: "У меня другой ключ", callback_data: "c:link" }],
     [{ text: "🌐 Визитка и профиль", web_app: { url: WEBAPP_URL } }],
     [{ text: "❓ Помощь", callback_data: "c:help" }],
-  ];
+  );
 
   if (messageId) {
     await edit(chatId, messageId, text, buttons);
@@ -662,7 +760,8 @@ async function clientBuy(chatId, from, daysWanted) {
   const basePrice = Number.parseInt(await configValue("price", "690"), 10);
   const baseDays = Math.max(1, Number.parseInt(await configValue("days", "30"), 10));
   const days = Math.max(1, Number.parseInt(daysWanted || String(baseDays), 10));
-  const amount = Math.max(1, Math.round((basePrice * days) / baseDays));
+  const exact = await planPrice(days);
+  const amount = exact ?? Math.max(1, Math.round((basePrice * days) / baseDays));
   const kopecks = Math.floor(Math.random() * 99) + 1;
   const label = account?.label || clientLabel(from);
   const link = await paymentLink();
@@ -692,7 +791,8 @@ async function clientBuy(chatId, from, daysWanted) {
       (link
         ? `Переведите ровно эту сумму:\n${esc(link)}\n\n`
         : `Ссылку на оплату пришлёт администратор.\n\n`) +
-      `После перевода я подтвержу оплату — ключ или продление придёт в этот чат.`,
+      `После перевода я подтвержу оплату — ключ или продление придёт в этот чат.\n\n` +
+      `Есть промокод? Отправьте <code>/promo КОД</code>.`,
     [
       [{ text: "Я оплатил", callback_data: `c:paid:${paymentId}` }],
       [{ text: "Мой доступ", callback_data: "c:home" }],
@@ -1266,6 +1366,12 @@ async function handleMessage(message) {
   }
   if (text.startsWith("/addkey")) {
     return addPoolKey(chatId, text.slice("/addkey".length));
+  }
+  if (text.startsWith("/promo")) {
+    return adminPromo(chatId, text.slice("/promo".length));
+  }
+  if (text.startsWith("/setplans")) {
+    return adminPlans(chatId, text.slice("/setplans".length));
   }
   if (text.startsWith("/find")) {
     return searchAccounts(chatId, text.slice("/find".length));

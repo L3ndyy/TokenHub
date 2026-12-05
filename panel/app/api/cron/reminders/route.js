@@ -32,6 +32,16 @@ export async function GET(request) {
     return Response.json({ ok: false, error: "bot_not_configured" }, { status: 503 });
   }
 
+  // Daily usage snapshot for the charts: what each access key served, stored as a
+  // cumulative counter; the analytics page computes day-over-day deltas from it.
+  await query(
+    `insert into usage_daily (day, access_key_id, requests, failures)
+     select current_date, access_key_id, requests_total, failures_total
+       from key_assignments
+     on conflict (day, access_key_id) do update
+        set requests = excluded.requests, failures = excluded.failures`,
+  );
+
   // Days are counted on the calendar, not in hours: "ends today" must include a term that
   // runs out at 23:00.
   const rows = await query(

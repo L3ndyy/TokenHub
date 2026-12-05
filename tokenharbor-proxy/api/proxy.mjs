@@ -109,6 +109,15 @@ export default {
       return await forward(request, panelOrigin, path, params);
     }
 
+    // The Web App's own CSS/JS chunks and the tiny public status probe live on the panel
+    // too. /_next is what makes /app render styled and interactive from Russia.
+    if (path === '/status' || path === '/status/') {
+      return json({ ok: true, service: 'tokenhub-relay', time: new Date().toISOString() });
+    }
+    if (path.startsWith('/_next/')) {
+      return await forward(request, panelOrigin, path, params);
+    }
+
     // The Web App verifies its profile here (initData vs bot token). It is the only
     // panel API exposed without a secret, and it answers nothing without valid initData.
     if (path === '/api/telegram/webapp' || path.startsWith('/api/telegram/webapp/')) {

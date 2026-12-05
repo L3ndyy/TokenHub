@@ -62,7 +62,30 @@ export async function GET(request) {
       limit 10`,
   );
 
+  const revenue7 = (
+    await query(
+      `select coalesce(sum(amount + kopecks / 100.0), 0)::float as total, count(*)::int as n
+         from payments where status = 'paid' and paid_at > now() - interval '7 days'`,
+    )
+  )[0];
+  const revenue30 = (
+    await query(
+      `select coalesce(sum(amount + kopecks / 100.0), 0)::float as total, count(*)::int as n
+         from payments where status = 'paid' and paid_at > now() - interval '30 days'`,
+    )
+  )[0];
+  const active = (
+    await query(
+      `select count(*)::int as n from access_keys
+        where deleted_at is null and enabled and (valid_until is null or valid_until > now())`,
+    )
+  )[0].n;
+
   const lines = [];
+  lines.push(
+    `<b>Выручка</b>: 7 дн. ${revenue7.total.toLocaleString("ru-RU")} ₽ (${revenue7.n}) · ` +
+      `30 дн. ${revenue30.total.toLocaleString("ru-RU")} ₽ (${revenue30.n}) · активных ${active}`,
+  );
   if (offline.length) {
     lines.push(`<b>Не выходили на связь сутки</b>: ${offline.length}`);
     for (const row of offline.slice(0, 10)) {
