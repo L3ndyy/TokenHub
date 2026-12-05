@@ -102,6 +102,13 @@ export default {
 
     let path = rawPath.startsWith('/') ? rawPath : `/${rawPath}`;
 
+    // The Telegram Web App ("визитка + профиль") is public: Russian clients cannot
+    // reach *.vercel.app, so it lives on this host under /app without a secret. The
+    // profile data still needs valid initData, verified by the panel.
+    if (path === '/app' || path.startsWith('/app/')) {
+      return await forward(request, panelOrigin, path, params);
+    }
+
     if (secrets.length) {
       const matched = secrets.find(
         (value) => path === `/${value}` || path.startsWith(`/${value}/`),
@@ -110,13 +117,6 @@ export default {
         return new Response('Not found', { status: 404 });
       }
       path = path.slice(matched.length + 1) || '/';
-    }
-
-    // The Telegram Web App ("визитка + профиль") is public: Russian clients cannot
-    // reach *.vercel.app, so it lives on this host under /app without a secret. The
-    // profile data still needs valid initData, verified by the panel.
-    if (path === '/app' || path.startsWith('/app/')) {
-      return await forward(request, panelOrigin, path, params);
     }
 
     if (path === '/health') {
