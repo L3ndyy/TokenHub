@@ -109,6 +109,12 @@ export default {
       return await forward(request, panelOrigin, path, params);
     }
 
+    // The Web App verifies its profile here (initData vs bot token). It is the only
+    // panel API exposed without a secret, and it answers nothing without valid initData.
+    if (path === '/api/telegram/webapp' || path.startsWith('/api/telegram/webapp/')) {
+      return await forward(request, panelOrigin, path, params);
+    }
+
     if (secrets.length) {
       const matched = secrets.find(
         (value) => path === `/${value}` || path.startsWith(`/${value}/`),
