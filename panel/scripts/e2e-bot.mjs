@@ -123,6 +123,7 @@ if (supportWebhook) {
     }).then((r) => r.status);
 
   console.log("\nподдержка:");
+  const supBase = 970000 + (Date.now() % 5000); // уникальные update_id на каждый прогон
   await db2.connect();
   try {
     await db2.query(`delete from support_tickets where user_chat_id = $1`, [supportChat]);
@@ -134,8 +135,8 @@ if (supportWebhook) {
 
     await ok("вопрос создаёт тикет", async () => {
       assert.equal(
-        await postS(update(960001, "message", {
-          message_id: 9601, from: cFrom, chat: { id: supportChat, type: "private" }, date: 1796500000, text: "help",
+        await postS(update(supBase, "message", {
+          message_id: supBase + 1000, from: cFrom, chat: { id: supportChat, type: "private" }, date: 1796500000, text: "help",
         })),
         200,
       );
@@ -145,16 +146,16 @@ if (supportWebhook) {
 
     await ok("«Ответить» → ответ уходит клиенту, тикет answered", async () => {
       assert.equal(
-        await postS(update(960002, "callback_query", {
-          id: "c9602", from: aFrom,
-          message: { message_id: 9602, chat: { id: adminChat, type: "private" }, date: 1796500000 },
+        await postS(update(supBase + 1, "callback_query", {
+          id: `c${supBase + 1}`, from: aFrom,
+          message: { message_id: supBase + 1001, chat: { id: adminChat, type: "private" }, date: 1796500000 },
           data: `s:reply:${supportChat}`,
         })),
         200,
       );
       assert.equal(
-        await postS(update(960003, "message", {
-          message_id: 9603, from: aFrom, chat: { id: adminChat, type: "private" }, date: 1796500000, text: "answer",
+        await postS(update(supBase + 2, "message", {
+          message_id: supBase + 1002, from: aFrom, chat: { id: adminChat, type: "private" }, date: 1796500000, text: "answer",
         })),
         200,
       );
@@ -166,6 +167,7 @@ if (supportWebhook) {
   } finally {
     await db2.query(`delete from support_tickets where user_chat_id = $1`, [supportChat]);
     await db2.query(`delete from config where key = 'support_replying_to'`);
+    await db2.query(`delete from processed_updates where update_id between $1 and $2`, [supBase, supBase + 2]);
     await db2.end();
   }
 }
