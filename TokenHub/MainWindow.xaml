@@ -218,7 +218,7 @@
                 </StackPanel>
 
                 <ScrollViewer x:Name="ContentHost" Grid.Column="1" VerticalScrollBarVisibility="Auto" Padding="0,6,20,14">
-                    <Grid MaxWidth="860" HorizontalAlignment="Left">
+                    <Grid MaxWidth="860">
 
                         <!-- ============ HOME ============ -->
                         <StackPanel x:Name="PanelHome" Margin="18,10,0,0">
