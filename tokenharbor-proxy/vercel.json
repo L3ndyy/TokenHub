@@ -14,6 +14,10 @@
     {
       "source": "/app(.*)",
       "destination": "/api/proxy?__p=/app$1"
+    },
+    {
+      "source": "/api/telegram/webapp(.*)",
+      "destination": "/api/proxy?__p=/api/telegram/webapp$1"
     }
   ]
 }
