@@ -230,13 +230,18 @@ public partial class MainWindow
 
         if (!string.IsNullOrWhiteSpace(PanelClient.LastError))
         {
-            TxtPanelSync.Text = "Панель: " + PanelClient.LastError;
+            // Только при проблеме и одной строкой: подробности — в «Диагностике».
+            TxtPanelSync.Text = "Панель: нет связи";
+            TxtPanelSync.ToolTip = PanelClient.LastError;
+            TxtPanelSync.Visibility = Visibility.Visible;
             return;
         }
 
         TxtPanelSync.Text = PanelClient.LastSyncUtc is DateTime at
             ? $"Панель: обновлено в {at.ToLocalTime():HH:mm:ss}"
             : "Панель: ещё не синхронизировалась";
+        TxtPanelSync.ToolTip = null;
+        TxtPanelSync.Visibility = Visibility.Collapsed;
     }
 
     private void UnlockIfNeeded()

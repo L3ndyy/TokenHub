@@ -59,16 +59,30 @@ export default {
     const upstreamOrigin = (env.UPSTREAM_ORIGIN || "https://tokenharbor.ai").replace(/\/+$/, "");
     const nvidiaOrigin = (env.NVIDIA_ORIGIN || "https://integrate.api.nvidia.com").replace(/\/+$/, "");
     const panelOrigin = (env.PANEL_ORIGIN || "https://tokenhub-panel.vercel.app").replace(/\/+$/, "");
-    const secrets = [env.PROXY_SECRET || "", env.PROXY_SECRET_PREVIOUS || ""]
-      .map((value) => value.trim())
-      .filter(Boolean);
-
     const url = new URL(request.url);
     let path = url.pathname;
+
+    // Старые приложения хранят базу с хвостом /api/proxy (формат Vercel-релея).
+    // Принимаем оба вида: /api/proxy/<секрет>/... и /<секрет>/...
+    if (path === "/api/proxy") {
+      path = "/";
+    } else if (path.startsWith("/api/proxy/")) {
+      path = path.slice("/api/proxy".length);
+    }
 
     if (path === "/status" || path === "/status/") {
       return json({ ok: true, service: "tokenhub-relay-cf", time: new Date().toISOString() });
     }
+
+    // Секреты: PROXY_SECRET + все из PROXY_SECRET_PREVIOUS (можно перечислять через запятую/пробел),
+    // чтобы приложения со старым адресом продолжали работать сразу после ротации.
+    const previous = String(env.PROXY_SECRET_PREVIOUS || "")
+      .split(/[,;\s]+/)
+      .map((value) => value.trim())
+      .filter(Boolean);
+    const secrets = [env.PROXY_SECRET || "", ...previous]
+      .map((value) => value.trim())
+      .filter(Boolean);
 
     // Публичные маршруты (без секрета) — на панель.
     if (
