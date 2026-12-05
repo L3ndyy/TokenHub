@@ -509,19 +509,6 @@ public partial class MainWindow
 
     private void ProfileSupport_Click(object sender, RoutedEventArgs e) => AccessRenew_Click(sender, e);
 
-    /// <summary>Jumps to the diagnostics card in Settings and brings it into view.</summary>
-    private void ProfileDiagnostics_Click(object sender, RoutedEventArgs e)
-    {
-        NavSettings.IsChecked = true;
-        Dispatcher.BeginInvoke(
-            new Action(() =>
-            {
-                RenderDiagnostics();
-                SecDiagnostics.BringIntoView();
-            }),
-            DispatcherPriority.Loaded);
-    }
-
     private void DismissUpdateBanner_Click(object sender, RoutedEventArgs e) =>
         UpdateBanner.Visibility = Visibility.Collapsed;
 

@@ -303,7 +303,7 @@
                                                    Text="" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                                                    ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
                                         <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                                            <Button Style="{StaticResource AccentButton}" Content="Проверить" Click="CheckProxy_Click" />
+                                            <Button Style="{StaticResource SubtleButton}" Content="Проверить" Click="CheckProxy_Click" />
                                             <Button Style="{StaticResource SubtleButton}" Content="Обновить"
                                                     Margin="8,0,0,0" Click="PanelSync_Click" />
                                         </StackPanel>
@@ -959,42 +959,12 @@
                                     </StackPanel>
                                 </Border>
                             </Grid>
-
-                            <Border Style="{StaticResource Card}" Margin="0,16,0,0">
-                                <StackPanel>
-                                    <TextBlock Text="Быстрые действия" Style="{StaticResource CardTitle}" />
-                                    <WrapPanel Margin="0,12,0,0">
-                                        <Button Style="{StaticResource SubtleButton}" Content="Открыть бота"
-                                                Margin="0,0,8,8" Click="AccessRenew_Click" />
-                                        <Button Style="{StaticResource SubtleButton}" Content="Журнал событий"
-                                                Margin="0,0,8,8" Click="OpenJournal_Click" />
-                                        <Button Style="{StaticResource SubtleButton}" Content="Диагностика"
-                                                Margin="0,0,8,8" Tag="SecDiagnostics" Click="ProfileDiagnostics_Click" />
-                                        <Button Style="{StaticResource SubtleButton}" Content="Папка TokenHub"
-                                                Margin="0,0,8,8" Click="OpenHubFolder_Click" />
-                                    </WrapPanel>
-                                </StackPanel>
-                            </Border>
                         </StackPanel>
 
                         <!-- ============ SETTINGS ============ -->
                         <StackPanel x:Name="PanelSettings" Margin="18,10,0,0" Visibility="Collapsed">
                             <TextBlock Text="Настройки" Style="{StaticResource Title}" />
                             <TextBlock Style="{StaticResource Subtitle}" Text="Внешний вид и поведение" />
-
-                            <!-- anchor row: a long settings page gets a short table of contents -->
-                            <WrapPanel Margin="0,14,0,0">
-                                <Button Style="{StaticResource SubtleButton}" Content="Тема" Tag="SecLook" Margin="0,0,8,8" Click="SettingsAnchor_Click" />
-                                <Button Style="{StaticResource SubtleButton}" Content="Запуск" Tag="SecStartup" Margin="0,0,8,8" Click="SettingsAnchor_Click" />
-                                <Button Style="{StaticResource SubtleButton}" Content="Модель" Tag="SecModel" Margin="0,0,8,8" Click="SettingsAnchor_Click" />
-                                <Button Style="{StaticResource SubtleButton}" Content="Профили" Tag="SecProfiles" Margin="0,0,8,8" Click="SettingsAnchor_Click" />
-                                <Button Style="{StaticResource SubtleButton}" Content="Копия" Tag="SecBackup" Margin="0,0,8,8" Click="SettingsAnchor_Click" />
-                                <Button Style="{StaticResource SubtleButton}" Content="Сброс" Tag="SecMaintenance" Margin="0,0,8,8" Click="SettingsAnchor_Click" />
-                                <Button Style="{StaticResource SubtleButton}" Content="Диагностика" Tag="SecDiagnostics" Margin="0,0,8,8" Click="SettingsAnchor_Click" />
-                                <Button Style="{StaticResource SubtleButton}" Content="Помощь" Tag="SecHelp" Margin="0,0,8,8" Click="SettingsAnchor_Click" />
-                                <Button Style="{StaticResource SubtleButton}" Content="Файлы" Tag="SecPaths" Margin="0,0,8,8" Click="SettingsAnchor_Click" />
-                                <Button Style="{StaticResource SubtleButton}" Content="Действия" Tag="SecActions" Margin="0,0,8,8" Click="SettingsAnchor_Click" />
-                            </WrapPanel>
 
                                                         <Border x:Name="SecActions" Style="{StaticResource Card}" Margin="0,18,0,0">
                                 <StackPanel>
@@ -1101,7 +1071,7 @@
                                              FontFamily="Cascadia Mono, Consolas" FontSize="12"
                                              AutomationProperties.Name="Отчёт диагностики" />
                                     <WrapPanel Margin="0,12,0,0">
-                                        <Button Style="{StaticResource AccentButton}" Content="Обновить отчёт"
+                                        <Button Style="{StaticResource SubtleButton}" Content="Обновить отчёт"
                                                 Margin="0,0,8,8" Click="DiagRefresh_Click" />
                                         <Button Style="{StaticResource SubtleButton}" Content="Проверить связь"
                                                 Margin="0,0,8,8" Click="CheckAll_Click" />
