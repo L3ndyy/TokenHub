@@ -1,13 +1,16 @@
 import { query } from "../../../../lib/db";
 
-// Бот поддержки: клиенты пишут сюда, сообщения приходят администратору с кнопкой
-// «Ответить», и ответ уходит клиенту из того же чата. Отдельный токен (SUPPORT_BOT_TOKEN),
-// отдельная очередь update_id (bot = 'support').
+// Бот поддержки: клиент пишет → вопрос уходит администратору (с быстрыми действиями),
+// ответ администратора приходит клиенту. История — в support_tickets. Клиенту ничего не
+// отправляется автоматически: отвечает сам администратор.
 export const dynamic = "force-dynamic";
 
 const TOKEN = process.env.SUPPORT_BOT_TOKEN ?? "";
 const SECRET = process.env.SUPPORT_WEBHOOK_SECRET ?? "";
 const ADMIN = Number(process.env.TELEGRAM_ADMIN_ID ?? "0");
+
+// Веб-приложение ("визитка и профиль") — через доступный в РФ релей.
+const WEBAPP_URL = (process.env.WEBAPP_URL || "https://th.postroenie.online/app").trim();
 
 const esc = (value) =>
   String(value ?? "")
@@ -17,13 +20,22 @@ const esc = (value) =>
 
 const keyboard = (rows) => ({ inline_keyboard: rows });
 
-async function telegram(method, payload) {
+async function telegram(method, payload, attempt = 1) {
   const response = await fetch(`https://api.telegram.org/bot${TOKEN}/${method}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(payload),
   });
-  return response.json().catch(() => ({}));
+  const result = await response.json().catch(() => ({}));
+
+  // Telegram throttles bots at ~30 messages/s and answers 429 with Retry-After.
+  if (!result.ok && result.error_code === 429 && attempt < 4) {
+    const wait = Math.max(1, Math.min(15, Number(result.parameters?.retry_after) || 1)) * 1000;
+    await new Promise((resolve) => setTimeout(resolve, wait));
+    return telegram(method, payload, attempt + 1);
+  }
+
+  return result;
 }
 
 const send = (chatId, text, rows) =>
@@ -37,6 +49,14 @@ const send = (chatId, text, rows) =>
 
 const clientName = (from) =>
   [from?.first_name, from?.last_name].filter(Boolean).join(" ").trim() || "Клиент";
+
+const clientTag = (from) => (from?.username ? `@${from.username}` : "без username");
+
+const TEMPLATES = {
+  key: "Здравствуйте! Ключ доступа выдаётся в панели. Вставьте его в TokenHub на экране активации — он начинается с <code>thub_</code>.",
+  pay: "Здравствуйте! Для оплаты нажмите «Продлить» в боте, переведите сумму с копейками и нажмите «Я оплатил». После подтверждения доступ придёт в этот чат.",
+  deadline: "Здравствуйте! Срок доступа продлевается кнопкой «Продлить» в боте — после оплаты он продлится автоматически.",
+};
 
 async function replyingTo() {
   const rows = await query(`select value from config where key = 'support_replying_to'`);
@@ -55,16 +75,64 @@ async function clearReplyingTo() {
   await query(`delete from config where key = 'support_replying_to'`);
 }
 
+/** Открывает тикет по клиенту и возвращает его. */
+async function touchTicket(chatId, name, text) {
+  const rows = await query(
+    `insert into support_tickets (user_chat_id, user_name, status, subject, last_message_at)
+     values ($1, $2, 'open', $3, now())`,
+    [chatId, name.slice(0, 120), String(text ?? "").slice(0, 200)],
+  );
+  await query(
+    `update support_tickets
+        set status = 'open', last_message_at = now()
+      where user_chat_id = $1`,
+    [chatId],
+  );
+  return (
+    await query(`select id, status from support_tickets where user_chat_id = $1 order by id desc limit 1`, [chatId])
+  )[0];
+}
+
+async function markAnswered(chatId) {
+  await query(
+    `update support_tickets set status = 'answered', answered_at = now(), last_message_at = now()
+      where user_chat_id = $1 and status in ('open', 'answered')`,
+    [chatId],
+  );
+}
+
 async function handleAdminMessage(message) {
   const chatId = message.chat?.id;
   const text = String(message.text ?? "").trim();
+
   if (!text) {
     return;
   }
 
   if (text === "/cancel" || text === "/start") {
     await clearReplyingTo();
-    return send(chatId, "Режим ответа клиенту снят. Под сообщением клиента жмите «Ответить».");
+    return send(chatId, "Режим ответа снят. Под сообщением клиента — «Ответить», «Готово» или шаблон.");
+  }
+
+  if (text.startsWith("/tickets")) {
+    const rows = await query(
+      `select user_chat_id, user_name, status, last_message_at from support_tickets
+        where status <> 'resolved'
+        order by last_message_at desc limit 12`,
+    );
+    const lines = rows.length
+      ? rows
+          .map((r) => {
+            const status = r.status === "open" ? "🟠" : "🟡";
+            return `${status} ${esc(r.user_name)} · ${new Date(r.last_message_at).toLocaleString("ru-RU", { hour: "2-digit", minute: "2-digit" })}`;
+          })
+          .join("\n")
+      : "Открытых вопросов нет.";
+    return send(
+      chatId,
+      `<b>Открытые вопросы</b>\n${lines}\n\nПод сообщением клиента — быстрые действия.`,
+      [[{ text: "« Меню", callback_data: "s:menu" }]],
+    );
   }
 
   const user = await replyingTo();
@@ -78,13 +146,25 @@ async function handleAdminMessage(message) {
     [[{ text: "Написать ещё", callback_data: "s:again" }]],
   );
   await clearReplyingTo();
+  await markAnswered(user);
   await query(`insert into audit (action, detail) values ('ответ клиенту', $1)`, [String(user)]);
-  await send(chatId, `Ответ отправлен клиенту. Чтобы ответить ещё раз — нажмите «Ответить» под его сообщением.`);
+  await send(
+    chatId,
+    `Отправлено клиенту. Шаблоны: [🪄 Ключ], [🪄 Оплата], [🪄 Сроки].`,
+    [
+      [
+        { text: "🪄 Шаблон: ключ", callback_data: "s:tpl:key" },
+        { text: "🪄 Оплата", callback_data: "s:tpl:pay" },
+        { text: "🪄 Сроки", callback_data: "s:tpl:deadline" },
+      ],
+    ],
+  );
 }
 
 async function handleAdminCallback(callback) {
   const chatId = callback.message?.chat?.id;
   const data = String(callback.data ?? "");
+
   if (data.startsWith("s:reply:")) {
     const user = Number(data.slice("s:reply:".length));
     if (!user) {
@@ -93,11 +173,52 @@ async function handleAdminCallback(callback) {
     await setReplyingTo(user);
     return send(
       chatId,
-      "Напишите ответ одним сообщением — он уйдёт клиенту как «Token Hub — поддержка». /cancel — отменить.",
+      "Напишите ответ одним сообщением — он уйдёт клиенту как «Token Hub — поддержка». /cancel — отменить. Шаблон можно вставить кнопками ниже.",
+      [
+        [
+          { text: "🪄 Ключ", callback_data: "s:tpl:key" },
+          { text: "🪄 Оплата", callback_data: "s:tpl:pay" },
+          { text: "🪄 Сроки", callback_data: "s:tpl:deadline" },
+        ],
+      ],
     );
   }
+
+  if (data.startsWith("s:tpl:")) {
+    const key = data.slice("s:tpl:".length);
+    const text = TEMPLATES[key];
+    if (!text) {
+      return;
+    }
+    const user = await replyingTo();
+    if (!user) {
+      return send(chatId, "Сначала нажмите «Ответить» под сообщением клиента.");
+    }
+    await send(user, `<b>Token Hub — поддержка</b>\n\n${text}`, [
+      [{ text: "Написать ещё", callback_data: "s:again" }],
+    ]);
+    await clearReplyingTo();
+    await markAnswered(user);
+    await query(`insert into audit (action, detail) values ('ответ шаблоном', $1)`, [String(user)]);
+    return send(chatId, "Шаблон отправлен клиенту.");
+  }
+
+  if (data.startsWith("s:done:")) {
+    const user = Number(data.slice("s:done:".length));
+    await query(
+      `update support_tickets set status = 'resolved' where user_chat_id = $1 and status <> 'resolved'`,
+      [user],
+    );
+    await query(`insert into audit (action, detail) values ('вопрос решён', $1)`, [String(user)]);
+    return send(chatId, "Вопрос отмечен решённым.");
+  }
+
+  if (data === "s:menu") {
+    return send(chatId, "Бот поддержки: клиенты пишут — вы отвечаете. /tickets — открытые вопросы.");
+  }
+
   if (data === "s:again") {
-    return send(chatId, "Откройте бота поддержки и напишите новый вопрос.");
+    // Кнопка «Написать ещё» у клиента: просто подсказка, сам вопрос придёт новым сообщением.
   }
 }
 
@@ -148,32 +269,49 @@ export async function POST(request) {
       return Response.json({ ok: true });
     }
 
-    // Клиент: принять вопрос и переслать администратору с кнопкой ответа.
     const message = update.message;
-    if (!message || !message.chat?.id) {
+    const chatId = message?.chat?.id;
+    if (!chatId) {
       return Response.json({ ok: true });
     }
+
+    const name = clientName(from);
     const text = String(message.text ?? "").trim();
-    if (!text) {
-      return Response.json({ ok: true });
+
+    await touchTicket(chatId, name, text || (message.caption ?? "вложение"));
+
+    const replyButtons = [
+      [
+        { text: "✉️ Ответить", callback_data: `s:reply:${chatId}` },
+        { text: "✅ Готово", callback_data: `s:done:${chatId}` },
+      ],
+      [
+        { text: "🌐 Визитка клиента", web_app: { url: WEBAPP_URL } },
+        { text: "🪄 Шаблон", callback_data: `s:tpl:key` },
+      ],
+    ];
+
+    if (text) {
+      await send(
+        ADMIN,
+        `<b>📨 Вопрос</b>\n${esc(name)} (${esc(clientTag(from))})\n` +
+          `<a href="tg://user?id=${chatId}">открыть профиль</a>\n\n${esc(text)}`,
+        replyButtons,
+      );
+    } else if (message.photo?.length) {
+      await send(ADMIN, `<b>📷 Фото</b>\n${esc(name)} (${esc(clientTag(from))})${message.caption ? `\n\n${esc(message.caption)}` : ""}`, replyButtons);
+      await telegram("forwardMessage", { chat_id: ADMIN, from_chat_id: chatId, message_id: message.message_id });
+    } else if (message.document) {
+      await send(ADMIN, `<b>📄 Документ</b>\n${esc(name)} (${esc(clientTag(from))})\n${esc(message.document.file_name ?? "")}`, replyButtons);
+      await telegram("forwardMessage", { chat_id: ADMIN, from_chat_id: chatId, message_id: message.message_id });
+    } else if (message.voice || message.audio || message.video) {
+      const kind = message.voice ? "🎙 Голосовое" : message.audio ? "🎵 Аудио" : "🎬 Видео";
+      await send(ADMIN, `<b>${kind}</b>\n${esc(name)} (${esc(clientTag(from))})`, replyButtons);
+      await telegram("forwardMessage", { chat_id: ADMIN, from_chat_id: chatId, message_id: message.message_id });
     }
-
-    await send(
-      message.chat.id,
-      "<b>Спасибо!</b> Ваше сообщение передано в поддержку. Ответим в ближайшее время.",
-    );
-
-    await send(
-      ADMIN,
-      `<b>📨 Вопрос в поддержку</b>\n` +
-        `${esc(clientName(from))}${from.username ? ` (@${from.username})` : ""}\n` +
-        `<a href="tg://user?id=${message.chat.id}">написать</a>\n\n` +
-        `${esc(text)}`,
-      [[{ text: "✉️ Ответить", callback_data: `s:reply:${message.chat.id}` }]],
-    );
 
     await query(`insert into audit (action, detail) values ('вопрос в поддержку', $1)`, [
-      `${clientName(from)}${from.username ? ` @${from.username}` : ""}: ${text.slice(0, 120)}`,
+      `${name}${from.username ? ` @${from.username}` : ""}: ${(text || "вложение").slice(0, 120)}`,
     ]);
   } catch (error) {
     const chatId = update.message?.chat?.id ?? update.callback_query?.message?.chat?.id;

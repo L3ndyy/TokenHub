@@ -106,6 +106,15 @@ export default async function AnalyticsPage({ searchParams }) {
     )
   )[0];
 
+  const support = (
+    await query(
+      `select count(*) filter (where status = 'open')::int as open,
+              count(*) filter (where answered_at is not null and answered_at > now() - interval '30 days')::int as answered,
+              coalesce(avg(extract(epoch from (answered_at - created_at)) / 60), 0)::float as avg_min
+         from support_tickets`,
+    )
+  )[0];
+
   const created = (
     await query(
       `select count(*)::int as n from access_keys
@@ -267,6 +276,17 @@ export default async function AnalyticsPage({ searchParams }) {
           title="Средний срок"
           value={lifetime.avg_days ? `${Math.round(lifetime.avg_days)} дн.` : "—"}
           hint="средний оплаченный период"
+        />
+        <Metric title="Поддержка: открыто" value={String(support.open)} hint="ждут ответа сейчас" />
+        <Metric
+          title="Ответов · 30 дн."
+          value={String(support.answered)}
+          hint="через бота поддержки"
+        />
+        <Metric
+          title="Средний ответ"
+          value={support.avg_min ? `${Math.round(support.avg_min)} мин` : "—"}
+          hint="вопрос → первый ответ"
         />
       </div>
 

@@ -81,6 +81,12 @@ export async function GET(request) {
     )
   )[0].n;
 
+  const staleOrders = await query(
+    `select label, amount, kopecks from payments
+      where status = 'pending' and created_at < now() - interval '1 day'
+      order by created_at limit 10`,
+  );
+
   const lines = [];
   lines.push(
     `<b>Выручка</b>: 7 дн. ${revenue7.total.toLocaleString("ru-RU")} ₽ (${revenue7.n}) · ` +
@@ -90,6 +96,12 @@ export async function GET(request) {
     lines.push(`<b>Не выходили на связь сутки</b>: ${offline.length}`);
     for (const row of offline.slice(0, 10)) {
       lines.push(`· ${row.label} (${row.app_version || "версия ?"})`);
+    }
+  }
+  if (staleOrders.length) {
+    lines.push(`<b>Заказы ждут подтверждения сутки+</b>: ${staleOrders.length}`);
+    for (const row of staleOrders.slice(0, 5)) {
+      lines.push(`· ${row.label} — ${row.amount} ₽`);
     }
   }
   if (soon.length) {
