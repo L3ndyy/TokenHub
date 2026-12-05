@@ -16,6 +16,14 @@
       "destination": "/api/proxy?__p=/app$1"
     },
     {
+      "source": "/_next(.*)",
+      "destination": "/api/proxy?__p=/_next$1"
+    },
+    {
+      "source": "/status(.*)",
+      "destination": "/api/proxy?__p=/status$1"
+    },
+    {
       "source": "/api/telegram/webapp(.*)",
       "destination": "/api/proxy?__p=/api/telegram/webapp$1"
     }

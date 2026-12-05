@@ -21,6 +21,12 @@ export default function Home() {
             Вход для администратора
           </a>
         </p>
+        <p className="hint" style={{ marginTop: 16, marginBottom: 0 }}>
+          Состояние сервиса:{" "}
+          <a href="https://th.postroenie.online/status" target="_blank" rel="noopener noreferrer">
+            th.postroenie.online/status
+          </a>
+        </p>
       </section>
     </main>
   );

@@ -31,6 +31,11 @@ export default function AppPage() {
     let stopped = false;
     const load = () => {
       const tg = window.Telegram?.WebApp;
+      tg?.ready?.();
+      tg?.expand?.();
+      if (tg?.colorScheme) {
+        document.documentElement.dataset.theme = tg.colorScheme;
+      }
       const initData = tg?.initData ?? readInitData();
       fetch("/api/telegram/webapp", {
         method: "POST",

@@ -144,6 +144,37 @@ export default async function AnalyticsPage({ searchParams }) {
       limit 20`,
   );
 
+  const usageDaily = await query(
+    `select ud.day, a.label, ud.requests
+       from usage_daily ud
+       join access_keys a on a.id = ud.access_key_id
+      where ud.day >= current_date - 31
+      order by ud.day`,
+  );
+
+  // Cumulative per account → day-over-day delta, summed across accounts = usage that day.
+  const byAccountDay = new Map(); // "label|day" -> requests
+  for (const row of usageDaily) {
+    byAccountDay.set(`${row.label}|${new Date(row.day).toISOString().slice(0, 10)}`, row.requests);
+  }
+  const usageByDay = new Map();
+  for (const row of usageDaily) {
+    const day = new Date(row.day).toISOString().slice(0, 10);
+    const prevDay = new Date(new Date(day + "T00:00:00Z").getTime() - 86400000).toISOString().slice(0, 10);
+    const today = Number(byAccountDay.get(`${row.label}|${day}`) ?? 0);
+    const yesterday = Number(byAccountDay.get(`${row.label}|${prevDay}`) ?? 0);
+    const delta = Math.max(0, today - yesterday);
+    usageByDay.set(day, (usageByDay.get(day) ?? 0) + delta);
+  }
+  const usageChart = [...usageByDay.entries()]
+    .map(([day, total]) => ({
+      label: day.slice(5).split("-").reverse().join("."),
+      total,
+    }))
+    .filter((row) => row.total > 0)
+    .slice(-30);
+  const usageMax = Math.max(1, ...usageChart.map((row) => row.total));
+
   const paidTotal = revenue.payments > 0 ? revenue.payments : 0;
   const churnBase = active.length + churned.length;
   const churnRate = churnBase > 0 ? (churned.length / churnBase) * 100 : 0;
@@ -322,6 +353,40 @@ export default async function AnalyticsPage({ searchParams }) {
             ))}
           </tbody>
         </table>
+      </section>
+
+      <section>
+        <h2>Расход пула по дням</h2>
+        <p className="hint" style={{ marginTop: -6 }}>
+          Прирост суммарного счётчика запросов по дням. Заполняется ежедневным снимком (cron).
+        </p>
+        {usageChart.length === 0 ? (
+          <p className="hint">Снимки пока не собирались — появятся после первого cron.</p>
+        ) : (
+          <div style={{ display: "grid", gap: 8 }}>
+            {usageChart.map((row) => (
+              <div
+                key={row.label}
+                style={{ display: "grid", gridTemplateColumns: "56px 1fr 110px", alignItems: "center", gap: 10 }}
+              >
+                <span className="mono">{row.label}</span>
+                <div style={{ height: 10, borderRadius: 999, background: "var(--accent-soft)", overflow: "hidden" }}>
+                  <div
+                    style={{
+                      height: "100%",
+                      width: `${Math.max(3, (row.total / usageMax) * 100)}%`,
+                      borderRadius: 999,
+                      background: "var(--accent)",
+                    }}
+                  />
+                </div>
+                <span className="mono" style={{ textAlign: "right" }}>
+                  {row.total.toLocaleString("ru-RU")}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
 
       <section>
