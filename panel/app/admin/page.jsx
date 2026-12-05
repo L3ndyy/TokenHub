@@ -84,6 +84,7 @@ const keyText = (row) => {
 export default async function AdminPage({ searchParams }) {
   const params = await searchParams;
   const admin = await isAdmin();
+  const totpEnabled = Boolean(process.env.ADMIN_TOTP_SECRET);
 
   if (!admin) {
     return (
@@ -101,12 +102,28 @@ export default async function AdminPage({ searchParams }) {
               Пароль администратора
               <input type="password" name="password" autoFocus required />
             </label>
+            {totpEnabled && (
+              <label className="field">
+                Код подтверждения
+                <input name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} />
+              </label>
+            )}
             <button className="primary" type="submit">
               Войти
             </button>
             {params?.error === "password" && (
               <p className="hint" style={{ color: "var(--danger)" }}>
                 Пароль не подошёл.
+              </p>
+            )}
+            {params?.error === "totp" && (
+              <p className="hint" style={{ color: "var(--danger)" }}>
+                Код подтверждения не подошёл.
+              </p>
+            )}
+            {params?.error === "blocked" && (
+              <p className="hint" style={{ color: "var(--danger)" }}>
+                Слишком много неудачных попыток. Подождите 15 минут.
               </p>
             )}
           </form>

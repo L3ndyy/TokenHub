@@ -1,10 +1,11 @@
 "use server";
 
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { hashAccessKey, newAccessKey, query } from "../../lib/db";
 import { encryptSecret, keyHint } from "../../lib/secrets";
+import { verifyTotp } from "../../lib/totp";
 import {
   cookieName,
   isAdmin,
@@ -18,11 +19,49 @@ async function requireAdmin() {
   }
 }
 
+const MaxLoginFails = 5;
+const LoginWindowMinutes = 15;
+
+async function clientIp() {
+  try {
+    const forwarded = String((await headers()).get("x-forwarded-for") ?? "");
+    return forwarded.split(",")[0]?.trim() ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/** Five failed tries in a quarter of an hour lock the door for everyone (and by IP when known). */
+async function loginThrottled(ip) {
+  const rows = await query(
+    `select count(*)::int as n from login_attempts
+      where ok = false and at > now() - make_interval(mins => $1)
+        and ($2 = '' or ip = $2)`,
+    [LoginWindowMinutes, ip],
+  );
+  return (rows[0]?.n ?? 0) >= MaxLoginFails;
+}
+
 export async function login(formData) {
-  if (!passwordMatches(formData.get("password"))) {
-    redirect("/admin?error=password");
+  const ip = await clientIp();
+
+  if (await loginThrottled(ip)) {
+    await audit("вход заблокирован: слишком много попыток", ip || "ip неизвестен");
+    redirect("/admin?error=blocked");
   }
 
+  const passwordOk = passwordMatches(formData.get("password"));
+  const totpSecret = process.env.ADMIN_TOTP_SECRET ?? "";
+  const totpOk = !totpSecret || verifyTotp(totpSecret, String(formData.get("code") ?? ""));
+
+  if (!passwordOk || !totpOk) {
+    await query(`insert into login_attempts (ip, ok) values ($1, false)`, [ip]);
+    await audit("неудачный вход", `${ip || "ip неизвестен"}${totpSecret ? " · 2FA" : ""}`);
+    redirect(`/admin?error=${!passwordOk ? "password" : "totp"}`);
+  }
+
+  await query(`delete from login_attempts where ok = false`);
+  await audit("вход в панель", ip || "ip неизвестен");
   (await cookies()).set(sessionCookie());
   redirect("/admin");
 }
