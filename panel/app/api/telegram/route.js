@@ -54,24 +54,73 @@ async function edit(chatId, messageId, text, rows) {
   }
 }
 
+/// One place that "replaces the pressed message when possible, otherwise replies" — the
+/// rule that keeps the chat free of a new message per button press.
+async function answer(chatId, messageId, text, rows) {
+  if (messageId) {
+    const result = await telegram("editMessageText", {
+      chat_id: chatId,
+      message_id: messageId,
+      text,
+      parse_mode: "HTML",
+      disable_web_page_preview: true,
+      ...(rows ? { reply_markup: keyboard(rows) } : {}),
+    });
+    if (result?.ok) {
+      return true;
+    }
+  }
+
+  await reply(chatId, text, rows);
+  return false;
+}
+
 const menuRows = [
   [{ text: "👤 Аккаунты", callback_data: "accs" }, { text: "🗄 Хранилище", callback_data: "pool" }],
   [{ text: "📊 Статистика", callback_data: "stats" }, { text: "🔄 Версии", callback_data: "vers" }],
   [{ text: "💰 Оплаты", callback_data: "pay" }, { text: "✉️ Сообщение всем", callback_data: "msg" }],
 ];
 
-async function mainMenu(chatId) {
+async function mainMenu(chatId, messageId) {
+  const caption = "<b>Token Hub</b>\nУправление панелью";
+
+  // A return to the menu edits the message the person is looking at (photo caption when
+  // it is the banner, text otherwise) instead of stacking another message per press.
+  if (messageId) {
+    const cap = await telegram("editMessageCaption", {
+      chat_id: chatId,
+      message_id: messageId,
+      caption,
+      parse_mode: "HTML",
+      reply_markup: keyboard(menuRows),
+    });
+    if (cap?.ok) {
+      return;
+    }
+
+    const text = await telegram("editMessageText", {
+      chat_id: chatId,
+      message_id: messageId,
+      text: caption,
+      parse_mode: "HTML",
+      reply_markup: keyboard(menuRows),
+    });
+    if (text?.ok) {
+      return;
+    }
+  }
+
   const photo = await telegram("sendPhoto", {
     chat_id: chatId,
     photo: `${PANEL_URL}/tokenhub-banner.png`,
-    caption: "<b>Token Hub</b>\nУправление панелью",
+    caption,
     parse_mode: "HTML",
     reply_markup: keyboard(menuRows),
   });
 
   if (!photo?.ok) {
     // A blocked or missing banner must never hide the controls.
-    await reply(chatId, "<b>Token Hub</b>\nУправление панелью", menuRows);
+    await reply(chatId, caption, menuRows);
   }
 }
 
@@ -403,11 +452,11 @@ async function createOrder(chatId, args) {
   );
 }
 
-async function confirmPayment(chatId, id) {
+async function confirmPayment(chatId, messageId, id) {
   const rows = await query(`select * from payments where id = $1 and status = 'pending'`, [id]);
   const payment = rows[0];
   if (!payment) {
-    return reply(chatId, "Заказ не найден или уже обработан.");
+    return answer(chatId, messageId, "Заказ не найден или уже обработан.");
   }
 
   if (payment.promo_code) {
@@ -443,8 +492,9 @@ async function confirmPayment(chatId, id) {
       );
     }
 
-    await reply(
+    await answer(
       chatId,
+      messageId,
       `<b>Продлено</b>: ${esc(account[0]?.label ?? "")} до ${until}.\n` +
         (account[0]?.telegram_id ? "Клиент уведомлён в Telegram.\n" : "") +
         `Чек: «Мой налог» → ${money(payment)}.`,
@@ -484,8 +534,9 @@ async function confirmPayment(chatId, id) {
     );
   }
 
-  await reply(
+  await answer(
     chatId,
+    messageId,
     `<b>Оплата подтверждена</b>: ${esc(payment.label)} · ${money(payment)}\n` +
       (payment.telegram_id
         ? "Ключ автоматически отправлен клиенту в Telegram.\n\n"
@@ -669,9 +720,10 @@ async function clientDeleteData(chatId) {
 }
 
 /** Short offline answers to the questions the bot gets most. */
-async function clientHelp(chatId) {
-  return reply(
+async function clientHelp(chatId, messageId) {
+  return answer(
     chatId,
+    messageId,
     "<b>Помощь</b>\n" +
       "• <b>Как подключить?</b> Скопируйте ключ <code>thub_…</code> из этого чата и вставьте в TokenHub на экране активации.\n" +
       "• <b>Как продлить?</b> «Мой доступ» → «Продлить», переведите сумму с копейками и нажмите «Я оплатил».\n" +
@@ -685,7 +737,7 @@ async function clientHelp(chatId) {
   );
 }
 
-async function clientHistory(chatId) {
+async function clientHistory(chatId, messageId) {
   const rows = await query(
     `select amount, kopecks, days, status, created_at, paid_at
        from payments where telegram_id = $1
@@ -704,7 +756,7 @@ async function clientHistory(chatId) {
         .join("\n")
     : "<b>История оплат</b>\nПока пусто.";
 
-  return reply(chatId, text, [[{ text: "« Мой доступ", callback_data: "c:home" }]]);
+  return answer(chatId, messageId, text, [[{ text: "« Мой доступ", callback_data: "c:home" }]]);
 }
 
 /** A client sends their existing key: remember the chat so renewals and notices reach it. */
@@ -816,7 +868,7 @@ async function clientBuy(chatId, from, daysWanted) {
 }
 
 /** The client says the transfer is done: put it in front of the administrator with one tap. */
-async function clientPaid(chatId, from, paymentId) {
+async function clientPaid(chatId, messageId, from, paymentId) {
   const rows = await query(
     `select id, label, amount, kopecks, days, status, renew_access_key_id
        from payments where id = $1 and telegram_id = $2`,
@@ -824,25 +876,27 @@ async function clientPaid(chatId, from, paymentId) {
   );
   const payment = rows[0];
   if (!payment) {
-    return reply(chatId, "Заказ не найден. Создайте его заново кнопкой «Продлить».", [
+    return answer(chatId, messageId, "Заказ не найден. Создайте его заново кнопкой «Продлить».", [
       [{ text: "« Мой доступ", callback_data: "c:home" }],
     ]);
   }
 
   if (payment.status === "paid") {
-    return reply(chatId, "Эта оплата уже подтверждена — доступ продлён.", [
+    return answer(chatId, messageId, "Эта оплата уже подтверждена — доступ продлён.", [
       [{ text: "Мой доступ", callback_data: "c:home" }],
     ]);
   }
 
   if (payment.status !== "pending") {
-    return reply(chatId, "Этот заказ отменён. Создайте новый кнопкой «Продлить».", [
+    return answer(chatId, messageId, "Этот заказ отменён. Создайте новый кнопкой «Продлить».", [
       [{ text: "« Мой доступ", callback_data: "c:home" }],
     ]);
   }
 
-  await reply(
+  // Заказ помечается как "оплачивается" прямо на том же сообщении — без нового спама.
+  await answer(
     chatId,
+    messageId,
     "<b>Спасибо!</b> Проверяю оплату — подтверждение и ключ придут в этот чат.",
     [[{ text: "Мой доступ", callback_data: "c:home" }]],
   );
@@ -876,22 +930,24 @@ async function handleClientCallback(callback) {
     return clientHome(chatId, messageId, callback.from);
   }
   if (data === "c:link") {
-    return reply(
+    return answer(
       chatId,
+      messageId,
       "Пришлите ваш ключ доступа одним сообщением — он начинается с <code>thub_</code>.\n" +
         "После этого оплата и продление будут приходить в этот чат.",
       [[{ text: "« Назад", callback_data: "c:home" }]],
     );
   }
   if (data === "c:hist") {
-    return clientHistory(chatId);
+    return clientHistory(chatId, messageId);
   }
   if (data === "c:help") {
-    return clientHelp(chatId);
+    return clientHelp(chatId, messageId);
   }
   if (data === "c:delete") {
-    return reply(
+    return answer(
       chatId,
+      messageId,
       "<b>Удалить мои данные?</b>\n" +
         "Telegram будет отвязан от аккаунтов, а история оплат — обезличена. Ключ продолжит работать.",
       [
@@ -904,7 +960,7 @@ async function handleClientCallback(callback) {
     return clientDeleteData(chatId);
   }
   if (data.startsWith("c:paid:")) {
-    return clientPaid(chatId, callback.from, data.slice("c:paid:".length));
+    return clientPaid(chatId, messageId, callback.from, data.slice("c:paid:".length));
   }
   if (data.startsWith("c:buy:")) {
     return clientBuy(chatId, callback.from, data.slice("c:buy:".length));
@@ -937,7 +993,7 @@ async function handleClientMessage(message) {
   return clientHome(chatId, null, message.from);
 }
 
-async function showKey(chatId, id) {
+async function showKey(chatId, id, messageId) {
   const rows = await query(
     `select label, key_cipher, hint, enabled, valid_until, telegram_id, created_at, last_seen_at
        from access_keys where id = $1 and deleted_at is null`,
@@ -990,8 +1046,9 @@ async function showKey(chatId, id) {
   ]);
   buttons.push([{ text: "« Аккаунты", callback_data: "accs" }]);
 
-  await reply(
+  await answer(
     chatId,
+    messageId,
     `<b>${esc(row.label)}</b> (${row.enabled ? "включён" : "выключен"})\n` +
       `<code>${plain || `…${row.hint}`}</code>\n${until}\n` +
       (row.telegram_id ? "Telegram: привязан\n" : "") +
@@ -1001,7 +1058,7 @@ async function showKey(chatId, id) {
   );
 }
 
-async function showPoolKey(chatId, id) {
+async function showPoolKey(chatId, id, messageId) {
   const rows = await query(
     `select label, provider, hint, enabled, daily_limit, models, expires_at,
             (select count(*) from key_assignments x where x.pool_key_id = p.id)::int as assigned
@@ -1018,8 +1075,9 @@ async function showPoolKey(chatId, id) {
     row.expires_at ? `до ${new Date(row.expires_at).toLocaleDateString("ru-RU")}` : null,
   ].filter(Boolean).join(" · ") || "без ограничений";
 
-  return reply(
+  return answer(
     chatId,
+    messageId,
     `<b>${esc(row.label)}</b> ••••${row.hint}\n${row.provider} · ${row.enabled ? "включён" : "выключен"}\nВыдан: ${row.assigned}\n${limits}`,
     [
       [
@@ -1134,7 +1192,7 @@ async function handleCallback(callback) {
   const [area, action, a, b] = data.split(":");
 
   if (data === "menu") {
-    return mainMenu(chatId);
+    return mainMenu(chatId, messageId);
   }
   if (data === "accs") {
     return sendAccounts(chatId, messageId);
@@ -1149,28 +1207,29 @@ async function handleCallback(callback) {
     return sendVersions(chatId, messageId);
   }
   if (data === "msg") {
-    return reply(chatId, "Отправьте: <code>/msg текст сообщения</code> — увидят все приложения.");
+    return answer(chatId, messageId, "Отправьте: <code>/msg текст сообщения</code> — увидят все приложения.");
   }
   if (data === "pay") {
     return sendPayments(chatId, messageId);
   }
   if (data === "pay:new") {
-    return reply(
+    return answer(
       chatId,
+      messageId,
       "Отправьте: <code>/order Имя | 690 | 30</code> — имя, сумма, дней доступа.\n" +
         "Ссылку на сбор задайте: <code>/setlink https://...</code>",
     );
   }
   if (data === "acc:new") {
-    return reply(chatId, "Отправьте: <code>/newacc Название</code> — бот выдаст ключ доступа.");
+    return answer(chatId, messageId, "Отправьте: <code>/newacc Название</code> — бот выдаст ключ доступа.");
   }
   if (data === "pool:new") {
-    return reply(chatId, "Отправьте: <code>/addkey Название | thk_ключ</code>");
+    return answer(chatId, messageId, "Отправьте: <code>/addkey Название | thk_ключ</code>");
   }
 
   if (area === "pay") {
     if (action === "ok") {
-      return confirmPayment(chatId, a);
+      return confirmPayment(chatId, messageId, a);
     }
     if (action === "no") {
       return cancelPayment(chatId, messageId, a);
@@ -1179,7 +1238,7 @@ async function handleCallback(callback) {
 
   if (area === "acc") {
     if (action === "key") {
-      return showKey(chatId, a);
+      return showKey(chatId, a, messageId);
     }
     if (action === "msg") {
       const rows = await query(
@@ -1231,18 +1290,18 @@ async function handleCallback(callback) {
           where id = $1`,
         [a, days],
       );
-      return showKey(chatId, a);
+      return showKey(chatId, a, messageId);
     }
     if (action === "renew") {
       return createRenewal(chatId, a);
     }
     if (action === "unlink") {
       await query(`update access_keys set telegram_id = null where id = $1`, [a]);
-      return showKey(chatId, a);
+      return showKey(chatId, a, messageId);
     }
     if (action === "block") {
       await query(`update access_keys set enabled = not enabled where id = $1`, [a]);
-      return showKey(chatId, a);
+      return showKey(chatId, a, messageId);
     }
     if (action === "hist") {
       const rows = await query(
@@ -1261,7 +1320,7 @@ async function handleCallback(callback) {
             })
             .join("\n")
         : "Оплат не было.";
-      return reply(chatId, `<b>История оплат</b>\n${text}`, [
+      return answer(chatId, messageId, `<b>История оплат</b>\n${text}`, [
         [{ text: "« К аккаунту", callback_data: `acc:key:${a}` }],
       ]);
     }
@@ -1277,12 +1336,12 @@ async function handleCallback(callback) {
 
   if (area === "pool") {
     if (action === "info") {
-      return showPoolKey(chatId, a);
+      return showPoolKey(chatId, a, messageId);
     }
     if (action === "limit") {
       const limit = Math.max(0, Number.parseInt(b || "0", 10) || 0);
       await query(`update private.key_pool set daily_limit = $2 where id = $1`, [a, limit]);
-      return showPoolKey(chatId, a);
+      return showPoolKey(chatId, a, messageId);
     }
     if (action === "toggle") {
       await query(`update private.key_pool set enabled = not enabled where id = $1`, [a]);
@@ -1427,8 +1486,8 @@ export async function POST(request) {
   const updateId = Number(update.update_id ?? 0);
   if (Number.isFinite(updateId) && updateId > 0) {
     const claimed = await query(
-      `insert into processed_updates (update_id) values ($1)
-       on conflict (update_id) do nothing returning update_id`,
+      `insert into processed_updates (update_id, bot) values ($1, 'main')
+       on conflict (update_id, bot) do nothing returning update_id`,
       [updateId],
     );
     if (!claimed.length) {
