@@ -591,6 +591,35 @@ const clientTag = (from) => (from?.username ? `@${from.username}` : "без user
 
 const clientLabel = (from) => `${clientName(from)}${from?.username ? ` (@${from.username})` : ""}`;
 
+/** Меняет адрес релея в панели: /proxy https://домен /api/proxy СЕКРЕТ. Приложения
+    подхватят новый адрес при следующем синке; после этого переустановите вебхуки ботов. */
+async function adminProxy(chatId, rest) {
+  const parts = String(rest ?? "").trim().split(/\s+/).filter(Boolean);
+  const base = parts[0] ?? "";
+  const secret = parts[1] ?? "";
+  if (!/^https?:\/\/.+/.test(base) || !secret) {
+    return reply(chatId, "Формат: <code>/proxy https://домен/api/proxy СЕКРЕТ</code>");
+  }
+
+  await query(
+    `insert into config (key, value) values ('proxy_base', $1)
+     on conflict (key) do update set value = excluded.value`,
+    [base.replace(/\/+$/, "")],
+  );
+  await query(
+    `insert into config (key, value) values ('proxy_secret', $1)
+     on conflict (key) do update set value = excluded.value`,
+    [encryptSecret(secret)],
+  );
+  await query(`insert into audit (action, detail) values ('релей обновлён', $1)`, [base]);
+  return reply(
+    chatId,
+    "Адрес релея обновлён.\n" +
+      "1. Приложения подхватят его при следующем синке (до 10 секунд).\n" +
+      "2. Переустановите вебхуки: главный — setup?key=…, поддержка — support/setup?key=…",
+  );
+}
+
 /** Создаёт или обновляет промокод: /promo КОД СКИДКА% [ЛИМИТ] [ДНЕЙ_ДЕЙСТВИЯ] */
 async function adminPromo(chatId, rest) {
   const parts = String(rest ?? "").trim().split(/\s+/).filter(Boolean);
@@ -1506,6 +1535,9 @@ async function handleMessage(message) {
   }
   if (text.startsWith("/promo")) {
     return adminPromo(chatId, text.slice("/promo".length));
+  }
+  if (text.startsWith("/proxy")) {
+    return adminProxy(chatId, text.slice("/proxy".length));
   }
   if (text.startsWith("/setplans")) {
     return adminPlans(chatId, text.slice("/setplans".length));
