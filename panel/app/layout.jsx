@@ -4,6 +4,7 @@ import "./globals.css";
 export const metadata = {
   title: "Token Hub — панель",
   description: "Управление доступом, ключами, сообщениями и скиллами Token Hub",
+  robots: { index: false, follow: false },
 };
 
 export default async function RootLayout({ children }) {
