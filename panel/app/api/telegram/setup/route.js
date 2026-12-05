@@ -142,6 +142,22 @@ export async function GET(request) {
   const meResponse = await fetch(`${API}/getMe`);
   const me = await meResponse.json().catch(() => ({}));
 
+  // Menu button opens the Telegram Web App ("визитка и профиль") instead of the keyboard.
+  let menuButton = null;
+  try {
+    const webappUrl = (process.env.WEBAPP_URL || "https://th.postroenie.online/app").trim();
+    const set = await fetch(`${API}/setChatMenuButton`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        menu_button: { type: "web_app", text: "Профиль", web_app: { url: webappUrl } },
+      }),
+    });
+    menuButton = await set.json().catch(() => ({}));
+  } catch (error) {
+    menuButton = { ok: false, error: String(error?.message ?? error) };
+  }
+
   // A test message proves the bot can actually write to the administrator, which the
   // webhook response alone does not.
   let test = null;
@@ -161,5 +177,5 @@ export async function GET(request) {
 
   const brand = url.searchParams.get("brand") === "1" ? await setBrand() : undefined;
 
-  return NextResponse.json({ ok: Boolean(result.ok), webhook: target, telegram: result, commands, me, test, brand });
+  return NextResponse.json({ ok: Boolean(result.ok), webhook: target, telegram: result, commands, me, test, brand, menuButton });
 }
