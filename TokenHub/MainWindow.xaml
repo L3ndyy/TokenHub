@@ -299,16 +299,18 @@
                                             <TextBlock Text="Подключение" Style="{StaticResource CardTitle}" />
                                         </DockPanel>
                                         <TextBlock x:Name="HomeProxyStatus" Style="{StaticResource Body}" Margin="0,8,0,0" Text="Проверка…" />
-                                        <TextBlock x:Name="HomeProxyDetail" Style="{StaticResource Caption}" Margin="0,4,0,0" Text="" />
-                                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                            <TextBlock x:Name="TxtPanelSync" Style="{StaticResource Caption}"
-                                                       VerticalAlignment="Center" Text="Панель: ещё не синхронизировалась" />
-                                            <Button Style="{StaticResource SubtleButton}" Content="Обновить"
-                                                    Margin="10,0,0,0" Click="PanelSync_Click" />
-                                        </StackPanel>
+                                        <TextBlock x:Name="HomeProxyDetail" Style="{StaticResource Caption}" Margin="0,4,0,0"
+                                                   Text="" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                                   ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
                                         <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                                             <Button Style="{StaticResource AccentButton}" Content="Проверить" Click="CheckProxy_Click" />
+                                            <Button Style="{StaticResource SubtleButton}" Content="Обновить"
+                                                    Margin="8,0,0,0" Click="PanelSync_Click" />
                                         </StackPanel>
+                                        <TextBlock x:Name="TxtPanelSync" Style="{StaticResource Caption}"
+                                                   Margin="0,8,0,0" Visibility="Collapsed"
+                                                   Text="Панель: ещё не синхронизировалась"
+                                                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                                     </StackPanel>
                                 </Border>
 

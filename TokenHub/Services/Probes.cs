@@ -72,18 +72,20 @@ public static class Probes
             int code = (int)response.StatusCode;
             string body = await response.Content.ReadAsStringAsync();
 
-            string detail = Trim(body);
-            if (code == 401 || code == 403)
-            {
-                detail = RegionHint(body) ?? detail;
-            }
+            string detail = code == 404
+                ? "Адрес устарел — нажмите «Обновить»"
+                : code >= 500
+                    ? "Сервер временно недоступен"
+                    : code == 401 || code == 403
+                        ? RegionHint(body) ?? "Сервер отклонил запрос"
+                        : Trim(body);
 
             bool ok = requireOk ? code == 200 : IsHealthy(code);
             return new ProbeResult(ok, $"{label}: HTTP {code}", detail);
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            return new ProbeResult(false, $"{label}: ошибка сети", ex.Message, Network: true);
+            return new ProbeResult(false, $"{label}: ошибка сети", "Нет связи с сервером", Network: true);
         }
     }
 
@@ -108,7 +110,7 @@ public static class Probes
     private static string Trim(string value)
     {
         var compact = value.Replace("\r", " ").Replace("\n", " ").Trim();
-        return compact.Length <= 400 ? compact : compact[..400] + "…";
+        return compact.Length <= 160 ? compact : compact[..160] + "…";
     }
 
 }
