@@ -34,7 +34,7 @@ public partial class FirstRunWindow : Window
         TxtPlan.Text =
             $"OpenCode:   {OpenCodeConfig.FilePath}{Environment.NewLine}" +
             $"Скиллы:     {Skills.Folder}{Environment.NewLine}" +
-            $"Пул ключей: {App.Settings.LocalBaseUrl}{Environment.NewLine}{Environment.NewLine}" +
+            $"Резервные ключи: {App.Settings.LocalBaseUrl}{Environment.NewLine}{Environment.NewLine}" +
             "TokenHub подключит OpenCode к локальному пулу, и ключи будут переключаться без перезапуска.";
 
         // The pool is useless if there is nothing to point at it, so say so up front.

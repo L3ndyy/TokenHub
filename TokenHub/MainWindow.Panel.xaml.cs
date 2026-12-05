@@ -234,6 +234,7 @@ public partial class MainWindow
             TxtPanelSync.Text = "Панель: нет связи";
             TxtPanelSync.ToolTip = PanelClient.LastError;
             TxtPanelSync.Visibility = Visibility.Visible;
+            RefreshHomeHero();
             return;
         }
 
@@ -242,6 +243,7 @@ public partial class MainWindow
             : "Панель: ещё не синхронизировалась";
         TxtPanelSync.ToolTip = null;
         TxtPanelSync.Visibility = Visibility.Collapsed;
+        RefreshHomeHero();
     }
 
     private void UnlockIfNeeded()

@@ -80,7 +80,7 @@
             <Setter Property="BorderBrush" Value="{DynamicResource Br.CardBorder}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="{StaticResource Rad.Lg}" />
-            <Setter Property="Padding" Value="24" />
+            <Setter Property="Padding" Value="20" />
         </Style>
 
         <!-- ============ badges ============ -->

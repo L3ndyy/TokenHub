@@ -177,7 +177,7 @@ internal static class Tray
             AppendMenu(menu, MfString, new IntPtr(CmdOpen), "Открыть TokenHub");
             AppendMenu(menu, MfString, new IntPtr(CmdStatus), "Быстрый статус");
             AppendMenu(menu, MfString, new IntPtr(CmdToday), "Статистика за сегодня");
-            AppendMenu(menu, MfString, new IntPtr(CmdKeysPage), "Ключи и пул");
+            AppendMenu(menu, MfString, new IntPtr(CmdKeysPage), "Резервные ключи");
             AppendMenu(menu, MfSeparator, IntPtr.Zero, string.Empty);
             AppendMenu(menu, MfString, new IntPtr(CmdCheckKeys), "Проверить ключи");
             AppendMenu(menu, MfString, new IntPtr(CmdCheckUpdate), "Проверить обновление");
@@ -185,7 +185,7 @@ internal static class Tray
                 menu,
                 MfString,
                 new IntPtr(CmdToggleProxy),
-                proxyRunning ? "Приостановить прокси" : "Запустить прокси");
+                proxyRunning ? "Приостановить подключение" : "Запустить подключение");
             AppendMenu(menu, MfString, new IntPtr(CmdJournal), "Журнал событий");
             AppendMenu(menu, MfSeparator, IntPtr.Zero, string.Empty);
             // Exiting is always allowed: when no proxy is running there is nothing to
@@ -194,7 +194,7 @@ internal static class Tray
                 menu,
                 MfString,
                 new IntPtr(CmdExit),
-                proxyRunning ? "Выход (прокси остановится)" : "Выход");
+                proxyRunning ? "Выход (подключение остановится)" : "Выход");
 
             GetCursorPos(out var cursor);
             SetForegroundWindow(window);

@@ -142,7 +142,7 @@ public partial class MainWindow
     {
         if (!LocalProxy.Instance.Running)
         {
-            Status("Локальный прокси не запущен", Kind.Fail);
+            Status("Локальное подключение не запущено", Kind.Fail);
             return;
         }
 
