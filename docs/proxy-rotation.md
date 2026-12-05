@@ -27,3 +27,10 @@
 
 Шаг 6 не обязателен для работы, но именно он завершает ротацию: старый секрет
 перестаёт приниматься.
+
+## Переезд на Cloudflare Workers (2026-12)
+- Домен: https://tokenhub-relay.tgws-worker.workers.dev (worker tokenhub-relay, модульный формат).
+- Код: tokenharbor-proxy/cloudflare/worker.mjs + wrangler.toml; секрет PROXY_SECRET задан через wrangler secret put (не в репозитории).
+- В панели config: proxy_base -> CF, proxy_secret -> новый; приложения подхватывают сами (ротация).
+- Вебхук бота поддержки переустановлен на CF; главный бот не менялся (вебхук на панели).
+- Vercel-релей остаётся запасным; снять PROXY_SECRET_PREVIOUS можно после того, как все клиенты синхронизируются.
