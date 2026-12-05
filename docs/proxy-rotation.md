@@ -32,5 +32,7 @@
 - Домен: https://tokenhub-relay.tgws-worker.workers.dev (worker tokenhub-relay, модульный формат).
 - Код: tokenharbor-proxy/cloudflare/worker.mjs + wrangler.toml; секрет PROXY_SECRET задан через wrangler secret put (не в репозитории).
 - В панели config: proxy_base -> CF, proxy_secret -> новый; приложения подхватывают сами (ротация).
+- Worker принимает оба вида пути: `/api/proxy/<секрет>/...` (старый формат Vercel) и `/<секрет>/...` — поэтому уже настроенные приложения работают без переустановки.
+- Проверено из РФ (check-host, 4 узла): `/status` и `/app` нового релея отвечают 200.
 - Вебхук бота поддержки переустановлен на CF; главный бот не менялся (вебхук на панели).
 - Vercel-релей остаётся запасным; снять PROXY_SECRET_PREVIOUS можно после того, как все клиенты синхронизируются.
