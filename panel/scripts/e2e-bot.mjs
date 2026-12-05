@@ -110,6 +110,66 @@ try {
   await db.end();
 }
 
+// ---- поддержка (если указан адрес вебхука бота поддержки вторым аргументом) ----
+const supportWebhook = process.argv[3];
+if (supportWebhook) {
+  const supportChat = 555000555;
+  const db2 = new Client({ connectionString: databaseUrl, ssl: { rejectUnauthorized: false } });
+  const postS = (update) =>
+    fetch(supportWebhook, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": read("SUPPORT_WEBHOOK_SECRET") },
+      body: JSON.stringify(update),
+    }).then((r) => r.status);
+
+  console.log("\nподдержка:");
+  await db2.connect();
+  try {
+    await db2.query(`delete from support_tickets where user_chat_id = $1`, [supportChat]);
+    await db2.query(`delete from config where key = 'support_replying_to'`);
+
+    const cFrom = { id: supportChat, is_bot: false, first_name: "Sup", username: "sup_client" };
+    const aFrom = { id: Number(read("TELEGRAM_ADMIN_ID")), is_bot: false, first_name: "Admin" };
+    const adminChat = Number(read("TELEGRAM_ADMIN_ID"));
+
+    await ok("вопрос создаёт тикет", async () => {
+      assert.equal(
+        await postS(update(960001, "message", {
+          message_id: 9601, from: cFrom, chat: { id: supportChat, type: "private" }, date: 1796500000, text: "help",
+        })),
+        200,
+      );
+      const rows = await db2.query(`select status from support_tickets where user_chat_id = $1`, [supportChat]);
+      assert.equal(rows.rows[0]?.status, "open");
+    });
+
+    await ok("«Ответить» → ответ уходит клиенту, тикет answered", async () => {
+      assert.equal(
+        await postS(update(960002, "callback_query", {
+          id: "c9602", from: aFrom,
+          message: { message_id: 9602, chat: { id: adminChat, type: "private" }, date: 1796500000 },
+          data: `s:reply:${supportChat}`,
+        })),
+        200,
+      );
+      assert.equal(
+        await postS(update(960003, "message", {
+          message_id: 9603, from: aFrom, chat: { id: adminChat, type: "private" }, date: 1796500000, text: "answer",
+        })),
+        200,
+      );
+      const cfg = await db2.query(`select value from config where key = 'support_replying_to'`);
+      assert.equal(cfg.rows.length, 0);
+      const rows = await db2.query(`select status from support_tickets where user_chat_id = $1`, [supportChat]);
+      assert.equal(rows.rows[0]?.status, "answered");
+    });
+  } finally {
+    await db2.query(`delete from support_tickets where user_chat_id = $1`, [supportChat]);
+    await db2.query(`delete from config where key = 'support_replying_to'`);
+    await db2.end();
+  }
+}
+
 if (failures > 0) {
   console.error(`\n${failures} шаг(ов) не прошло`);
   process.exit(1);
