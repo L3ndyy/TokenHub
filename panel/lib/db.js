@@ -1,26 +1,50 @@
 import crypto from "node:crypto";
 import { Pool } from "pg";
+import { getCloudflareContext } from "@opennextjs/cloudflare";
 
-// One pool per lambda; Next.js keeps the module alive between invocations.
-let pool;
-
-export function db() {
-  if (!pool) {
-    pool = new Pool({
-      connectionString: process.env.DATABASE_URL,
-      ssl: { rejectUnauthorized: false },
-      max: 4,
-      idleTimeoutMillis: 10_000,
-      connectionTimeoutMillis: 15_000,
-    });
+/**
+ * Where Postgres lives. On Cloudflare the connection goes through Hyperdrive,
+ * which hands out its own pooled connection string; the real database URL never
+ * reaches the Worker. Locally and on plain Node it is DATABASE_URL.
+ */
+function connection() {
+  try {
+    const { env } = getCloudflareContext();
+    if (env?.HYPERDRIVE?.connectionString) {
+      return { url: env.HYPERDRIVE.connectionString, direct: false };
+    }
+  } catch {
+    // Not running inside a Worker (next dev/build or a Node host): fall through.
   }
 
-  return pool;
+  return { url: process.env.DATABASE_URL, direct: true };
 }
 
+/**
+ * A pool per query. Cloudflare destroys the request's I/O context when the
+ * response is sent, so a socket opened during one request can never be reused
+ * by the next one ("Connection terminated unexpectedly"). Hyperdrive keeps the
+ * real database connections warm; only this short hop is new each time.
+ */
 export async function query(text, params) {
-  const result = await db().query(text, params);
-  return result.rows;
+  const { url, direct } = connection();
+  const pool = new Pool({
+    connectionString: url,
+    // Direct Postgres needs TLS; Hyperdrive already terminates it for us.
+    ...(direct ? { ssl: { rejectUnauthorized: false } } : {}),
+    max: 4,
+    connectionTimeoutMillis: 15_000,
+  });
+
+  try {
+    const result = await pool.query(text, params);
+    return result.rows;
+  } catch (error) {
+    console.error("db-fail", direct ? "direct" : "hyperdrive", error?.code ?? "-", error?.message ?? "-");
+    throw error;
+  } finally {
+    await pool.end().catch(() => {});
+  }
 }
 
 /** Access keys are stored only as a salted hash; the plaintext is shown once. */
