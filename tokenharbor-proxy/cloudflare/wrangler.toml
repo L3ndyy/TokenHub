@@ -1,8 +1,14 @@
 name = "tokenhub-relay"
 main = "worker.mjs"
 compatibility_date = "2024-11-01"
+# Панель живёт в том же зоне workers.dev; без этого флага fetch между воркерами
+# одной зоны Cloudflare обрывает ошибкой 1042.
+compatibility_flags = ["global_fetch_strictly_public"]
 
 [vars]
 UPSTREAM_ORIGIN = "https://tokenharbor.ai"
 NVIDIA_ORIGIN = "https://integrate.api.nvidia.com"
-PANEL_ORIGIN = "https://tokenhub-panel.vercel.app"
+PANEL_ORIGIN = "https://tokenhub-panel.tgws-worker.workers.dev"
+
+[triggers]
+crons = ["0 7 * * *", "0 9 * * *"]

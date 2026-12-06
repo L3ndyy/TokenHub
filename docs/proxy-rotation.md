@@ -47,3 +47,11 @@
   новые активации и оба бота не работают.
 - Варианты: Vercel Pro (снимает блок сразу), переезд панели на Cloudflare Workers
   (OpenNext + Hyperdrive), либо ждать разблокировки.
+
+## Панель переехала на Cloudflare (2026-12-06)
+
+- Панель живёт на `https://tokenhub-panel.tgws-worker.workers.dev` (worker `tokenhub-panel`,
+  OpenNext + Hyperdrive). Релей проксирует на неё `/panel/*` — приложениям обновляться не нужно.
+- Vercel больше не участвует: панель, бот, мини-апп и cron работают на Cloudflare.
+- Runbook: [panel-on-cloudflare.md](panel-on-cloudflare.md).
+
