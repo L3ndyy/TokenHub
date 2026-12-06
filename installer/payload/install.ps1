@@ -29,10 +29,17 @@ Copy-Item (Join-Path $source 'uninstall.ps1') (Join-Path $target 'uninstall.ps1'
 $version = (Get-Item $appExe).VersionInfo.ProductVersion
 if ($version) { $version = $version.Split('+')[0] } else { $version = '1.0.0' }
 
-# Shortcuts: Start menu and desktop.
+# Shortcuts: Start menu and desktop. Windows can move the desktop into OneDrive,
+# so both the reported folder and the plain user profile path are tried.
 $shell = New-Object -ComObject WScript.Shell
 $startMenu = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'
-foreach ($folder in @($startMenu, [Environment]::GetFolderPath('Desktop'))) {
+$desktop = [Environment]::GetFolderPath('Desktop')
+if (-not $desktop) { $desktop = Join-Path $env:USERPROFILE 'Desktop' }
+$folders = @($startMenu, $desktop, (Join-Path $env:USERPROFILE 'Desktop'), (Join-Path $env:USERPROFILE 'OneDrive\Desktop'))
+$seen = @{}
+foreach ($folder in $folders) {
+    if (-not $folder -or $seen[$folder.ToLowerInvariant()]) { continue }
+    $seen[$folder.ToLowerInvariant()] = $true
     try {
         New-Item -ItemType Directory -Force -Path $folder | Out-Null
         $shortcut = $shell.CreateShortcut((Join-Path $folder 'TokenHub.lnk'))
@@ -41,6 +48,7 @@ foreach ($folder in @($startMenu, [Environment]::GetFolderPath('Desktop'))) {
         $shortcut.IconLocation = "$appExe,0"
         $shortcut.Description = 'TokenHub — пул ключей Token Harbor для OpenCode'
         $shortcut.Save()
+        Write-Host "Ярлык: $(Join-Path $folder 'TokenHub.lnk')"
     }
     catch {
         Write-Host "Не удалось создать ярлык в $folder"
@@ -70,10 +78,9 @@ Write-Host "TokenHub $version установлен в $target"
 Write-Host 'Ключи и настройки лежат в %APPDATA%\TokenHub и при удалении сохраняются.'
 Write-Host ''
 
-# Ask instead of always launching, so a scripted install stays quiet.
+# Open the app right away: a fresh install should end with the window on screen,
+# not with a console closing and the person hunting for the shortcut.
 if ([Environment]::UserInteractive) {
-    $answer = Read-Host 'Запустить TokenHub сейчас? (Y/n)'
-    if ($answer -eq '' -or $answer -match '^(y|yes|д|да)$') {
-        Start-Process $appExe
-    }
+    Write-Host 'Открываю TokenHub...'
+    Start-Process $appExe
 }
