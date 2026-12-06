@@ -575,6 +575,18 @@ public partial class MainWindow
 
     private async void AddKey_Click(object sender, RoutedEventArgs e)
     {
+        try
+        {
+            await AddKey_ClickAsync(sender, e);
+        }
+        catch (Exception ex)
+        {
+            Status("Ошибка добавления ключа: " + ex.Message, Kind.Fail);
+        }
+    }
+
+    private async Task AddKey_ClickAsync(object sender, RoutedEventArgs e)
+    {
         string raw = TxtNewKey.Text.Trim();
         bool tokenHarbor = raw.StartsWith("thk_", StringComparison.OrdinalIgnoreCase);
         bool nvidia = raw.StartsWith("nvapi-", StringComparison.OrdinalIgnoreCase);
@@ -619,6 +631,18 @@ public partial class MainWindow
     }
 
     private async void CheckKey_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            await CheckKey_ClickAsync(sender, e);
+        }
+        catch (Exception ex)
+        {
+            Status("Ошибка проверки ключа: " + ex.Message, Kind.Fail);
+        }
+    }
+
+    private async Task CheckKey_ClickAsync(object sender, RoutedEventArgs e)
     {
         if (sender is not Button button || button.Tag is not string id || FindKey(id) is not { } key)
         {
@@ -669,6 +693,17 @@ public partial class MainWindow
             return;
         }
 
+        var answer = MessageBox.Show(
+            $"Удалить ключ «{key.Label}»?\n\nЭто действие нельзя отменить — ключ придётся добавлять заново.",
+            "TokenHub",
+            MessageBoxButton.OKCancel,
+            MessageBoxImage.Warning);
+
+        if (answer != MessageBoxResult.OK)
+        {
+            return;
+        }
+
         App.Settings.Keys.RemoveAll(k => k.Id == id);
         SettingsStore.Save(App.Settings);
         Status("Ключ удалён", Kind.Ok);
@@ -677,11 +712,32 @@ public partial class MainWindow
         RefreshPoolState();
     }
 
-    private async void ApplyPool_Click(object sender, RoutedEventArgs e) =>
-        await ApplyPoolAsync(inform: true);
+    private async void ApplyPool_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            await ApplyPoolAsync(inform: true);
+        }
+        catch (Exception ex)
+        {
+            Status("Не удалось применить пул: " + ex.Message, Kind.Fail);
+        }
+    }
 
     /// <summary>Item 7: one button applies the pool address and restarts OpenCode right away.</summary>
     private async void ApplyPoolRestart_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            await ApplyPoolRestart_ClickAsync(sender, e);
+        }
+        catch (Exception ex)
+        {
+            Status("Не удалось применить пул и перезапустить: " + ex.Message, Kind.Fail);
+        }
+    }
+
+    private async Task ApplyPoolRestart_ClickAsync(object sender, RoutedEventArgs e)
     {
         if (!await ApplyPoolAsync(inform: false))
         {
@@ -704,15 +760,8 @@ public partial class MainWindow
             }
         }
 
-        try
-        {
-            Launcher.RestartOpenCode();
-            Status("OpenCode перезапущен — можно работать", Kind.Ok);
-        }
-        catch (Exception ex)
-        {
-            Status("Не удалось перезапустить OpenCode: " + ex.Message, Kind.Fail);
-        }
+        Launcher.RestartOpenCode();
+        Status("OpenCode перезапущен — можно работать", Kind.Ok);
     }
 
     private async Task<bool> ApplyPoolAsync(bool inform)

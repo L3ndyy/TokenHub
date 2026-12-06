@@ -4,9 +4,14 @@ import { cookies } from "next/headers";
 const COOKIE = "th_admin";
 const TTL = 60 * 60 * 12; // half a day
 
+const sessionSecret = process.env.SESSION_SECRET;
+if (!sessionSecret) {
+  throw new Error("SESSION_SECRET is required for admin session signing");
+}
+
 function sign(payload) {
   return crypto
-    .createHmac("sha256", process.env.SESSION_SECRET ?? "dev")
+    .createHmac("sha256", sessionSecret)
     .update(payload)
     .digest("base64url");
 }

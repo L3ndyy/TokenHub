@@ -548,8 +548,6 @@ public partial class MainWindow : Window
         Show();
         WindowState = WindowState.Normal;
         Activate();
-        Topmost = true;
-        Topmost = false;
         Focus();
 
         // Opening the window is exactly when a fresh note from the panel should be there,
@@ -1011,7 +1009,6 @@ public partial class MainWindow : Window
             Status("Не удалось запустить OpenCode: " + ex.Message, Kind.Fail);
         }
 
-        Thread.Sleep(700);
         RefreshLocalState();
     }
 

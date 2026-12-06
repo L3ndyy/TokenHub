@@ -290,6 +290,20 @@ public partial class MainWindow
 
     private async void CheckUpdate_Click(object sender, RoutedEventArgs e)
     {
+        try
+        {
+            await CheckUpdate_ClickAsync(sender, e);
+        }
+        catch (Exception ex)
+        {
+            Busy(false);
+            BtnUpdate.IsEnabled = true;
+            Status("Ошибка проверки обновлений: " + ex.Message, Kind.Fail);
+        }
+    }
+
+    private async Task CheckUpdate_ClickAsync(object sender, RoutedEventArgs e)
+    {
         BtnUpdate.IsEnabled = false;
         Busy(true);
         Status("Проверяю обновления...", Kind.Busy);
@@ -329,6 +343,19 @@ public partial class MainWindow
 
     private async void CheckProxy_Click(object sender, RoutedEventArgs e)
     {
+        try
+        {
+            await CheckProxy_ClickAsync(sender, e);
+        }
+        catch (Exception ex)
+        {
+            Busy(false);
+            Status("Ошибка проверки подключения: " + ex.Message, Kind.Fail);
+        }
+    }
+
+    private async Task CheckProxy_ClickAsync(object sender, RoutedEventArgs e)
+    {
         Busy(true);
         Status("Проверяю подключение…", Kind.Busy);
         var result = await Probes.ProxyHealthAsync(App.Settings);
@@ -344,6 +371,19 @@ public partial class MainWindow
 
     private async void CheckModels_Click(object sender, RoutedEventArgs e)
     {
+        try
+        {
+            await CheckModels_ClickAsync(sender, e);
+        }
+        catch (Exception ex)
+        {
+            Busy(false);
+            Status("Ошибка запроса моделей: " + ex.Message, Kind.Fail);
+        }
+    }
+
+    private async Task CheckModels_ClickAsync(object sender, RoutedEventArgs e)
+    {
         Busy(true);
         Status("Запрашиваю список моделей…", Kind.Busy);
         var settings = App.Settings;
@@ -357,6 +397,19 @@ public partial class MainWindow
     }
 
     private async void CheckDirect_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            await CheckDirect_ClickAsync(sender, e);
+        }
+        catch (Exception ex)
+        {
+            Busy(false);
+            Status("Ошибка проверки прямого доступа: " + ex.Message, Kind.Fail);
+        }
+    }
+
+    private async Task CheckDirect_ClickAsync(object sender, RoutedEventArgs e)
     {
         Busy(true);
         Status("Проверяю прямой доступ…", Kind.Busy);
