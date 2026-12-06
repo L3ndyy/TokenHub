@@ -231,7 +231,9 @@ public partial class MainWindow
         if (!string.IsNullOrWhiteSpace(PanelClient.LastError))
         {
             // Только при проблеме и одной строкой: подробности — в «Диагностике».
-            TxtPanelSync.Text = "Панель: нет связи";
+            TxtPanelSync.Text = PanelClient.ServerUnavailable
+                ? "Панель: временно недоступна"
+                : "Панель: нет связи";
             TxtPanelSync.ToolTip = PanelClient.LastError;
             TxtPanelSync.Visibility = Visibility.Visible;
             RefreshHomeHero();

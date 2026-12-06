@@ -202,7 +202,9 @@ public partial class MainWindow
         if (!panelOk)
         {
             title = "Нужно внимание";
-            detail = "Нет связи с панелью — проверьте интернет";
+            detail = PanelClient.ServerUnavailable
+                ? "Сервер панели временно недоступен — остальное работает"
+                : "Нет связи с панелью — проверьте интернет";
             kind = Kind.Fail;
         }
         else if (_proxyOk == false)

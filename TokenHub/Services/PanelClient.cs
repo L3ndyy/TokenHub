@@ -104,6 +104,13 @@ public static class PanelClient
 
     public static string? LastError { get; private set; }
 
+    /// <summary>
+    /// True when the panel itself answered with a server-side error (402/5xx), which is
+    /// our problem, not the person's internet. The window uses it to avoid telling
+    /// someone to check their connection when the server is down.
+    /// </summary>
+    public static bool ServerUnavailable { get; private set; }
+
     /// <summary>When the panel last answered, so the window can say how fresh it is.</summary>
     public static DateTime? LastSyncUtc { get; private set; }
 
@@ -127,6 +134,7 @@ public static class PanelClient
 
             if (response.IsSuccessStatusCode)
             {
+                ServerUnavailable = false;
                 using var document = JsonDocument.Parse(text);
                 string label = document.RootElement.TryGetProperty("label", out var value)
                     ? value.GetString() ?? string.Empty
@@ -134,11 +142,14 @@ public static class PanelClient
                 return (true, label, string.Empty);
             }
 
+            int code = (int)response.StatusCode;
+            ServerUnavailable = code == 402 || code >= 500;
             return (false, string.Empty, response.StatusCode switch
             {
                 System.Net.HttpStatusCode.Unauthorized => "Ключ не подходит: проверьте, что он скопирован целиком.",
                 System.Net.HttpStatusCode.Forbidden => "Ключ выключен: попросите администратора включить его.",
-                _ => $"Панель ответила ошибкой {(int)response.StatusCode}.",
+                _ when ServerUnavailable => "Сервер панели временно недоступен. Попробуйте позже.",
+                _ => $"Панель ответила ошибкой {code}.",
             });
         }
         catch (Exception ex)
@@ -174,6 +185,7 @@ public static class PanelClient
                 Denied = true;
                 KeyUnknown = response.StatusCode == System.Net.HttpStatusCode.Unauthorized;
                 settings.PanelBlocked = true;
+                ServerUnavailable = false;
                 LastError = KeyUnknown ? "Ключ удалён" : "Доступ отключён";
                 Changed?.Invoke();
                 return null;
@@ -181,7 +193,11 @@ public static class PanelClient
 
             if (!response.IsSuccessStatusCode)
             {
-                LastError = $"Панель ответила ошибкой {(int)response.StatusCode}.";
+                int code = (int)response.StatusCode;
+                ServerUnavailable = code == 402 || code >= 500;
+                LastError = ServerUnavailable
+                    ? $"Сервер панели временно недоступен (код {code})."
+                    : $"Панель ответила ошибкой {code}.";
                 Changed?.Invoke();
                 return null;
             }
@@ -189,6 +205,7 @@ public static class PanelClient
             Denied = false;
             KeyUnknown = false;
             settings.PanelBlocked = false;
+            ServerUnavailable = false;
             LastError = null;
             LastSyncUtc = DateTime.UtcNow;
             Latest = Parse(text);
@@ -202,6 +219,7 @@ public static class PanelClient
         catch (Exception ex)
         {
             // Offline is normal: the app keeps working on the last known snapshot.
+            ServerUnavailable = false;
             LastError = ex.Message;
             Changed?.Invoke();
             return null;
@@ -217,6 +235,7 @@ public static class PanelClient
         Denied = false;
         KeyUnknown = false;
         LastError = null;
+        ServerUnavailable = false;
     }
 
     private static Task<HttpResponseMessage> PostAsync(
