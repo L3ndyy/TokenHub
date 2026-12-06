@@ -26,6 +26,20 @@ public partial class MainWindow
     /// </summary>
     private async void SetupEverything_Click(object sender, RoutedEventArgs e)
     {
+        try
+        {
+            await SetupEverything_ClickAsync(sender, e);
+        }
+        catch (Exception ex)
+        {
+            Busy(false);
+            Status("Ошибка настройки: " + ex.Message, Kind.Fail);
+            EventLog.Write("Одна кнопка: " + ex);
+        }
+    }
+
+    private async Task SetupEverything_ClickAsync(object sender, RoutedEventArgs e)
+    {
         if (App.Settings.Keys.Count == 0)
         {
             Status("Сначала добавьте ключ — откроется мастер", Kind.Unknown);
@@ -36,73 +50,64 @@ public partial class MainWindow
         Busy(true);
         Status("Настраиваю TokenHub и OpenCode…", Kind.Busy);
 
-        try
+        App.Settings.EnsureProxyToken();
+        App.Settings.UsePool = true;
+        SettingsStore.Save(App.Settings);
+
+        // The service keeps the pool alive with the window closed; without its
+        // binaries the in-app listener does the same job for this session.
+        if (PoolService.PayloadReady)
         {
-            App.Settings.EnsureProxyToken();
-            App.Settings.UsePool = true;
-            SettingsStore.Save(App.Settings);
-
-            // The service keeps the pool alive with the window closed; without its
-            // binaries the in-app listener does the same job for this session.
-            if (PoolService.PayloadReady)
+            switch (PoolService.Current)
             {
-                switch (PoolService.Current)
-                {
-                    case PoolService.State.NotInstalled:
-                        await RunServiceAsync(PoolService.Install, "Устанавливаю службу", PoolService.State.Running);
-                        break;
-                    case PoolService.State.Stopped:
-                        await RunServiceAsync(PoolService.StartService, "Запускаю службу", PoolService.State.Running);
-                        break;
-                    case PoolService.State.Running when PoolService.PayloadOutdated:
-                        await RunServiceAsync(PoolService.Update, "Обновляю файлы службы", PoolService.State.Running);
-                        break;
-                }
+                case PoolService.State.NotInstalled:
+                    await RunServiceAsync(PoolService.Install, "Устанавливаю службу", PoolService.State.Running);
+                    break;
+                case PoolService.State.Stopped:
+                    await RunServiceAsync(PoolService.StartService, "Запускаю службу", PoolService.State.Running);
+                    break;
+                case PoolService.State.Running when PoolService.PayloadOutdated:
+                    await RunServiceAsync(PoolService.Update, "Обновляю файлы службы", PoolService.State.Running);
+                    break;
             }
-
-            if (PoolService.Current != PoolService.State.Running && !LocalProxy.Instance.Running)
-            {
-                await LocalProxy.Instance.StartAsync();
-            }
-
-            OpenCodeConfig.SetProvider(
-                App.Settings.LocalBaseUrl,
-                App.Settings.ProxyToken,
-                App.Settings.DefaultModel);
-
-            EventLog.Write("Одна кнопка: OpenCode подключён к пулу, служба — " + PoolService.Describe());
-
-            RefreshAllFromSettings();
-            RenderSkills();
-            RefreshServiceState();
-            Busy(false);
-
-            string proxy = PoolService.Current == PoolService.State.Running
-                ? "служба Windows"
-                : LocalProxy.Instance.Running ? "само приложение" : "не запущен";
-
-            Status($"Готово: OpenCode подключён, пул — {proxy}", Kind.Ok);
-
-            MessageBox.Show(
-                this,
-                "Готово. Что сделано:" + Environment.NewLine +
-                $"• файлы настроек: {SettingsStore.Directory}" + Environment.NewLine +
-                $"• пул ключей: {proxy}" + Environment.NewLine +
-                $"• OpenCode: {App.Settings.LocalBaseUrl} (модель {App.Settings.DefaultModel})" +
-                Environment.NewLine + Environment.NewLine +
-                (Launcher.OpenCodeRunningCount() > 0
-                    ? "Перезапустите OpenCode, чтобы он прочитал новый конфиг."
-                    : "Можно запускать OpenCode — он уже смотрит на пул."),
-                "TokenHub",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
         }
-        catch (Exception ex)
+
+        if (PoolService.Current != PoolService.State.Running && !LocalProxy.Instance.Running)
         {
-            Busy(false);
-            Status("Не удалось настроить всё: " + ex.Message, Kind.Fail);
-            EventLog.Write("Одна кнопка: " + ex);
+            await LocalProxy.Instance.StartAsync();
         }
+
+        OpenCodeConfig.SetProvider(
+            App.Settings.LocalBaseUrl,
+            App.Settings.ProxyToken,
+            App.Settings.DefaultModel);
+
+        EventLog.Write("Одна кнопка: OpenCode подключён к пулу, служба — " + PoolService.Describe());
+
+        RefreshAllFromSettings();
+        RenderSkills();
+        RefreshServiceState();
+        Busy(false);
+
+        string proxy = PoolService.Current == PoolService.State.Running
+            ? "служба Windows"
+            : LocalProxy.Instance.Running ? "само приложение" : "не запущен";
+
+        Status($"Готово: OpenCode подключён, пул — {proxy}", Kind.Ok);
+
+        MessageBox.Show(
+            this,
+            "Готово. Что сделано:" + Environment.NewLine +
+            $"• файлы настроек: {SettingsStore.Directory}" + Environment.NewLine +
+            $"• пул ключей: {proxy}" + Environment.NewLine +
+            $"• OpenCode: {App.Settings.LocalBaseUrl} (модель {App.Settings.DefaultModel})" +
+            Environment.NewLine + Environment.NewLine +
+            (Launcher.OpenCodeRunningCount() > 0
+                ? "Перезапустите OpenCode, чтобы он прочитал новый конфиг."
+                : "Можно запускать OpenCode — он уже смотрит на пул."),
+            "TokenHub",
+            MessageBoxButton.OK,
+            MessageBoxImage.Information);
     }
 
     /// <summary>Opens the setup wizard, also used on the very first run.</summary>

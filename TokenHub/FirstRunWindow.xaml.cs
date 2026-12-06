@@ -71,6 +71,22 @@ public partial class FirstRunWindow : Window
 
     private async void Done_Click(object sender, RoutedEventArgs e)
     {
+        try
+        {
+            await Done_ClickAsync(sender, e);
+        }
+        catch (Exception ex)
+        {
+            TxtStatus.Text = "Не удалось сохранить настройки: " + ex.Message;
+            if (sender is Button button)
+            {
+                button.IsEnabled = true;
+            }
+        }
+    }
+
+    private async Task Done_ClickAsync(object sender, RoutedEventArgs e)
+    {
         string key = TxtKey.Text.Trim();
 
         if (key.Length > 0 && !key.StartsWith("thk_", StringComparison.OrdinalIgnoreCase))
@@ -92,66 +108,52 @@ public partial class FirstRunWindow : Window
             done.IsEnabled = false;
         }
 
-        try
+        // A typo in the key is the most common first-run mistake, and it only shows
+        // up later as "OpenCode cannot answer". Check it now, through /v1/models.
+        if (key.Length > 0)
         {
-            // A typo in the key is the most common first-run mistake, and it only shows
-            // up later as "OpenCode cannot answer". Check it now, through /v1/models.
-            if (key.Length > 0)
+            TxtStatus.Text = "Проверяю ключ…";
+            var probe = await Probes.KeyAsync(App.Settings, key);
+
+            // A route that is down is not a bad key: say so, keep the key, and let the
+            // pool verify it once the connection works.
+            if (!probe.Ok && !probe.Network)
             {
-                TxtStatus.Text = "Проверяю ключ…";
-                var probe = await Probes.KeyAsync(App.Settings, key);
-
-                // A route that is down is not a bad key: say so, keep the key, and let the
-                // pool verify it once the connection works.
-                if (!probe.Ok && !probe.Network)
-                {
-                    TxtStatus.Text = "Ключ не подошёл — " + probe.Summary + ". " +
-                                    "Проверьте его в личном кабинете провайдера.";
-                    return;
-                }
-
-                if (!probe.Ok)
-                {
-                    EventLog.Write("Первый запуск: ключ сохранён, проверить не удалось — " + probe.Detail);
-                }
+                TxtStatus.Text = "Ключ не подошёл — " + probe.Summary + ". " +
+                                "Проверьте его в личном кабинете провайдера.";
+                return;
             }
 
-            TxtStatus.Text = string.Empty;
-
-            if (key.Length > 0 && App.Settings.Keys.All(k => k.Key != key))
+            if (!probe.Ok)
             {
-                App.Settings.Keys.Add(new ApiKeyEntry
-                {
-                    Key = key,
-                    Label = $"Ключ {App.Settings.Keys.Count + 1}",
-                });
-            }
-
-            App.Settings.UsePool = true;
-
-            if (TglSkills.IsChecked == true)
-            {
-                SkillsInstalled = Skills.InstallAll();
-            }
-
-            App.Settings.FirstRunDone = true;
-            Launcher.SetAutostart(TglAutostart.IsChecked == true);
-            SettingsStore.Save(App.Settings);
-            EventLog.Write($"Первый запуск: ключей {App.Settings.Keys.Count}, скиллов {SkillsInstalled}");
-
-            Applied = true;
-            DialogResult = true;
-        }
-        catch (Exception ex)
-        {
-            TxtStatus.Text = "Не удалось сохранить настройки: " + ex.Message;
-        }
-        finally
-        {
-            if (sender is Button button)
-            {
-                button.IsEnabled = true;
+                EventLog.Write("Первый запуск: ключ сохранён, проверить не удалось — " + probe.Detail);
             }
         }
+
+        TxtStatus.Text = string.Empty;
+
+        if (key.Length > 0 && App.Settings.Keys.All(k => k.Key != key))
+        {
+            App.Settings.Keys.Add(new ApiKeyEntry
+            {
+                Key = key,
+                Label = $"Ключ {App.Settings.Keys.Count + 1}",
+            });
+        }
+
+        App.Settings.UsePool = true;
+
+        if (TglSkills.IsChecked == true)
+        {
+            SkillsInstalled = Skills.InstallAll();
+        }
+
+        App.Settings.FirstRunDone = true;
+        Launcher.SetAutostart(TglAutostart.IsChecked == true);
+        SettingsStore.Save(App.Settings);
+        EventLog.Write($"Первый запуск: ключей {App.Settings.Keys.Count}, скиллов {SkillsInstalled}");
+
+        Applied = true;
+        DialogResult = true;
     }
 }

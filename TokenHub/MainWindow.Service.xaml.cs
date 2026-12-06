@@ -72,17 +72,53 @@ public partial class MainWindow
         BannerPoolService.Visibility = Visibility.Collapsed;
     }
 
-    private async void ServiceInstall_Click(object sender, RoutedEventArgs e) =>
-        await RunServiceAsync(PoolService.Install, "Устанавливаю службу", PoolService.State.Running);
+    private async void ServiceInstall_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            await RunServiceAsync(PoolService.Install, "Устанавливаю службу", PoolService.State.Running);
+        }
+        catch (Exception ex)
+        {
+            Status("Ошибка установки службы: " + ex.Message, Kind.Fail);
+        }
+    }
 
-    private async void ServiceStart_Click(object sender, RoutedEventArgs e) =>
-        await RunServiceAsync(PoolService.StartService, "Запускаю службу", PoolService.State.Running);
+    private async void ServiceStart_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            await RunServiceAsync(PoolService.StartService, "Запускаю службу", PoolService.State.Running);
+        }
+        catch (Exception ex)
+        {
+            Status("Ошибка запуска службы: " + ex.Message, Kind.Fail);
+        }
+    }
 
-    private async void ServiceStop_Click(object sender, RoutedEventArgs e) =>
-        await RunServiceAsync(PoolService.StopService, "Останавливаю службу", PoolService.State.Stopped, freePort: true);
+    private async void ServiceStop_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            await RunServiceAsync(PoolService.StopService, "Останавливаю службу", PoolService.State.Stopped, freePort: true);
+        }
+        catch (Exception ex)
+        {
+            Status("Ошибка остановки службы: " + ex.Message, Kind.Fail);
+        }
+    }
 
-    private async void ServiceUninstall_Click(object sender, RoutedEventArgs e) =>
-        await RunServiceAsync(PoolService.Uninstall, "Удаляю службу", PoolService.State.NotInstalled, freePort: true);
+    private async void ServiceUninstall_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            await RunServiceAsync(PoolService.Uninstall, "Удаляю службу", PoolService.State.NotInstalled, freePort: true);
+        }
+        catch (Exception ex)
+        {
+            Status("Ошибка удаления службы: " + ex.Message, Kind.Fail);
+        }
+    }
 
     private void ServiceRefresh_Click(object sender, RoutedEventArgs e)
     {

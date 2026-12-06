@@ -210,6 +210,19 @@ public partial class MainWindow
             return;
         }
 
+        string folder = Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+
+        var answer = MessageBox.Show(
+            $"Убрать профиль «{folder}»?\n\nПривязка модели к этой папке пропадёт. Профиль можно добавить снова.",
+            "TokenHub",
+            MessageBoxButton.OKCancel,
+            MessageBoxImage.Warning);
+
+        if (answer != MessageBoxResult.OK)
+        {
+            return;
+        }
+
         App.Settings.Profiles?.RemoveAll(p => string.Equals(p.Path, path, StringComparison.OrdinalIgnoreCase));
         SettingsStore.Save(App.Settings);
         RenderProfiles();
@@ -478,6 +491,19 @@ public partial class MainWindow
 
     private async void ProfileCheckUpdate_Click(object sender, RoutedEventArgs e)
     {
+        try
+        {
+            await ProfileCheckUpdate_ClickAsync(sender, e);
+        }
+        catch (Exception ex)
+        {
+            BtnProfileCheck.IsEnabled = true;
+            Status("Ошибка проверки обновлений: " + ex.Message, Kind.Fail);
+        }
+    }
+
+    private async Task ProfileCheckUpdate_ClickAsync(object sender, RoutedEventArgs e)
+    {
         BtnProfileCheck.IsEnabled = false;
         TxtProfileUpdate.Text = "Проверяю обновления…";
 
@@ -499,6 +525,18 @@ public partial class MainWindow
 
     private async void ProfileInstallUpdate_Click(object sender, RoutedEventArgs e)
     {
+        try
+        {
+            await ProfileInstallUpdate_ClickAsync(sender, e);
+        }
+        catch (Exception ex)
+        {
+            Status("Ошибка установки обновления: " + ex.Message, Kind.Fail);
+        }
+    }
+
+    private async Task ProfileInstallUpdate_ClickAsync(object sender, RoutedEventArgs e)
+    {
         if (_pendingUpdate is null)
         {
             return;
@@ -513,6 +551,18 @@ public partial class MainWindow
         UpdateBanner.Visibility = Visibility.Collapsed;
 
     private async void UpdateBanner_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            await UpdateBanner_ClickAsync(sender, e);
+        }
+        catch (Exception ex)
+        {
+            Status("Ошибка установки обновления: " + ex.Message, Kind.Fail);
+        }
+    }
+
+    private async Task UpdateBanner_ClickAsync(object sender, RoutedEventArgs e)
     {
         if (_pendingUpdate is null)
         {

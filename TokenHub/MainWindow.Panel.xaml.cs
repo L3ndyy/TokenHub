@@ -68,6 +68,19 @@ public partial class MainWindow
 
     private async void Activate_Click(object sender, RoutedEventArgs e)
     {
+        try
+        {
+            await Activate_ClickAsync(sender, e);
+        }
+        catch (Exception ex)
+        {
+            BtnActivate.IsEnabled = true;
+            TxtAccessHint.Text = "Ошибка активации: " + ex.Message;
+        }
+    }
+
+    private async Task Activate_ClickAsync(object sender, RoutedEventArgs e)
+    {
         string key = TxtAccessKey.Text.Trim();
         if (key.Length == 0)
         {
