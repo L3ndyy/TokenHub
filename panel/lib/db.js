@@ -40,9 +40,36 @@ export async function query(text, params) {
     const result = await pool.query(text, params);
     return result.rows;
   } catch (error) {
-    console.error("db-fail", direct ? "direct" : "hyperdrive", error?.code ?? "-", error?.message ?? "-");
     throw error;
   } finally {
+    await pool.end().catch(() => {});
+  }
+}
+
+/**
+ * Запускает колбэк внутри одной транзакции. Пул всё равно создаётся на запрос
+ * (Cloudflare уничтожает I/O-контекст после ответа), но внутри вызова все
+ * запросы ходят по одному клиенту и либо все применяются, либо все откатываются.
+ */
+export async function transaction(callback) {
+  const { url, direct } = connection();
+  const pool = new Pool({
+    connectionString: url,
+    ...(direct ? { ssl: { rejectUnauthorized: false } } : {}),
+    max: 4,
+    connectionTimeoutMillis: 15_000,
+  });
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const result = await callback((text, params) => client.query(text, params));
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
+  } finally {
+    client.release();
     await pool.end().catch(() => {});
   }
 }

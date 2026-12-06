@@ -1,4 +1,4 @@
-import { hashAccessKey, newAccessKey, query } from "../../../lib/db";
+import { hashAccessKey, newAccessKey, query, transaction } from "../../../lib/db";
 import { decryptSecret, encryptSecret, keyHint } from "../../../lib/secrets";
 import { esc, money, dateText, dayCount } from "../../../lib/messages";
 
@@ -474,74 +474,96 @@ async function confirmPayment(chatId, messageId, id) {
     return answer(chatId, messageId, "Заказ не найден или уже обработан.");
   }
 
-  if (payment.promo_code) {
-    await query(`update promo_codes set used = used + 1 where upper(code) = upper($1)`, [
-      payment.promo_code,
-    ]);
+  // Все изменения БД — в одной транзакции: либо promo + ключ + оплата применяются вместе,
+  // либо не применяются вообще. Иначе при сбое между запросами клиент может получить
+  // ключ дважды или оплата останется «висеть» без ключа.
+  let account, until, key;
+  try {
+    await transaction(async (q) => {
+      if (payment.promo_code) {
+        await q(
+          `update promo_codes set used = used + 1 where upper(code) = upper($1)`,
+          [payment.promo_code],
+        );
+      }
+
+      if (payment.renew_access_key_id) {
+        await q(
+          `update access_keys
+              set valid_until = greatest(coalesce(valid_until, now()), now()) + ($2 || ' days')::interval,
+                  enabled = true,
+                  reminder_stage = 0
+            where id = $1`,
+          [payment.renew_access_key_id, String(payment.days)],
+        );
+        await q(
+          `update payments set status = 'paid', paid_at = now() where id = $1`,
+          [payment.id],
+        );
+        const acc = await q(
+          `select label, valid_until, telegram_id from access_keys where id = $1`,
+          [payment.renew_access_key_id],
+        );
+        account = acc[0];
+        until = new Date(account.valid_until).toLocaleDateString("ru-RU");
+        return;
+      }
+
+      key = newAccessKey();
+      until = new Date(Date.now() + payment.days * 86400000);
+      const created = await q(
+        `insert into access_keys (key_hash, hint, label, key_cipher, valid_until, telegram_id)
+         values ($1, $2, $3, $4, $5, $6) returning id`,
+        [
+          hashAccessKey(key),
+          key.slice(-4),
+          payment.label,
+          encryptSecret(key),
+          until.toISOString(),
+          payment.telegram_id ?? null,
+        ],
+      );
+      await q(
+        `update payments set status = 'paid', paid_at = now(), access_key_id = $2 where id = $1`,
+        [payment.id, created[0]?.id],
+      );
+    });
+  } catch (error) {
+    return answer(
+      chatId,
+      messageId,
+      `Ошибка при подтверждении оплаты: <code>${String(error?.message ?? error)}</code>`,
+      [[{ text: "« Оплаты", callback_data: "pay" }]],
+    );
   }
 
   // A renewal extends the account that is already in use; nothing new to send.
   if (payment.renew_access_key_id) {
-    await query(
-      `update access_keys
-          set valid_until = greatest(coalesce(valid_until, now()), now()) + ($2 || ' days')::interval,
-              enabled = true,
-              reminder_stage = 0
-        where id = $1`,
-      [payment.renew_access_key_id, String(payment.days)],
-    );
-    await query(`update payments set status = 'paid', paid_at = now() where id = $1`, [payment.id]);
-    const account = await query(
-      `select label, valid_until, telegram_id from access_keys where id = $1`,
-      [payment.renew_access_key_id],
-    );
-    const until = new Date(account[0].valid_until).toLocaleDateString("ru-RU");
-
-    if (account[0]?.telegram_id) {
-      const status = `<b>✅ Оплачено</b>\nДоступ «${esc(account[0].label)}» продлён до <b>${until}</b>.\n\nСпасибо!`;
+    if (account?.telegram_id) {
+      const status = `<b>✅ Оплачено</b>\nДоступ «${esc(account.label)}» продлён до <b>${until}</b>.\n\nСпасибо!`;
       if (payment.chat_message_id) {
         await telegram("editMessageText", {
-          chat_id: payment.telegram_id,
+          chat_id: account.telegram_id,
           message_id: payment.chat_message_id,
           text: status,
           parse_mode: "HTML",
           reply_markup: keyboard([[{ text: "Мой доступ", callback_data: "c:home" }]]),
         });
       } else {
-        await reply(payment.telegram_id, status, [[{ text: "Мой доступ", callback_data: "c:home" }]]);
+        await reply(account.telegram_id, status, [[{ text: "Мой доступ", callback_data: "c:home" }]]);
       }
     }
 
     await answer(
       chatId,
       messageId,
-      `<b>Продлено</b>: ${esc(account[0]?.label ?? "")} до ${until}.\n` +
-        (account[0]?.telegram_id ? "Клиент уведомлён в Telegram.\n" : "") +
+      `<b>Продлено</b>: ${esc(account?.label ?? "")} до ${until}.\n` +
+        (account?.telegram_id ? "Клиент уведомлён в Telegram.\n" : "") +
         `Чек: «Мой налог» → ${money(payment)}.`,
       [[{ text: "« Оплаты", callback_data: "pay" }]],
     );
     return;
   }
-
-  const key = newAccessKey();
-  const until = new Date(Date.now() + payment.days * 86400000);
-  const created = await query(
-    `insert into access_keys (key_hash, hint, label, key_cipher, valid_until, telegram_id)
-     values ($1, $2, $3, $4, $5, $6) returning id`,
-    [
-      hashAccessKey(key),
-      key.slice(-4),
-      payment.label,
-      encryptSecret(key),
-      until.toISOString(),
-      payment.telegram_id ?? null,
-    ],
-  );
-
-  await query(
-    `update payments set status = 'paid', paid_at = now(), access_key_id = $2 where id = $1`,
-    [payment.id, created[0]?.id],
-  );
 
   if (payment.telegram_id) {
     const status =

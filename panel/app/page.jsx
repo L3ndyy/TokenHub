@@ -1,5 +1,5 @@
-// A neutral door: the panel is private, so the root page does not advertise itself as an
-// admin console. Everything below /admin asks for the password first.
+// Главная для клиентов: панель управления спрятана за /admin, здесь видно, что
+// прокси и панель отвечают. Администратор знает адрес /admin — его не нужно рекламировать.
 export const dynamic = "force-dynamic";
 
 export default function Home() {
@@ -9,17 +9,13 @@ export default function Home() {
         <div className="mark">TH</div>
         <div>
           <h1>Token Hub</h1>
-          <p className="sub">Пул ключей и управление доступом</p>
+          <p className="sub">Прокси ключей для OpenCode</p>
         </div>
       </div>
       <section>
         <p className="hint">
-          Это служебный сервис. Доступ к управлению есть только у администратора.
-        </p>
-        <p>
-          <a className="buttonlink" href="/admin">
-            Вход для администратора
-          </a>
+          Приложение работает через релей. Если ключ активен, OpenCode отвечает —
+          ничего дополнительно настраивать не нужно.
         </p>
         <p className="hint" style={{ marginTop: 16, marginBottom: 0 }}>
           Состояние сервиса:{" "}
