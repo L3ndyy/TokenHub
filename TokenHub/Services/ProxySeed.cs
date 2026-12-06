@@ -19,6 +19,16 @@ internal static class ProxySeed
         || value.Contains("example.invalid", StringComparison.OrdinalIgnoreCase)
         || value.Contains("replace-with-your-own", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Relays that no longer answer: the Vercel account behind them is blocked and every
+    /// request comes back 402 DEPLOYMENT_DISABLED. An install that still points there is
+    /// dead until it is moved, so the shipped address replaces it along with the secret.
+    /// </summary>
+    public static bool IsRetired(string? value) =>
+        !string.IsNullOrWhiteSpace(value)
+        && (value.Contains("postroenie.online", StringComparison.OrdinalIgnoreCase)
+            || value.Contains(".vercel.app", StringComparison.OrdinalIgnoreCase));
+
     /// <summary>True when this build actually carries a proxy.</summary>
     public static bool Present => Parse() is not null;
 
@@ -37,13 +47,17 @@ internal static class ProxySeed
         var (baseUrl, secret, upstream) = seed.Value;
         bool changed = false;
 
-        if (IsStub(settings.ProxyBase))
+        // A retired relay takes its secret with it: keeping the old secret next to the new
+        // address would authenticate against nothing.
+        bool retired = IsRetired(settings.ProxyBase);
+
+        if (IsStub(settings.ProxyBase) || retired)
         {
             settings.ProxyBase = baseUrl;
             changed = true;
         }
 
-        if (IsStub(settings.ProxySecret))
+        if (IsStub(settings.ProxySecret) || retired)
         {
             settings.ProxySecret = secret;
             changed = true;

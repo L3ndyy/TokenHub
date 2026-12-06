@@ -322,6 +322,15 @@ internal static class Program
         Check("прокси: рабочий адрес не считается заглушкой",
             !ProxySeed.IsStub("https://th.example.com/api/proxy"), "ок");
 
+        // The Vercel account behind the old relay is blocked; such an address must be
+        // replaced on upgrade, otherwise the app keeps calling a deployment that 402s.
+        Check("прокси: старый Vercel-релей считается отключённым",
+            ProxySeed.IsRetired("https://th.postroenie.online/api/proxy"), "ок");
+        Check("прокси: *.vercel.app считается отключённым",
+            ProxySeed.IsRetired("https://tokenharbor-proxy.vercel.app/api/proxy"), "ок");
+        Check("прокси: рабочий CF-релей не считается отключённым",
+            !ProxySeed.IsRetired("https://tokenhub-relay.tgws-worker.workers.dev"), "ок");
+
         // A plain test build carries no metadata, so it must leave settings untouched.
         var settings = new AppSettings();
         string baseUrl = settings.ProxyBase;
