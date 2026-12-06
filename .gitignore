@@ -31,3 +31,5 @@ installer/dist/
 panel/node_modules/
 panel/.next/
 panel/.vercel/
+**/.open-next/
+**/.wrangler/
