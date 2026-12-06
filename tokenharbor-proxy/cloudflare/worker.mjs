@@ -116,4 +116,19 @@ export default {
 
     return forward(request, origin, path, url.search);
   },
+
+  // Ежедневные задачи панели (проверка ключей и напоминания) раньше запускал Vercel.
+  // Теперь это Cron Triggers того же релея: он уже знает адрес панели.
+  async scheduled(event, env, ctx) {
+    const panel = (env.PANEL_ORIGIN || "").replace(/\/+$/, "");
+    const secret = (env.CRON_SECRET || "").trim();
+    if (!panel || !secret) {
+      return;
+    }
+
+    const path = event.cron === "0 7 * * *" ? "/api/cron/health" : "/api/cron/reminders";
+    ctx.waitUntil(
+      fetch(panel + path, { headers: { authorization: `Bearer ${secret}` } }).catch(() => {}),
+    );
+  },
 };
