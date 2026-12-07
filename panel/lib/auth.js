@@ -4,14 +4,16 @@ import { cookies } from "next/headers";
 const COOKIE = "th_admin";
 const TTL = 60 * 60 * 12; // half a day
 
-const sessionSecret = process.env.SESSION_SECRET;
-if (!sessionSecret) {
-  throw new Error("SESSION_SECRET is required for admin session signing");
-}
-
+// Checked when a session is actually signed or verified, not at import time: a missing
+// secret must break the admin login only, never the whole panel's module graph.
 function sign(payload) {
+  const secret = process.env.SESSION_SECRET;
+  if (!secret) {
+    throw new Error("SESSION_SECRET is required for admin session signing");
+  }
+
   return crypto
-    .createHmac("sha256", sessionSecret)
+    .createHmac("sha256", secret)
     .update(payload)
     .digest("base64url");
 }
@@ -33,10 +35,15 @@ export async function isAdmin() {
     return false;
   }
 
-  const expected = sign(`${who}.${expires}`);
-  const a = Buffer.from(signature);
-  const b = Buffer.from(expected);
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
+  try {
+    const expected = sign(`${who}.${expires}`);
+    const a = Buffer.from(signature);
+    const b = Buffer.from(expected);
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  } catch {
+    // A misconfigured secret means "not signed in", not a crashed page.
+    return false;
+  }
 }
 
 export function sessionCookie() {
