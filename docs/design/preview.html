@@ -31,12 +31,14 @@
 
   --r-sm: 8px;
   --r-md: 10px;
-  --r-lg: 13px;
-  --r-xl: 16px;
+  --r-lg: 14px;
 
-  --shadow-1: 0 1px 2px rgba(0,0,0,.35);
   --shadow-2: 0 10px 30px rgba(0,0,0,.35);
   --shadow-3: 0 28px 80px rgba(0,0,0,.5);
+
+  /* stronger than the built-in curves: interactions feel immediate */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease: cubic-bezier(0.4, 0, 0.2, 1);
 
   color-scheme: dark;
 }
@@ -64,7 +66,6 @@
   --danger: #b42318;  --danger-bg: #fdeceb; --danger-bd: #f3c6c3;
   --info: #0369a1;    --info-bg: #e6f4fb; --info-bd: #b9dff0;
 
-  --shadow-1: 0 1px 2px rgba(16,24,40,.06);
   --shadow-2: 0 10px 30px rgba(16,24,40,.10);
   --shadow-3: 0 28px 80px rgba(16,24,40,.16);
 
@@ -88,11 +89,10 @@ body {
 h1, h2, h3 { margin: 0; letter-spacing: -0.01em; }
 h1 { font-size: 22px; font-weight: 650; }
 h2 { font-size: 15px; font-weight: 600; }
-h3 { font-size: 13px; font-weight: 600; }
 
 p { margin: 0; }
-
 a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
 
 .mono { font-family: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace; font-variant-numeric: tabular-nums; }
 .num { font-variant-numeric: tabular-nums; text-align: right; }
@@ -103,7 +103,7 @@ a { color: var(--accent); text-decoration: none; }
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
-  border-radius: 4px;
+  border-radius: 6px;
 }
 
 /* ============================================================ preview chrome */
@@ -135,10 +135,10 @@ a { color: var(--accent); text-decoration: none; }
   padding: 6px 14px;
   border-radius: 8px;
   cursor: pointer;
-  transition: background-color .15s ease, color .15s ease;
+  transition: background-color .15s var(--ease), color .15s var(--ease);
 }
 .tabs button:hover { color: var(--text); }
-.tabs button[aria-selected="true"] { background: var(--card); color: var(--text); box-shadow: var(--shadow-1), inset 0 1px 0 rgba(255,255,255,.04); }
+.tabs button[aria-selected="true"] { background: var(--card); color: var(--text); }
 
 .icon-btn {
   display: inline-grid;
@@ -149,11 +149,12 @@ a { color: var(--accent); text-decoration: none; }
   color: var(--text-2);
   border-radius: var(--r-md);
   cursor: pointer;
-  transition: border-color .15s ease, color .15s ease, background-color .15s ease;
+  transition: border-color .15s var(--ease), color .15s var(--ease);
 }
 .icon-btn:hover { border-color: var(--border-strong); color: var(--text); }
+.icon-btn:active { transform: scale(0.94); }
 
-.page { display: none; padding: 24px 20px 64px; }
+.page { display: none; padding: 24px 20px 72px; }
 .page.active { display: block; }
 
 .preview-note {
@@ -170,16 +171,50 @@ a { color: var(--accent); text-decoration: none; }
 }
 .preview-note b { color: var(--text); font-weight: 600; }
 
+/* ============================================================ buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 32px;
+  padding: 6px 12px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color .15s var(--ease), border-color .15s var(--ease), transform .12s var(--ease-out);
+}
+.btn:hover { border-color: var(--border-strong); background: var(--card-hover); }
+.btn:active { transform: scale(0.97); }
+.btn svg { width: 15px; height: 15px; }
+
+.btn.primary { background: var(--accent); border-color: transparent; color: #fff; }
+.btn.primary:hover { background: var(--accent-hover); }
+
+.btn.ghost { background: transparent; border-color: transparent; color: var(--text-2); }
+.btn.ghost:hover { background: var(--card-hover); color: var(--text); }
+
+.btn.danger { color: var(--danger); border-color: var(--danger-bd); background: transparent; }
+.btn.danger:hover { background: var(--danger-bg); }
+
+.btn.sm { min-height: 28px; padding: 4px 9px; font-size: 12px; }
+
 /* ============================================================ panel shell */
 .admin {
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
+  grid-template-columns: 216px minmax(0, 1fr);
   max-width: 1180px;
   margin: 0 auto;
-  min-height: 720px;
+  min-height: 700px;
   background: var(--bg-subtle);
   border: 1px solid var(--border);
-  border-radius: var(--r-xl);
+  border-radius: var(--r-lg);
   overflow: hidden;
   box-shadow: var(--shadow-3);
 }
@@ -187,47 +222,44 @@ a { color: var(--accent); text-decoration: none; }
 .rail {
   background: var(--rail);
   border-right: 1px solid var(--border);
-  padding: 16px 12px;
+  padding: 14px 10px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 1px;
 }
 
-.rail .brand { display: flex; align-items: center; gap: 10px; padding: 6px 8px 16px; }
+.rail .brand { display: flex; align-items: center; gap: 10px; padding: 6px 8px 14px; }
 
 .mark {
-  width: 32px; height: 32px;
+  width: 30px; height: 30px;
   border-radius: 9px;
   background: linear-gradient(150deg, #a78bfa, #6d28d9);
   color: #fff;
   display: grid; place-items: center;
-  font-size: 12px; font-weight: 700; letter-spacing: .02em;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 2px 10px var(--accent-ring);
+  font-size: 11px; font-weight: 700; letter-spacing: .02em;
 }
-.mark.sm { width: 22px; height: 22px; border-radius: 7px; font-size: 9px; }
+.mark.sm { width: 21px; height: 21px; border-radius: 6px; font-size: 9px; }
 
 .rail .brand b { font-size: 14px; font-weight: 650; }
-.rail .brand small { display: block; color: var(--muted); font-size: 11px; font-weight: 400; margin-top: 1px; }
+.rail .brand small { display: block; color: var(--muted); font-size: 11px; margin-top: 1px; }
 
 .nav-label {
-  font-size: 10.5px;
-  text-transform: uppercase;
-  letter-spacing: .09em;
+  font-size: 11px;
   color: var(--muted);
-  padding: 12px 10px 6px;
+  padding: 14px 10px 5px;
 }
 
 .nav-item {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 10px;
+  padding: 7px 10px;
   border-radius: var(--r-sm);
   color: var(--text-2);
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
-  transition: background-color .15s ease, color .15s ease;
+  transition: background-color .15s var(--ease), color .15s var(--ease);
 }
 .nav-item:hover { background: var(--card-hover); color: var(--text); }
 .nav-item[aria-current="page"] { background: var(--accent-soft); color: var(--text); }
@@ -248,7 +280,7 @@ a { color: var(--accent); text-decoration: none; }
 }
 .nav-item[aria-current="page"] .count { background: var(--accent); color: #fff; }
 
-.rail .foot { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 2px; }
+.rail .foot { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 1px; }
 
 .workspace { min-width: 0; display: flex; flex-direction: column; }
 
@@ -259,85 +291,18 @@ a { color: var(--accent); text-decoration: none; }
   gap: 16px;
   padding: 15px 24px;
   border-bottom: 1px solid var(--border);
-  background: color-mix(in srgb, var(--bg-subtle) 78%, transparent);
-  backdrop-filter: blur(10px);
   position: sticky; top: 57px; z-index: 10;
+  background: color-mix(in srgb, var(--bg-subtle) 82%, transparent);
+  backdrop-filter: blur(10px);
 }
-.top .crumb { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
-.top .crumb b { color: var(--text); font-weight: 600; font-size: 14px; }
+.top .crumb { display: flex; align-items: baseline; gap: 10px; }
+.top .crumb b { color: var(--text); font-weight: 600; font-size: 15px; }
+.top .crumb span { color: var(--muted); font-size: 12px; }
 .top .actions { display: flex; align-items: center; gap: 8px; }
 
-.content { padding: 22px 24px 32px; display: flex; flex-direction: column; gap: 18px; }
+.content { padding: 22px 24px 32px; display: flex; flex-direction: column; gap: 16px; }
 
-/* ============================================================ buttons */
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  min-height: 32px;
-  padding: 6px 12px;
-  border-radius: var(--r-md);
-  border: 1px solid var(--border);
-  background: var(--bg-subtle);
-  color: var(--text);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background-color .15s ease, border-color .15s ease, transform .06s ease;
-}
-.btn:hover { border-color: var(--border-strong); background: var(--card-hover); }
-.btn:active { transform: translateY(1px); }
-.btn svg { width: 15px; height: 15px; }
-
-.btn.primary { background: var(--accent); border-color: transparent; color: #fff; box-shadow: 0 2px 12px var(--accent-ring); }
-.btn.primary:hover { background: var(--accent-hover); }
-
-.btn.ghost { background: transparent; border-color: transparent; color: var(--text-2); }
-.btn.ghost:hover { background: var(--card-hover); color: var(--text); }
-
-.btn.danger { color: var(--danger); border-color: var(--danger-bd); background: transparent; }
-.btn.danger:hover { background: var(--danger-bg); }
-
-.btn.sm { min-height: 28px; padding: 4px 9px; font-size: 12px; }
-
-/* ============================================================ stat cards */
-.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-.stats.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-
-.stat {
-  position: relative;
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: var(--r-lg);
-  padding: 14px 16px;
-  min-width: 0;
-  overflow: hidden;
-}
-.stat .label {
-  font-size: 10.5px;
-  text-transform: uppercase;
-  letter-spacing: .09em;
-  color: var(--muted);
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.stat .value { margin-top: 6px; font-size: 26px; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.1; }
-.stat .value small { font-size: 14px; font-weight: 500; color: var(--muted); letter-spacing: 0; }
-.stat .hint { margin-top: 4px; font-size: 12px; color: var(--muted); }
-.stat .delta { margin-top: 6px; font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; }
-.delta.up { color: var(--ok); }
-.delta.down { color: var(--danger); }
-.stat.accent { border-color: color-mix(in srgb, var(--accent) 34%, var(--border)); }
-.stat .spark { position: absolute; right: 12px; bottom: 12px; display: flex; align-items: flex-end; gap: 3px; height: 26px; opacity: .9; }
-.stat .spark i { width: 4px; border-radius: 2px; background: var(--accent); opacity: .38; }
-.stat .spark i.on { opacity: .95; }
-
-/* ============================================================ card */
+/* ============================================================ cards */
 .card {
   background: var(--card);
   border: 1px solid var(--border);
@@ -350,13 +315,55 @@ a { color: var(--accent); text-decoration: none; }
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px 12px;
-  padding: 13px 16px;
+  padding: 14px 18px;
   border-bottom: 1px solid var(--border);
 }
 .card-head .t { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
 .card-head .t h2 { font-size: 14px; }
 .card-head .t span { color: var(--muted); font-size: 12px; }
-.card-body { padding: 16px; }
+.card-body { padding: 18px; }
+
+/* summary: one wide surface, hero number first */
+.summary-top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px 32px;
+  flex-wrap: wrap;
+}
+.summary-label { color: var(--muted); font-size: 12.5px; }
+.summary-value {
+  margin-top: 2px;
+  font-size: 34px;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+.summary-delta { margin-top: 6px; font-size: 12.5px; color: var(--ok); font-weight: 500; }
+.summary-delta.down { color: var(--danger); }
+
+.summary-metrics { display: flex; gap: 32px; flex-wrap: wrap; }
+.metric .m-value { font-size: 19px; font-weight: 650; letter-spacing: -0.015em; font-variant-numeric: tabular-nums; }
+.metric .m-label { color: var(--muted); font-size: 12px; margin-top: 1px; }
+
+/* chart */
+.chart { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--border); }
+.chart-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.chart-head .chart-title { font-size: 12.5px; color: var(--text-2); font-weight: 500; }
+.chart-head .chart-peak { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.area { display: block; width: 100%; height: 104px; }
+.area .fill { fill: var(--accent); opacity: .16; }
+.area .line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.area .dot { fill: var(--accent); }
+
+.bars { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+.bar { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 6px; height: 92px; }
+.bar .b-val { font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.bar i { display: block; width: 100%; max-width: 40px; height: var(--h); border-radius: 5px 5px 3px 3px; background: var(--accent); opacity: .3; }
+.bar.on i { opacity: .9; }
+.bar.on .b-val { color: var(--text-2); }
+.bar .b-day { font-size: 10.5px; color: var(--muted); }
 
 /* ============================================================ table */
 .table-wrap { overflow-x: auto; }
@@ -364,21 +371,16 @@ a { color: var(--accent); text-decoration: none; }
 table { width: 100%; border-collapse: collapse; font-size: 13px; }
 
 thead th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
   text-align: left;
-  background: var(--card);
   color: var(--muted);
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: .05em;
+  letter-spacing: .04em;
   text-transform: uppercase;
   padding: 9px 10px;
   border-bottom: 1px solid var(--border-strong);
   white-space: nowrap;
 }
-thead th.sortable { cursor: pointer; }
 
 tbody td {
   padding: 10px;
@@ -387,14 +389,13 @@ tbody td {
   white-space: nowrap;
 }
 tbody tr:last-child td { border-bottom: 0; }
-tbody tr { transition: background-color .12s ease; }
+tbody tr { transition: background-color .12s var(--ease); }
 tbody tr:hover { background: var(--card-hover); }
 tbody tr:hover .row-actions { opacity: 1; }
 
-.cell-key { display: flex; align-items: center; gap: 8px; }
 .cell-key .mono { color: var(--text-2); font-size: 11.5px; }
 
-.row-actions { display: flex; gap: 4px; justify-content: flex-end; opacity: .55; transition: opacity .15s ease; }
+.row-actions { display: flex; gap: 4px; justify-content: flex-end; opacity: .5; transition: opacity .15s var(--ease); }
 .row-actions .btn { padding: 4px 7px; }
 
 /* ============================================================ pills */
@@ -418,28 +419,10 @@ tbody tr:hover .row-actions { opacity: 1; }
 .pill.off { color: var(--muted); background: var(--card-hover); border-color: var(--border); }
 .pill.danger { color: var(--danger); background: var(--danger-bg); border-color: var(--danger-bd); }
 .pill.info { color: var(--info); background: var(--info-bg); border-color: var(--info-bd); }
-.pill.plain::before { display: none; }
 .pill.accent { color: var(--accent-hover); background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+.pill.plain::before { display: none; }
 
-/* small tag: model chips */
-.tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 22px;
-  padding: 0 8px 0 6px;
-  border-radius: 6px;
-  background: var(--card-hover);
-  border: 1px solid var(--border);
-  color: var(--text-2);
-  font-size: 11.5px;
-  font-weight: 500;
-  font-family: ui-monospace, "Cascadia Mono", monospace;
-}
-.tag .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
-.tag.ok .dot { background: var(--ok); }
-
-/* ============================================================ notice / alert / empty */
+/* ============================================================ notice / empty */
 .notice {
   display: flex;
   gap: 12px;
@@ -450,9 +433,8 @@ tbody tr:hover .row-actions { opacity: 1; }
   border: 1px solid color-mix(in srgb, var(--accent) 38%, transparent);
 }
 .notice .ico { width: 20px; height: 20px; color: var(--accent-hover); flex: none; margin-top: 1px; }
-.notice .body { min-width: 0; }
-.notice .body b { font-size: 13px; }
-.notice .body p { font-size: 12.5px; color: var(--text-2); margin-top: 3px; }
+.notice b { font-size: 13px; }
+.notice p { font-size: 12.5px; color: var(--text-2); margin-top: 3px; }
 .notice .keyline { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
 .notice code {
   font-family: ui-monospace, "Cascadia Mono", monospace;
@@ -466,37 +448,29 @@ tbody tr:hover .row-actions { opacity: 1; }
   word-break: break-all;
 }
 
-.empty { display: grid; place-items: center; text-align: center; padding: 38px 20px; gap: 8px; }
-.empty .ico { width: 38px; height: 38px; color: var(--muted); opacity: .7; }
-.empty b { font-size: 14px; }
-.empty p { font-size: 12.5px; color: var(--muted); max-width: 38ch; }
-
 /* ============================================================ forms */
-.field { display: flex; flex-direction: column; gap: 5px; }
-.field > span { font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
-input, select, textarea {
+.filterbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.search { position: relative; flex: 1 1 210px; min-width: 170px; max-width: 320px; }
+.search svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 15px; height: 15px; color: var(--muted); }
+.search input {
+  width: 100%;
   font: inherit;
   font-size: 13px;
   color: var(--text);
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: var(--r-sm);
-  padding: 7px 10px;
+  padding: 7px 10px 7px 32px;
 }
-input::placeholder { color: var(--muted); }
+.search input::placeholder { color: var(--muted); }
 
-.filterbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; flex: 0 1 auto; }
-.search { position: relative; flex: 1 1 210px; min-width: 170px; max-width: 320px; }
-.search svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 15px; height: 15px; color: var(--muted); }
-.search input { width: 100%; padding-left: 32px; }
-
-/* ============================================================ app window mock */
-.app-stage { max-width: 1180px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 18px; align-items: start; }
+/* ============================================================ app window */
+.app-stage { max-width: 1180px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) 268px; gap: 18px; align-items: start; }
 
 .win {
   background: var(--bg-subtle);
   border: 1px solid var(--border-strong);
-  border-radius: 13px;
+  border-radius: var(--r-lg);
   overflow: hidden;
   box-shadow: var(--shadow-3);
 }
@@ -505,26 +479,38 @@ input::placeholder { color: var(--muted); }
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 10px 0 14px;
+  padding: 0 12px 0 14px;
   background: var(--rail);
   border-bottom: 1px solid var(--border);
   user-select: none;
 }
-.win-bar .who { display: flex; align-items: center; gap: 9px; font-size: 12px; color: var(--text-2); }
-.win-bar .who b { color: var(--text); font-weight: 600; }
+.win-bar .who { display: flex; align-items: center; gap: 9px; font-size: 12.5px; color: var(--text); font-weight: 600; }
 .win-bar .dots { display: flex; gap: 8px; }
 .win-bar .dots i { width: 10px; height: 10px; border-radius: 50%; background: var(--border-strong); }
-.win-body { display: grid; grid-template-columns: 200px minmax(0, 1fr); min-height: 560px; }
+.win-body { display: grid; grid-template-columns: 188px minmax(0, 1fr); min-height: 520px; }
 
-.win-rail { border-right: 1px solid var(--border); padding: 12px 8px; display: flex; flex-direction: column; gap: 2px; background: var(--rail); }
-.win-rail .nav-item { padding: 7px 9px; font-size: 12.5px; }
-.win-rail .nav-label { padding: 12px 9px 4px; }
-.win-rail .foot { margin-top: auto; padding: 10px 9px 2px; border-top: 1px solid var(--border); font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 7px; }
+.win-rail { border-right: 1px solid var(--border); padding: 10px 8px; display: flex; flex-direction: column; gap: 1px; background: var(--rail); }
+.win-rail .nav-item { padding: 6px 9px; font-size: 12.5px; gap: 9px; }
+.win-rail .nav-item svg { width: 15px; height: 15px; }
+.win-rail .rail-sep { height: 1px; background: var(--border); margin: 9px 9px; }
+.win-rail .foot {
+  margin-top: auto;
+  padding: 12px 9px 2px;
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
 
-.win-main { padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; min-width: 0; overflow-x: hidden; }
-.win-main .h { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.win-main .h h1 { font-size: 19px; }
-.win-main .h p { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
+.win-main { padding: 20px 22px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+.home-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.home-head h1 { font-size: 19px; }
+.home-head p { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
+
+.hintline { font-size: 12px; color: var(--muted); padding: 2px 2px 0; }
 
 .status-bar {
   display: flex;
@@ -541,27 +527,16 @@ input::placeholder { color: var(--muted); }
 .status-bar .ok { color: var(--ok); display: inline-flex; align-items: center; gap: 6px; }
 .status-bar .ok::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 
-.mini-card {
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: var(--r-lg);
-  padding: 14px;
-}
-.kv { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px dashed var(--border); font-size: 12.5px; }
-.kv:last-child { border-bottom: 0; }
-.kv span { color: var(--muted); }
-.kv b { font-weight: 600; font-variant-numeric: tabular-nums; }
-
-/* model rows inside the app */
+/* model list inside the app */
 .model-row {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 11px 12px;
+  padding: 12px 14px;
   border: 1px solid var(--border);
   border-radius: var(--r-md);
   background: var(--bg-subtle);
-  transition: border-color .15s ease, background-color .15s ease;
+  transition: border-color .15s var(--ease);
 }
 .model-row + .model-row { margin-top: 8px; }
 .model-row:hover { border-color: var(--border-strong); }
@@ -576,35 +551,11 @@ input::placeholder { color: var(--muted); }
   color: var(--text-2);
   border: 1px solid var(--border);
 }
-.model-row.on .model-ava { background: var(--accent); color: #fff; border-color: transparent; box-shadow: 0 2px 10px var(--accent-ring); }
+.model-row.on .model-ava { background: var(--accent); color: #fff; border-color: transparent; }
 .model-meta { min-width: 0; flex: 1; }
 .model-meta b { display: block; font-size: 13px; font-weight: 600; }
 .model-meta small { display: block; color: var(--muted); font-size: 11.5px; margin-top: 2px; }
 .model-side { display: flex; align-items: center; gap: 8px; flex: none; }
-
-/* key rows inside the app */
-.key-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 6px 12px;
-  align-items: center;
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: var(--bg-subtle);
-}
-.key-row + .key-row { margin-top: 8px; }
-.key-row .top { display: flex; align-items: center; gap: 8px; }
-.key-row .top b { font-size: 13px; font-weight: 600; }
-.key-row .sub { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 2px; }
-.key-row .right { display: flex; align-items: center; gap: 8px; }
-
-/* activity bars */
-.bars { display: flex; align-items: flex-end; gap: 8px; height: 76px; padding: 4px 2px 0; }
-.bar { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; gap: 7px; min-width: 0; }
-.bar i { display: block; width: 100%; border-radius: 5px 5px 3px 3px; background: var(--accent); opacity: .32; transition: opacity .15s ease; }
-.bar.on i { opacity: .95; }
-.bar span { text-align: center; font-size: 10px; color: var(--muted); }
 
 /* ============================================================ tray / quick popup */
 .tray {
@@ -656,7 +607,6 @@ input::placeholder { color: var(--muted); }
   font-size: 13px;
   line-height: 1.45;
   max-width: 94%;
-  box-shadow: 0 1px 1px rgba(0,0,0,.2);
 }
 .bubble b { color: #fff; }
 .bubble .muted { color: #7d8b99; font-size: 12px; }
@@ -678,9 +628,10 @@ input::placeholder { color: var(--muted); }
   font-weight: 500;
   cursor: pointer;
   padding: 4px 8px;
-  transition: background-color .15s ease;
+  transition: background-color .15s var(--ease);
 }
 .kb button:hover { background: #28394a; }
+.kb button:active { transform: scale(0.98); }
 .kb button.primary { background: #4a3aa8; color: #fff; }
 .kb button.primary:hover { background: #5a48c4; }
 .kb button.danger { background: transparent; border: 1px solid #4d2727; color: #f87171; }
@@ -691,8 +642,6 @@ input::placeholder { color: var(--muted); }
 @media (max-width: 980px) {
   .admin { grid-template-columns: 1fr; }
   .rail { display: none; }
-  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .stats.three { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .app-stage { grid-template-columns: 1fr; }
   .top { position: static; }
   .win-body { grid-template-columns: 1fr; }
@@ -701,12 +650,13 @@ input::placeholder { color: var(--muted); }
 
 @media (max-width: 560px) {
   .chrome .title { display: none; }
-  .stats { grid-template-columns: 1fr; }
   .content { padding: 16px; }
+  .summary-value { font-size: 28px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
+  .btn:active, .icon-btn:active { transform: none; }
 }
 </style>
 </head>
@@ -714,7 +664,7 @@ input::placeholder { color: var(--muted); }
 
 <header class="chrome">
   <div class="left">
-    <div class="title">Token Hub <span>· превью редизайна</span></div>
+    <div class="title">Token Hub <span>превью редизайна</span></div>
     <div class="tabs" role="tablist" aria-label="Экраны">
       <button role="tab" aria-selected="true" data-page="panel">Панель</button>
       <button role="tab" aria-selected="false" data-page="app">Приложение</button>
@@ -730,7 +680,7 @@ input::placeholder { color: var(--muted); }
 <section class="page active" id="panel">
   <div class="preview-note">
     <b>Панель.</b>
-    <span>Левый рельс, стат-карточки вместо мелких чипов, таблица с действиями справа, статусы с точкой. Один акцент — бренд-фиолетовый, только на действии и фокусе.</span>
+    <span>Левый рельс, сводка вместо мелких чипов, таблица с действиями справа, статусы с точкой. Один акцент — бренд-фиолетовый, только на действии и фокусе.</span>
   </div>
 
   <div class="admin">
@@ -755,7 +705,7 @@ input::placeholder { color: var(--muted); }
       </div>
       <div class="nav-item">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 7h16M4 12h16M4 17h10"/><circle cx="19" cy="17" r="2"/></svg>
-        Модели <span class="count">4</span>
+        Модели <span class="count">3</span>
       </div>
       <div class="nav-item">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9"/></svg>
@@ -794,7 +744,7 @@ input::placeholder { color: var(--muted); }
 
     <div class="workspace">
       <div class="top">
-        <div class="crumb"><b>Обзор</b><span>·</span><span>пятница, 8 декабря</span></div>
+        <div class="crumb"><b>Обзор</b><span>пятница, 8 декабря</span></div>
         <div class="actions">
           <button class="btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg>Обновить</button>
           <button class="btn primary"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>Создать ключ</button>
@@ -802,33 +752,43 @@ input::placeholder { color: var(--muted); }
       </div>
 
       <div class="content">
-        <div class="stats">
-          <div class="stat">
-            <div class="label">Онлайн сейчас</div>
-            <div class="value">3 <small>из 6</small></div>
-            <div class="hint">устройства с активным прокси</div>
-            <div class="spark"><i style="height:30%"></i><i style="height:60%"></i><i class="on" style="height:100%"></i><i style="height:45%"></i><i style="height:70%"></i><i style="height:35%"></i></div>
-          </div>
-          <div class="stat">
-            <div class="label">Ключи доступа</div>
-            <div class="value">6</div>
-            <div class="delta up">▲ +1 за неделю</div>
-          </div>
-          <div class="stat">
-            <div class="label">В хранилище</div>
-            <div class="value">2</div>
-            <div class="hint">1 истекает через 4 дня</div>
-          </div>
-          <div class="stat">
-            <div class="label">Выручка за месяц</div>
-            <div class="value">12 420 <small>₽</small></div>
-            <div class="delta up">▲ 18%</div>
+        <div class="card">
+          <div class="card-body">
+            <div class="summary-top">
+              <div>
+                <div class="summary-label">сэкономлено за неделю</div>
+                <div class="summary-value">17 248 ₽</div>
+                <div class="summary-delta">+662% к прошлой неделе</div>
+              </div>
+              <div class="summary-metrics">
+                <div class="metric"><div class="m-value">3 тыс.</div><div class="m-label">запроса за неделю</div></div>
+                <div class="metric"><div class="m-value">632,48 млн</div><div class="m-label">токенов за неделю</div></div>
+                <div class="metric"><div class="m-value">50</div><div class="m-label">переключений</div></div>
+              </div>
+            </div>
+
+            <div class="chart">
+              <div class="chart-head">
+                <span class="chart-title">Динамика за 30 дней</span>
+                <span class="chart-peak">макс. 165,24 млн в день</span>
+              </div>
+              <svg class="area" id="panelArea" viewBox="0 0 640 104" preserveAspectRatio="none" aria-hidden="true"></svg>
+              <div class="bars">
+                <div class="bar"><span class="b-val">100 млн</span><i style="--h:40px"></i><span class="b-day">ср</span></div>
+                <div class="bar"><span class="b-val">40 млн</span><i style="--h:16px"></i><span class="b-day">чт</span></div>
+                <div class="bar"><span class="b-val">118 млн</span><i style="--h:48px"></i><span class="b-day">пт</span></div>
+                <div class="bar on"><span class="b-val">165 млн</span><i style="--h:64px"></i><span class="b-day">сб</span></div>
+                <div class="bar"><span class="b-val">22 млн</span><i style="--h:10px"></i><span class="b-day">вс</span></div>
+                <div class="bar"><span class="b-val">14 млн</span><i style="--h:8px"></i><span class="b-day">пн</span></div>
+                <div class="bar"><span class="b-val">30 млн</span><i style="--h:14px"></i><span class="b-day">вт</span></div>
+              </div>
+            </div>
           </div>
         </div>
 
         <div class="notice" role="status">
           <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></svg>
-          <div class="body">
+          <div>
             <b>Ключ создан — покажите его один раз</b>
             <p>Скопируйте и передайте клиенту. Позже целиком его не покажем.</p>
             <div class="keyline">
@@ -867,8 +827,8 @@ input::placeholder { color: var(--muted); }
                 <tr>
                   <td><input type="checkbox" aria-label="Выбрать" /></td>
                   <td><b style="font-weight:600">Иван Петров</b></td>
-                  <td><div class="cell-key"><span class="mono">thub_9f2c…6f43</span></div></td>
-                  <td><span class="tag"><span class="dot"></span>deepseek-v4.1-flash</span></td>
+                  <td class="cell-key"><span class="mono">thub_9f2c…6f43</span></td>
+                  <td>DeepSeek V4.1 Flash</td>
                   <td style="color:var(--text-2)">2 мин назад</td>
                   <td><span class="pill ok">активен</span></td>
                   <td>
@@ -881,8 +841,8 @@ input::placeholder { color: var(--muted); }
                 <tr>
                   <td><input type="checkbox" aria-label="Выбрать" /></td>
                   <td><b style="font-weight:600">Мария Соколова</b></td>
-                  <td><div class="cell-key"><span class="mono">thub_41aa…c90b</span></div></td>
-                  <td><span class="tag"><span class="dot"></span>deepseek-v4.1-flash</span></td>
+                  <td class="cell-key"><span class="mono">thub_41aa…c90b</span></td>
+                  <td>DeepSeek V4.1 Flash</td>
                   <td style="color:var(--text-2)">вчера, 21:40</td>
                   <td><span class="pill warn">истекает 2 дн.</span></td>
                   <td>
@@ -895,8 +855,8 @@ input::placeholder { color: var(--muted); }
                 <tr>
                   <td><input type="checkbox" aria-label="Выбрать" /></td>
                   <td><b style="font-weight:600">Артём Волков</b></td>
-                  <td><div class="cell-key"><span class="mono">thub_0b7e…31fd</span></div></td>
-                  <td><span class="tag"><span class="dot"></span>deepseek-v4.1</span></td>
+                  <td class="cell-key"><span class="mono">thub_0b7e…31fd</span></td>
+                  <td>DeepSeek V4.1</td>
                   <td style="color:var(--text-2)">3 дня назад</td>
                   <td><span class="pill off">выключен</span></td>
                   <td>
@@ -909,8 +869,8 @@ input::placeholder { color: var(--muted); }
                 <tr>
                   <td><input type="checkbox" aria-label="Выбрать" /></td>
                   <td><b style="font-weight:600">Ольга Kim</b></td>
-                  <td><div class="cell-key"><span class="mono">thub_77d1…ab02</span></div></td>
-                  <td><span class="tag"><span class="dot"></span>deepseek-v4.1-flash</span></td>
+                  <td class="cell-key"><span class="mono">thub_77d1…ab02</span></td>
+                  <td>DeepSeek V4.1 Flash</td>
                   <td style="color:var(--text-2)">сейчас</td>
                   <td><span class="pill info">ожидает</span></td>
                   <td>
@@ -933,29 +893,14 @@ input::placeholder { color: var(--muted); }
           <div class="card-body">
             <div class="model-row on">
               <div class="model-ava">D</div>
-              <div class="model-meta"><b>DeepSeek V4.1 Flash</b><small>быстрая и лёгкая · идёт в тариф по умолчанию</small></div>
-              <div class="model-side"><span class="pill accent">по умолчанию</span><span class="pill ok">доступна</span></div>
+              <div class="model-meta"><b>DeepSeek V4.1 Flash</b><small>быстрая и лёгкая — идёт в тариф по умолчанию</small></div>
+              <div class="model-side"><span class="pill accent">по умолчанию</span></div>
             </div>
             <div class="model-row">
               <div class="model-ava">D</div>
-              <div class="model-meta"><b>DeepSeek V4.1</b><small>полная модель · сложные задачи, код</small></div>
+              <div class="model-meta"><b>DeepSeek V4.1</b><small>полная модель для сложных задач и длинного кода</small></div>
               <div class="model-side"><span class="pill ok">доступна</span></div>
             </div>
-            <div class="model-row">
-              <div class="model-ava">C</div>
-              <div class="model-meta"><b>Claude Sonnet 4.6</b><small>по запросу · расход списывается отдельно</small></div>
-              <div class="model-side"><span class="pill off">выключена</span></div>
-            </div>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-head"><div class="t"><h2>Сообщения</h2><span>для приложений</span></div></div>
-          <div class="empty">
-            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/></svg>
-            <b>Сообщений пока нет</b>
-            <p>Отправьте клиентам уведомление о продлении или новости сервиса — оно появится в приложении.</p>
-            <button class="btn sm primary">Написать сообщение</button>
           </div>
         </div>
       </div>
@@ -967,18 +912,18 @@ input::placeholder { color: var(--muted); }
 <section class="page" id="app">
   <div class="preview-note">
     <b>Приложение.</b>
-    <span>Тот же язык, что у панели: графит, фиолетовый только на главном действии, семантические статусы, крупные цифры. Никакого <code>127.0.0.1</code> — подключение настраивается само. Видно, какие <b>модели</b> открывает ключ: DeepSeek V4.1 Flash работает прямо из Token Hub, без ключа провайдера.</span>
+    <span>Тот же язык, что у панели: графит, фиолетовый только на главном действии, семантические статусы, крупные цифры. Подписи без капса, никакого <code>127.0.0.1</code> — подключение настраивается само. Ключи и срок переехали в «Профиль».</span>
   </div>
 
   <div class="app-stage">
     <div class="win">
       <div class="win-bar">
-        <div class="who"><div class="mark sm">TH</div> Token Hub · <b>Главная</b></div>
+        <div class="who"><div class="mark sm">TH</div> Token Hub</div>
         <div class="dots"><i></i><i></i><i></i></div>
       </div>
 
       <div class="win-body">
-        <div class="win-rail">
+        <nav class="win-rail" aria-label="Разделы">
           <div class="nav-item" aria-current="page">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>
             Главная
@@ -996,7 +941,8 @@ input::placeholder { color: var(--muted); }
             Настройки
           </div>
 
-          <div class="nav-label">Дополнительно</div>
+          <div class="rail-sep"></div>
+
           <div class="nav-item">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 12h16M12 4v16"/><circle cx="12" cy="12" r="9"/></svg>
             Подключение
@@ -1010,148 +956,83 @@ input::placeholder { color: var(--muted); }
             Память ассистента
           </div>
 
-          <div class="foot"><span class="pill ok" style="height:18px;font-size:10.5px">подключено</span> v1.13.4</div>
-        </div>
+          <div class="foot"><span>v1.13.4</span><span class="pill ok" style="height:19px;font-size:11px">подключено</span></div>
+        </nav>
 
         <div class="win-main">
-          <div class="h">
+          <div class="home-head">
             <div>
               <h1>Здравствуйте, Никита</h1>
-              <p>Token Hub подключён · модель по умолчанию <b style="color:var(--text-2)">DeepSeek V4.1 Flash</b></p>
+              <p>Модель по умолчанию — DeepSeek V4.1 Flash</p>
             </div>
             <span class="pill ok">подключено</span>
           </div>
 
-          <div class="stats three">
-            <div class="stat" style="padding:12px 14px">
-              <div class="label">Запросов сегодня</div>
-              <div class="value" style="font-size:22px">128</div>
-            </div>
-            <div class="stat" style="padding:12px 14px">
-              <div class="label">Токенов сегодня</div>
-              <div class="value" style="font-size:22px">84,2<small>К</small></div>
-            </div>
-            <div class="stat" style="padding:12px 14px">
-              <div class="label">Доступ до</div>
-              <div class="value" style="font-size:22px">12.01<small>.27</small></div>
-            </div>
-          </div>
+          <div class="card">
+            <div class="card-body">
+              <div class="summary-top">
+                <div>
+                  <div class="summary-label">сэкономлено за неделю</div>
+                  <div class="summary-value">17 248 ₽</div>
+                  <div class="summary-delta">+662% к прошлой неделе</div>
+                </div>
+                <div class="summary-metrics">
+                  <div class="metric"><div class="m-value">3 тыс.</div><div class="m-label">запроса за неделю</div></div>
+                  <div class="metric"><div class="m-value">632,48 млн</div><div class="m-label">токенов за неделю</div></div>
+                  <div class="metric"><div class="m-value">50</div><div class="m-label">переключений</div></div>
+                </div>
+              </div>
 
-          <div class="mini-card">
-            <div class="h" style="margin-bottom:12px">
-              <div>
-                <h2 style="font-size:13px">Модели Token Hub</h2>
-                <p style="font-size:11.5px;color:var(--muted);margin-top:2px">Работают прямо из Token Hub — свой ключ провайдера не нужен</p>
-              </div>
-            </div>
-
-            <div class="model-row on">
-              <div class="model-ava">D</div>
-              <div class="model-meta">
-                <b>DeepSeek V4.1 Flash</b>
-                <small>быстрая · дешёвая · хороша для кода и повседневных задач</small>
-              </div>
-              <div class="model-side">
-                <span class="pill accent">выбрана</span>
-              </div>
-            </div>
-
-            <div class="model-row">
-              <div class="model-ava">D</div>
-              <div class="model-meta">
-                <b>DeepSeek V4.1</b>
-                <small>полная модель · длинные задачи и сложный код</small>
-              </div>
-              <div class="model-side">
-                <button class="btn sm">Выбрать</button>
-              </div>
-            </div>
-
-            <div class="model-row">
-              <div class="model-ava">C</div>
-              <div class="model-meta">
-                <b>Claude Sonnet 4.6</b>
-                <small>доступна по запросу · списывается отдельно</small>
-              </div>
-              <div class="model-side">
-                <button class="btn sm">Выбрать</button>
+              <div class="chart">
+                <div class="chart-head">
+                  <span class="chart-title">Динамика за 30 дней</span>
+                  <span class="chart-peak">макс. 165,24 млн в день</span>
+                </div>
+                <svg class="area" id="appArea" viewBox="0 0 640 104" preserveAspectRatio="none" aria-hidden="true"></svg>
+                <div class="bars">
+                  <div class="bar"><span class="b-val">100 млн</span><i style="--h:40px"></i><span class="b-day">ср</span></div>
+                  <div class="bar"><span class="b-val">40 млн</span><i style="--h:16px"></i><span class="b-day">чт</span></div>
+                  <div class="bar"><span class="b-val">118 млн</span><i style="--h:48px"></i><span class="b-day">пт</span></div>
+                  <div class="bar on"><span class="b-val">165 млн</span><i style="--h:64px"></i><span class="b-day">сб</span></div>
+                  <div class="bar"><span class="b-val">22 млн</span><i style="--h:10px"></i><span class="b-day">вс</span></div>
+                  <div class="bar"><span class="b-val">14 млн</span><i style="--h:8px"></i><span class="b-day">пн</span></div>
+                  <div class="bar"><span class="b-val">30 млн</span><i style="--h:14px"></i><span class="b-day">вт</span></div>
+                </div>
               </div>
             </div>
           </div>
 
-          <div class="mini-card">
-            <div class="h" style="margin-bottom:10px">
-              <div>
-                <h2 style="font-size:13px">Ключи доступа</h2>
-                <p style="font-size:11.5px;color:var(--muted);margin-top:2px">Один ключ — один компьютер. Модели открываются автоматически</p>
-              </div>
-              <button class="btn sm ghost">Добавить</button>
+          <div class="card">
+            <div class="card-head">
+              <div class="t"><h2>Модели Token Hub</h2><span>включены в тариф</span></div>
             </div>
-
-            <div class="key-row">
-              <div>
-                <div class="top">
-                  <b>Домашний ПК</b>
-                  <span class="pill ok">работает</span>
+            <div class="card-body">
+              <div class="model-row on">
+                <div class="model-ava">D</div>
+                <div class="model-meta">
+                  <b>DeepSeek V4.1 Flash</b>
+                  <small>быстрая и дешёвая — хороша для кода и повседневных задач</small>
                 </div>
-                <div class="sub">
-                  <span class="tag ok"><span class="dot"></span>deepseek-v4.1-flash</span>
-                  <span class="mono" style="color:var(--text-2);font-size:11.5px">thub_9f2c…6f43</span>
-                </div>
+                <div class="model-side"><span class="pill accent">выбрана</span></div>
               </div>
-              <div class="right">
-                <span style="font-size:11.5px;color:var(--muted)">до 12.01.27</span>
-                <button class="btn sm">Заменить</button>
-              </div>
-            </div>
-
-            <div class="key-row">
-              <div>
-                <div class="top">
-                  <b>Ноутбук</b>
-                  <span class="pill ok">работает</span>
+              <div class="model-row">
+                <div class="model-ava">D</div>
+                <div class="model-meta">
+                  <b>DeepSeek V4.1</b>
+                  <small>полная модель для сложных задач и длинного кода</small>
                 </div>
-                <div class="sub">
-                  <span class="tag ok"><span class="dot"></span>deepseek-v4.1-flash</span>
-                  <span class="mono" style="color:var(--text-2);font-size:11.5px">thub_41aa…c90b</span>
-                </div>
-              </div>
-              <div class="right">
-                <span style="font-size:11.5px;color:var(--warn)">осталось 2 дня</span>
-                <button class="btn sm primary">Продлить</button>
+                <div class="model-side"><button class="btn sm">Выбрать</button></div>
               </div>
             </div>
           </div>
 
-          <div class="mini-card">
-            <div class="h" style="margin-bottom:12px">
-              <div>
-                <h2 style="font-size:13px">Активность за неделю</h2>
-                <p style="font-size:11.5px;color:var(--muted);margin-top:2px">84,2К токенов · 602 запроса</p>
-              </div>
-              <span class="pill ok">▲ 22% к прошлой</span>
-            </div>
-
-            <div class="bars">
-              <div class="bar"><i style="height:38%"></i><span>пн</span></div>
-              <div class="bar"><i style="height:56%"></i><span>вт</span></div>
-              <div class="bar"><i style="height:44%"></i><span>ср</span></div>
-              <div class="bar"><i style="height:72%"></i><span>чт</span></div>
-              <div class="bar on"><i style="height:96%"></i><span>пт</span></div>
-              <div class="bar"><i style="height:34%"></i><span>сб</span></div>
-              <div class="bar"><i style="height:20%"></i><span>вс</span></div>
-            </div>
-
-            <div class="kv" style="margin-top:8px;padding-top:12px;border-top:1px solid var(--border)"><span class="mono" style="font-size:11px">14:32:08</span><span style="color:var(--text-2)">DeepSeek V4.1 Flash</span><b>1 842 т.</b></div>
-            <div class="kv"><span class="mono" style="font-size:11px">14:31:44</span><span style="color:var(--text-2)">DeepSeek V4.1 Flash</span><b>976 т.</b></div>
-            <div class="kv"><span class="mono" style="font-size:11px">14:29:10</span><span style="color:var(--text-2)">DeepSeek V4.1</span><b>2 104 т.</b></div>
-          </div>
+          <p class="hintline">Ключ доступа и срок подписки — в разделе <a href="#">Профиль</a>.</p>
         </div>
       </div>
 
       <div class="status-bar">
-        <span class="ok">Token Hub подключён · модель DeepSeek V4.1 Flash</span>
-        <span>v1.13.4 · обновлений нет</span>
+        <span class="ok">Token Hub подключён</span>
+        <span>v1.13.4, обновлений нет</span>
       </div>
     </div>
 
@@ -1161,8 +1042,8 @@ input::placeholder { color: var(--muted); }
           <b>Token Hub</b>
           <span class="pill ok" style="height:20px;font-size:11px">работает</span>
         </div>
-        <div class="row"><span style="color:var(--muted)">Запросов</span><b class="num">128</b></div>
-        <div class="row"><span style="color:var(--muted)">Токенов</span><b class="num">84,2К</b></div>
+        <div class="row"><span style="color:var(--muted)">Запросов сегодня</span><b class="num">128</b></div>
+        <div class="row"><span style="color:var(--muted)">Токенов сегодня</span><b class="num">84,2К</b></div>
         <div class="row"><span style="color:var(--muted)">Модель</span><b>DeepSeek V4.1 Flash</b></div>
         <div class="row"><span style="color:var(--muted)">Доступ</span><b>12 дней</b></div>
         <div class="ready">
@@ -1174,7 +1055,7 @@ input::placeholder { color: var(--muted); }
           <button class="btn sm">Копировать ключ</button>
         </div>
       </div>
-      <p class="pcap">Окно из трея: главное действие — одно, адреса прокси не видно.</p>
+      <p class="pcap">Окно из трея: одно главное действие, адрес прокси не показываем.</p>
     </div>
   </div>
 </section>
@@ -1183,7 +1064,7 @@ input::placeholder { color: var(--muted); }
 <section class="page" id="bot">
   <div class="preview-note">
     <b>Бот.</b>
-    <span>Один экран — один смысл: статус первой строкой, детали ниже, действие кнопкой. Максимум две кнопки в ряд, ссылка на оплату — кнопкой, ошибки — по-человечески. В «Моём доступе» видно, какие модели открыты.</span>
+    <span>Один экран — один смысл: статус первой строкой, детали ниже, действие кнопкой. Максимум две кнопки в ряд, оплата — кнопкой, ошибки по-человечески. В «Моём доступе» видно, какие модели открыты.</span>
   </div>
 
   <div class="bots">
@@ -1191,7 +1072,7 @@ input::placeholder { color: var(--muted); }
       <div class="phone">
         <div class="ph-top">
           <div class="ava">TH</div>
-          <div><b>Token Hub</b><small>бот · онлайн</small></div>
+          <div><b>Token Hub</b><small>бот, онлайн</small></div>
         </div>
         <div class="chat">
           <div class="bubble">
@@ -1215,7 +1096,7 @@ input::placeholder { color: var(--muted); }
       <div class="phone">
         <div class="ph-top">
           <div class="ava">TH</div>
-          <div><b>Token Hub</b><small>бот · онлайн</small></div>
+          <div><b>Token Hub</b><small>бот, онлайн</small></div>
         </div>
         <div class="chat">
           <div class="bubble">
@@ -1224,7 +1105,7 @@ input::placeholder { color: var(--muted); }
             К оплате: <b>690,42 ₽</b><br />
             <span class="muted">Копейки нужны, чтобы мы нашли именно ваш перевод.</span>
             <div class="kb">
-              <div class="kb-row"><button class="primary">Оплатить 690,42 ₽ →</button></div>
+              <div class="kb-row"><button class="primary">Оплатить 690,42 ₽</button></div>
               <div class="kb-row"><button>Я оплатил</button><button>Мой доступ</button></div>
               <div class="kb-row"><button class="danger">Отменить заказ</button></div>
             </div>
@@ -1241,7 +1122,7 @@ input::placeholder { color: var(--muted); }
       <div class="phone">
         <div class="ph-top">
           <div class="ava">TH</div>
-          <div><b>Token Hub</b><small>бот · онлайн</small></div>
+          <div><b>Token Hub</b><small>бот, онлайн</small></div>
         </div>
         <div class="chat">
           <div class="bubble">
@@ -1249,7 +1130,7 @@ input::placeholder { color: var(--muted); }
             Ключ (нажмите, чтобы скопировать):<br />
             <code>thub_9f2c41a8b7d34e6f</code><br /><br />
             Действует до <b>12.01.2027</b><br />
-            <span class="muted">TokenHub → «Профиль» → вставьте ключ.</span>
+            <span class="muted">Откройте TokenHub, раздел «Профиль», и вставьте ключ.</span>
             <div class="kb">
               <div class="kb-row"><button class="primary">Скопировать ключ</button></div>
               <div class="kb-row"><button>Мой доступ</button></div>
@@ -1276,6 +1157,45 @@ input::placeholder { color: var(--muted); }
 </section>
 
 <script>
+// ---------------------------------------------------------------- chart
+// One smooth line over 30 days; the seven bars below are the recent week.
+// Drawn once at load, no animation: this is a preview of a static figure.
+const SERIES = [
+  8, 7, 9, 12, 10, 14, 11, 9, 13, 16,
+  14, 12, 18, 15, 13, 19, 17, 22, 20, 26,
+  24, 31, 29, 38, 52, 165.24, 120, 96, 88, 74,
+];
+
+function drawArea(svg) {
+  if (!svg) return;
+  const W = 640, H = 104, TOP = 8, BOTTOM = 6;
+  const max = Math.max(...SERIES);
+  const points = SERIES.map((value, index) => {
+    const x = (index / (SERIES.length - 1)) * W;
+    const y = H - BOTTOM - (value / max) * (H - TOP - BOTTOM);
+    return [x, y];
+  });
+
+  let line = `M ${points[0][0]},${points[0][1]}`;
+  for (let i = 1; i < points.length; i += 1) {
+    const [x0, y0] = points[i - 1];
+    const [x1, y1] = points[i];
+    const mid = (x0 + x1) / 2;
+    line += ` C ${mid},${y0} ${mid},${y1} ${x1},${y1}`;
+  }
+  const area = `${line} L ${W},${H} L 0,${H} Z`;
+
+  const peak = points[SERIES.indexOf(max)];
+  svg.innerHTML =
+    `<path class="fill" d="${area}"></path>` +
+    `<path class="line" d="${line}" vector-effect="non-scaling-stroke"></path>` +
+    `<circle class="dot" cx="${peak[0]}" cy="${peak[1]}" r="3.5"></circle>`;
+}
+
+drawArea(document.getElementById('appArea'));
+drawArea(document.getElementById('panelArea'));
+
+// ---------------------------------------------------------------- tabs
 const tabs = [...document.querySelectorAll('.tabs button')];
 const pages = [...document.querySelectorAll('.page')];
 
