@@ -10,11 +10,11 @@ export const dynamic = "force-dynamic";
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? "";
 const ADMIN_ID = Number(process.env.TELEGRAM_ADMIN_ID ?? "0");
 const WEBHOOK_SECRET = process.env.TELEGRAM_WEBHOOK_SECRET ?? "";
-const PANEL_URL = (process.env.PANEL_PUBLIC_URL || "https://tokenhub-panel.vercel.app").replace(/\/+$/, "");
+const PANEL_URL = (process.env.PANEL_PUBLIC_URL || "https://tokenhub-panel.tgws-worker.workers.dev").replace(/\/+$/, "");
 
 // The Telegram Web App ("визитка + профиль") is served through the RF-reachable relay:
 // *.vercel.app is blocked for Russian clients, so the default points at the public /app.
-const WEBAPP_URL = (process.env.WEBAPP_URL || "https://th.postroenie.online/app").trim();
+const WEBAPP_URL = (process.env.WEBAPP_URL || "https://tokenhub-panel.tgws-worker.workers.dev/app").trim();
 
 async function telegram(method, payload, attempt = 1) {
   const response = await fetch(`https://api.telegram.org/bot${TOKEN}/${method}`, {
@@ -600,7 +600,25 @@ async function confirmPayment(chatId, messageId, id) {
 }
 
 async function cancelPayment(chatId, messageId, id) {
-  await query(`update payments set status = 'cancelled' where id = $1 and status = 'pending'`, [id]);
+  const rows = await query(
+    `update payments set status = 'cancelled'
+      where id = $1 and status = 'pending'
+      returning telegram_id, label, days`,
+    [id],
+  );
+  const payment = rows[0];
+
+  // The client used to be left on the "checking the payment" screen forever: the
+  // administrator cancelled the order and only the admin chat learned about it.
+  if (payment?.telegram_id) {
+    await reply(
+      payment.telegram_id,
+      `<b>Заказ отменён</b>\n${esc(payment.label)} ·
+        ${payment.days} дн.\n\nДеньги не списывались. Открыть новый заказ можно в любой момент.`,
+      [[{ text: "Продлить доступ", callback_data: "c:home" }]],
+    );
+  }
+
   return sendPayments(chatId, messageId);
 }
 
@@ -1114,6 +1132,9 @@ async function handleClientMessage(message) {
   }
   if (text.startsWith("/history")) {
     return clientHistory(chatId);
+  }
+  if (text.startsWith("/promo")) {
+    return applyPromo(chatId, text.slice("/promo".length));
   }
   if (text.startsWith("/help")) {
     return clientHelp(chatId);

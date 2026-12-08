@@ -1,9 +1,10 @@
 import { when } from "../lib/helpers";
 import { toggleMessage, deleteMessage, saveMessage } from "../actions";
+import ConfirmButton from "./ConfirmButton";
 
 export default function MessagesSection({ messages, allAccounts }) {
   return (
-    <section>
+    <section id="messages">
       <h2>Сообщения</h2>
       <p className="hint" style={{ marginTop: -6 }}>
         Появятся в приложении у всех владельцев активного ключа (или у выбранного).
@@ -29,9 +30,12 @@ export default function MessagesSection({ messages, allAccounts }) {
             </form>{" "}
             <form className="inline" action={deleteMessage}>
               <input type="hidden" name="id" value={row.id} />
-              <button className="danger" type="submit">
+              <ConfirmButton
+                className="danger"
+                message="Удалить это сообщение? Клиенты перестанут его видеть."
+              >
                 Удалить
-              </button>
+              </ConfirmButton>
             </form>
           </div>
         </div>

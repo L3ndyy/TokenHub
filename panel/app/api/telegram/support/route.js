@@ -10,7 +10,7 @@ const SECRET = process.env.SUPPORT_WEBHOOK_SECRET ?? "";
 const ADMIN = Number(process.env.TELEGRAM_ADMIN_ID ?? "0");
 
 // Веб-приложение ("визитка и профиль") — через доступный в РФ релей.
-const WEBAPP_URL = (process.env.WEBAPP_URL || "https://th.postroenie.online/app").trim();
+const WEBAPP_URL = (process.env.WEBAPP_URL || "https://tokenhub-panel.tgws-worker.workers.dev/app").trim();
 
 const esc = (value) =>
   String(value ?? "")
@@ -165,6 +165,10 @@ async function handleAdminCallback(callback) {
   const chatId = callback.message?.chat?.id;
   const data = String(callback.data ?? "");
 
+  // Telegram keeps the button in a "loading" state until the query is answered;
+  // without this every tap looked like the bot had frozen.
+  await telegram("answerCallbackQuery", { callback_query_id: callback.id });
+
   if (data.startsWith("s:reply:")) {
     const user = Number(data.slice("s:reply:".length));
     if (!user) {
@@ -271,6 +275,17 @@ export async function POST(request) {
 
     const message = update.message;
     const chatId = message?.chat?.id;
+
+    // A client tap on «Написать ещё»: answer the query and say what to do next.
+    if (update.callback_query && !message) {
+      await telegram("answerCallbackQuery", { callback_query_id: update.callback_query.id });
+      await send(
+        from.id,
+        "Просто напишите следующий вопрос одним сообщением — он сразу уйдёт в поддержку.",
+      );
+      return Response.json({ ok: true });
+    }
+
     if (!chatId) {
       return Response.json({ ok: true });
     }
@@ -278,7 +293,20 @@ export async function POST(request) {
     const name = clientName(from);
     const text = String(message.text ?? "").trim();
 
+    const wasOpen = (
+      await query(
+        `select id from support_tickets where user_chat_id = $1 and status <> 'resolved' limit 1`,
+        [chatId],
+      )
+    ).length > 0;
+
     await touchTicket(chatId, name, text || (message.caption ?? "вложение"));
+
+    // Silence looked like the message went nowhere. One short confirmation when a
+    // conversation starts, then keep quiet so the chat does not fill with echoes.
+    if (!wasOpen) {
+      await send(chatId, "Сообщение получено. Ответ придёт в этот чат.");
+    }
 
     const replyButtons = [
       [

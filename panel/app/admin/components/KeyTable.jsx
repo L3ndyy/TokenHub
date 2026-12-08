@@ -1,4 +1,5 @@
 import { Fragment } from "react";
+import ConfirmButton from "./ConfirmButton";
 import {
   toggleAccessKey,
   deleteAccessKey,
@@ -27,7 +28,7 @@ export default function KeyTable({
   const like = q.length ? `%${q}%` : null;
 
   return (
-    <section>
+    <section id="accounts">
       <h2>Ключи доступа</h2>
       <p className="hint" style={{ marginTop: -6 }}>
         Без активного ключа приложение не работает. Ключ хранится здесь, чтобы его можно было
@@ -100,9 +101,12 @@ export default function KeyTable({
                   </form>{" "}
                   <form className="inline" action={deleteAccessKey}>
                     <input type="hidden" name="id" value={row.id} />
-                    <button className="danger" type="submit">
+                    <ConfirmButton
+                      className="danger"
+                      message={`Перенести «${row.label}» в архив? Ключ перестанет работать, восстановить можно из архива.`}
+                    >
                       Удалить
-                    </button>
+                    </ConfirmButton>
                   </form>{" "}
                   <form
                     className="inline"
@@ -136,7 +140,7 @@ export default function KeyTable({
                       <button className="primary" type="submit">
                         Сохранить
                       </button>
-                      <a className="hint" href="/admin?section=accounts">
+                      <a className="hint" href="/admin#accounts">
                         отмена
                       </a>
                     </form>
@@ -200,9 +204,15 @@ export default function KeyTable({
         <button className="ghost" type="submit" form="bulk" name="op" value="off">
           Выключить выбранные
         </button>
-        <button className="danger" type="submit" form="bulk" name="op" value="delete">
+        <ConfirmButton
+          className="danger"
+          message="Перенести выбранные аккаунты в архив? Ключи перестанут работать."
+          form="bulk"
+          name="op"
+          value="delete"
+        >
           Удалить выбранные
-        </button>
+        </ConfirmButton>
       </div>
 
       <form action={createAccessKey} className="row" style={{ marginTop: 14 }}>

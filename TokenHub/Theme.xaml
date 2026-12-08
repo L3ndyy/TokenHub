@@ -8,19 +8,19 @@
         <CornerRadius x:Key="Rad.Lg">12</CornerRadius>
 
         <!-- ============ palette (dark values, theme service overrides them) ============ -->
-        <SolidColorBrush x:Key="Br.Layer" Color="#59000000" />
+        <SolidColorBrush x:Key="Br.Layer" Color="#D90F1115" />
         <SolidColorBrush x:Key="Br.Popup" Color="#FF1B1B1F" />
         <SolidColorBrush x:Key="Br.Card" Color="#10FFFFFF" />
         <SolidColorBrush x:Key="Br.CardBorder" Color="#12FFFFFF" />
         <SolidColorBrush x:Key="Br.Text" Color="#FFFFFFFF" />
-        <SolidColorBrush x:Key="Br.TextSecondary" Color="#B0FFFFFF" />
+        <SolidColorBrush x:Key="Br.TextSecondary" Color="#C4FFFFFF" />
         <SolidColorBrush x:Key="Br.Control" Color="#14FFFFFF" />
         <SolidColorBrush x:Key="Br.ControlHover" Color="#22FFFFFF" />
         <SolidColorBrush x:Key="Br.ControlBorder" Color="#1AFFFFFF" />
-        <SolidColorBrush x:Key="Br.Accent" Color="#FF4CC2FF" />
-        <SolidColorBrush x:Key="Br.OnAccent" Color="#FF0A0A0A" />
+        <SolidColorBrush x:Key="Br.Accent" Color="#FF8B5CF6" />
+        <SolidColorBrush x:Key="Br.OnAccent" Color="#FFFFFFFF" />
         <SolidColorBrush x:Key="Br.AccentBorder" Color="#33FFFFFF" />
-        <SolidColorBrush x:Key="Br.AccentSoft" Color="#334CC2FF" />
+        <SolidColorBrush x:Key="Br.AccentSoft" Color="#338B5CF6" />
         <SolidColorBrush x:Key="Br.Success" Color="#FF6CCB5F" />
         <SolidColorBrush x:Key="Br.Danger" Color="#FFFF99A4" />
         <SolidColorBrush x:Key="Br.DangerSoft" Color="#33C42B1C" />
@@ -34,30 +34,35 @@
         <!-- ============ text ============ -->
         <Style x:Key="Title" TargetType="TextBlock">
             <Setter Property="FontSize" Value="27" />
+            <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="{DynamicResource Br.Text}" />
         </Style>
 
         <Style x:Key="Subtitle" TargetType="TextBlock">
             <Setter Property="FontSize" Value="13" />
+            <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
             <Setter Property="Foreground" Value="{DynamicResource Br.TextSecondary}" />
             <Setter Property="Margin" Value="0,6,0,0" />
         </Style>
 
         <Style x:Key="CardTitle" TargetType="TextBlock">
             <Setter Property="FontSize" Value="15" />
+            <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="{DynamicResource Br.Text}" />
         </Style>
 
         <Style x:Key="Body" TargetType="TextBlock">
             <Setter Property="FontSize" Value="13" />
+            <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
             <Setter Property="Foreground" Value="{DynamicResource Br.Text}" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
 
         <Style x:Key="Caption" TargetType="TextBlock">
             <Setter Property="FontSize" Value="12" />
+            <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
             <Setter Property="Foreground" Value="{DynamicResource Br.TextSecondary}" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
@@ -65,6 +70,7 @@
         <Style x:Key="Mono" TargetType="TextBlock">
             <Setter Property="FontFamily" Value="Cascadia Mono, Consolas" />
             <Setter Property="FontSize" Value="12" />
+            <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
             <Setter Property="Foreground" Value="{DynamicResource Br.TextSecondary}" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
@@ -96,6 +102,7 @@
 
         <Style x:Key="BadgeText" TargetType="TextBlock">
             <Setter Property="FontSize" Value="11" />
+            <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="{DynamicResource Br.OnAccent}" />
             <Setter Property="HorizontalAlignment" Value="Center" />

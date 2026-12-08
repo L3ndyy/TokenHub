@@ -1,4 +1,5 @@
 import { Fragment } from "react";
+import ConfirmButton from "./ConfirmButton";
 import { maskHint, quotaText, expiresBadge, dayValue } from "../lib/helpers";
 import {
   togglePoolKey,
@@ -9,7 +10,7 @@ import {
 
 export default function PoolTable({ poolKeys, editId }) {
   return (
-    <section>
+    <section id="pool">
       <h2>Хранилище ключей</h2>
       <p className="hint" style={{ marginTop: -6 }}>
         Здесь лежат настоящие ключи Token Hub. Панель выдаёт нужные ключи аккаунтам, а
@@ -62,9 +63,12 @@ export default function PoolTable({ poolKeys, editId }) {
                     </form>{" "}
                     <form className="inline" action={deletePoolKey}>
                       <input type="hidden" name="id" value={row.id} />
-                      <button className="danger" type="submit">
+                      <ConfirmButton
+                        className="danger"
+                        message={`Удалить ключ «${row.label}» из пула? Действие необратимо.`}
+                      >
                         Удалить
-                      </button>
+                      </ConfirmButton>
                     </form>
                   </td>
                 </tr>
@@ -99,7 +103,7 @@ export default function PoolTable({ poolKeys, editId }) {
                         <button className="primary" type="submit">
                           Сохранить
                         </button>
-                        <a className="hint" href="/admin?section=pool">
+                        <a className="hint" href="/admin#pool">
                           отмена
                         </a>
                       </form>

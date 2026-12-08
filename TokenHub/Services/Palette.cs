@@ -9,18 +9,20 @@ public static class Palette
 {
     public static IReadOnlyList<(string Key, string Hex)> For(bool dark, string accent) => new[]
     {
-        ("Br.Layer", dark ? "#59000000" : "#F2F4F8F8"),
+        ("Br.Layer", dark ? "#D90F1115" : "#FFF2F4F8"),
         ("Br.Popup", dark ? "#FF1B1B1F" : "#FFFFFFFF"),
         ("Br.Card", dark ? "#10FFFFFF" : "#E6FFFFFF"),
         ("Br.CardBorder", dark ? "#12FFFFFF" : "#0E000000"),
         ("Br.Text", dark ? "#FFFFFFFF" : "#E61A1A1F"),
-        ("Br.TextSecondary", dark ? "#B0FFFFFF" : "#EE5F6368"),
+        ("Br.TextSecondary", dark ? "#C4FFFFFF" : "#EE5F6368"),
         ("Br.Control", dark ? "#14FFFFFF" : "#FFF2F4F9"),
         ("Br.ControlHover", dark ? "#22FFFFFF" : "#FFFFFFFF"),
         ("Br.ControlBorder", dark ? "#1AFFFFFF" : "#12000000"),
         ("Br.Accent", accent),
         ("Br.AccentSoft", SoftAccent(accent)),
-        ("Br.OnAccent", dark ? "#FF0A0A0A" : "#FFFFFFFF"),
+        // The brand accent is dark enough for white in both themes; the old dark value
+        // put near-black text on cyan.
+        ("Br.OnAccent", "#FFFFFFFF"),
         ("Br.AccentBorder", dark ? "#33FFFFFF" : "#1A000000"),
         ("Br.Success", dark ? "#FF6CCB5F" : "#FF0F7B0F"),
         ("Br.Danger", dark ? "#FFFF99A4" : "#FFC42B1C"),

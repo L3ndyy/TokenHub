@@ -192,7 +192,7 @@ export async function saveAccessKey(formData) {
 
   await audit("аккаунт изменён", label);
   revalidatePath("/admin");
-  redirect("/admin?section=accounts");
+  redirect("/admin#accounts");
 }
 
 /** Adds days to the current expiry (or from today when it has already lapsed). */
@@ -233,7 +233,7 @@ export async function rotateAccessKey(formData) {
     [id],
   );
   if (!rows.length) {
-    redirect("/admin?section=accounts");
+    redirect("/admin#accounts");
   }
 
   const key = newAccessKey();
@@ -262,7 +262,7 @@ export async function rotateAccessKey(formData) {
   }
 
   revalidatePath("/admin");
-  redirect("/admin?section=accounts");
+  redirect("/admin#accounts");
 }
 
 // ---------------------------------------------------------------- api keys
@@ -318,7 +318,7 @@ export async function createPoolKey(formData) {
   await audit("ключ добавлен в хранилище", `${label}: ${status}`);
 
   revalidatePath("/admin");
-  redirect("/admin?section=pool");
+  redirect("/admin#pool");
 }
 
 export async function togglePoolKey(formData) {
@@ -358,7 +358,7 @@ export async function assignKey(formData) {
   await audit("ключи выданы аккаунту", `${poolKeyIds.length} → ${accessKeyId}`);
 
   revalidatePath("/admin");
-  redirect("/admin?section=pool");
+  redirect("/admin#pool");
 }
 
 export async function unassignKey(formData) {
@@ -403,7 +403,7 @@ export async function savePoolKey(formData) {
   await audit("ключ хранилища изменён", label);
 
   revalidatePath("/admin");
-  redirect("/admin?section=pool");
+  redirect("/admin#pool");
 }
 
 // ---------------------------------------------------------------- bulk accounts
@@ -418,13 +418,18 @@ export async function bulkAccounts(formData) {
   }
 
   if (op === "delete") {
-    await query(`delete from access_keys where id = any($1::uuid[])`, [ids]);
+    // Archive, exactly like the single-key delete: the row used to be removed for
+    // good here, so a mistaken "select all" could not be undone.
+    await query(
+      `update access_keys set deleted_at = now(), enabled = false where id = any($1::uuid[]) and deleted_at is null`,
+      [ids],
+    );
   } else if (op === "on" || op === "off") {
     await query(`update access_keys set enabled = $2 where id = any($1::uuid[])`, [ids, op === "on"]);
   }
 
   revalidatePath("/admin");
-  redirect("/admin?section=accounts");
+  redirect("/admin#accounts");
 }
 
 // ---------------------------------------------------------------- bot status
@@ -494,7 +499,7 @@ export async function saveMessage(formData) {
   await audit("сообщение сохранено", title);
 
   revalidatePath("/admin");
-  redirect("/admin?section=messages");
+  redirect("/admin#messages");
 }
 
 export async function toggleMessage(formData) {
@@ -543,7 +548,7 @@ export async function saveSkill(formData) {
   await audit("скилл сохранён", slug);
 
   revalidatePath("/admin");
-  redirect("/admin?section=skills");
+  redirect("/admin#skills");
 }
 
 export async function toggleSkill(formData) {
