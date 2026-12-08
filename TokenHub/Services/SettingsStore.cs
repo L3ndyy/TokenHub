@@ -114,7 +114,7 @@ public sealed class ApiKeyEntry
 public sealed class AppSettings
 {
     public string Theme { get; set; } = "system";
-    public string Accent { get; set; } = "system";
+    public string Accent { get; set; } = "#FF8B5CF6";
     public bool Autostart { get; set; }
 
     /// <summary>

@@ -1,5 +1,6 @@
 import { when } from "../lib/helpers";
 import { toggleApiKey, deleteApiKey } from "../actions";
+import ConfirmButton from "./ConfirmButton";
 
 export default function ApiKeysSection({ apiKeys }) {
   return (
@@ -42,9 +43,12 @@ export default function ApiKeysSection({ apiKeys }) {
                 </form>{" "}
                 <form className="inline" action={deleteApiKey}>
                   <input type="hidden" name="id" value={row.id} />
-                  <button className="danger" type="submit">
+                  <ConfirmButton
+                    className="danger"
+                    message="Удалить этот ключ клиента? Он исчезнет из списка без возможности восстановления."
+                  >
                     Удалить
-                  </button>
+                  </ConfirmButton>
                 </form>
               </td>
             </tr>

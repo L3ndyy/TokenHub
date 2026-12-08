@@ -89,9 +89,14 @@ public partial class FirstRunWindow : Window
     {
         string key = TxtKey.Text.Trim();
 
-        if (key.Length > 0 && !key.StartsWith("thk_", StringComparison.OrdinalIgnoreCase))
+        // This field takes the access key the panel issues (thub_...), not a provider key.
+        // It used to check thk_, so a valid access key was rejected on the first run.
+        bool accessKey = key.StartsWith("thub_", StringComparison.OrdinalIgnoreCase);
+        bool legacyKey = key.StartsWith("thk_", StringComparison.OrdinalIgnoreCase);
+
+        if (key.Length > 0 && !accessKey && !legacyKey)
         {
-            TxtStatus.Text = "Ключ должен начинаться с thk_ — скопируйте его из личного кабинета провайдера.";
+            TxtStatus.Text = "Ключ доступа начинается с thub_ — скопируйте его из бота после оплаты.";
             TxtKey.Focus();
             return;
         }

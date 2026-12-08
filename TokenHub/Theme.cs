@@ -60,9 +60,9 @@ internal static class Theme
                 return system;
             }
 
-            return dark ? "#FF4CC2FF" : "#FF0067C0";
+            return dark ? "#FF8B5CF6" : "#FF7C3AED";
         }
 
-        return choice.StartsWith('#') ? choice : "#FF4CC2FF";
+        return choice.StartsWith('#') ? choice : "#FF8B5CF6";
     }
 }

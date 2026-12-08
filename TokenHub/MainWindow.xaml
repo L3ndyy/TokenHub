@@ -89,10 +89,15 @@
                 <StackPanel Orientation="Horizontal" Margin="16,0,0,0" VerticalAlignment="Center">
                     <!-- the same monogram as the app icon, drawn vector so it stays sharp at 22 px -->
                     <Border x:Name="LogoTile" Width="22" Height="22" CornerRadius="{StaticResource Rad.Sm}" VerticalAlignment="Center"
-                            Background="{DynamicResource Br.Accent}"
-                            BorderBrush="#1E141E46" BorderThickness="1">
+                            BorderThickness="0">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                <GradientStop Color="#FFA78BFA" Offset="0" />
+                                <GradientStop Color="#FF6D28D9" Offset="1" />
+                            </LinearGradientBrush>
+                        </Border.Background>
                         <TextBlock Text="TH" FontSize="10" FontWeight="Bold"
-                                   Foreground="{DynamicResource Br.OnAccent}"
+                                   Foreground="#FFFFFFFF"
                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <TextBlock Text="TokenHub" Margin="10,0,0,0" FontSize="12" FontWeight="SemiBold"

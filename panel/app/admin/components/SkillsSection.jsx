@@ -1,9 +1,10 @@
 import { when } from "../lib/helpers";
 import { toggleSkill, deleteSkill, saveSkill } from "../actions";
+import ConfirmButton from "./ConfirmButton";
 
 export default function SkillsSection({ skills }) {
   return (
-    <section>
+    <section id="skills">
       <h2>Скиллы</h2>
       <p className="hint" style={{ marginTop: -6 }}>
         Активные скиллы приложение забирает при синхронизации и показывает в разделе
@@ -47,9 +48,12 @@ export default function SkillsSection({ skills }) {
                 </form>{" "}
                 <form className="inline" action={deleteSkill}>
                   <input type="hidden" name="id" value={row.id} />
-                  <button className="danger" type="submit">
+                  <ConfirmButton
+                    className="danger"
+                    message={`Удалить скилл «${row.title ?? row.slug ?? ""}»? Клиенты перестанут его видеть.`}
+                  >
                     Удалить
-                  </button>
+                  </ConfirmButton>
                 </form>
               </td>
             </tr>
