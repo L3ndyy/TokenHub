@@ -9,7 +9,10 @@
         Foreground="{DynamicResource Br.Text}"
         TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
     <Border Background="{DynamicResource Br.Popup}" BorderBrush="{DynamicResource Br.CardBorder}"
-            BorderThickness="1" CornerRadius="{StaticResource Rad.Lg}" Padding="14">
+            BorderThickness="1" CornerRadius="{StaticResource Rad.Lg}" Padding="14" Margin="12">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="22" ShadowDepth="4" Direction="270" Opacity="0.45" Color="#000000" />
+        </Border.Effect>
         <StackPanel>
             <DockPanel>
                 <Ellipse x:Name="TrayDot" DockPanel.Dock="Left" Width="9" Height="9"
@@ -21,7 +24,10 @@
             <TextBlock x:Name="TxtSummary" Style="{StaticResource Caption}" Margin="0,8,0,0"
                        TextWrapping="Wrap" />
 
-            <StackPanel x:Name="KeyList" Margin="0,10,0,0" />
+            <ScrollViewer x:Name="KeyScroll" Margin="0,10,0,0" MaxHeight="240"
+                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel x:Name="KeyList" />
+            </ScrollViewer>
 
             <WrapPanel Margin="0,12,0,0">
                 <Button Style="{StaticResource AccentButton}" Content="Открыть" Margin="0,0,8,8"

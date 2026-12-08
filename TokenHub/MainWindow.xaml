@@ -552,7 +552,7 @@
                                         <Button Style="{StaticResource SubtleButton}" Content="Модели через подключение" Margin="0,0,8,8" Click="CheckModels_Click" />
                                         <Button Style="{StaticResource SubtleButton}" Content="Напрямую (для сравнения)" Margin="0,0,8,8" Click="CheckDirect_Click" />
                                     </WrapPanel>
-                                    <TextBox x:Name="TxtChecks" Style="{StaticResource Field}"
+                                    <TextBox x:Name="TxtChecks" Style="{StaticResource CodeField}"
                                              FontFamily="Cascadia Mono, Consolas" AcceptsReturn="True" TextWrapping="Wrap"
                                              MinHeight="120" IsReadOnly="True" Margin="0,4,0,0" VerticalContentAlignment="Top" />
                                 </StackPanel>
@@ -919,7 +919,8 @@
                                             <TextBlock x:Name="TxtAccessName" Text="Ключ доступа активен"
                                                        FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" />
                                             <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                                                <Border Style="{StaticResource Badge}" Background="{DynamicResource Br.AccentSoft}"
+                                                <Border x:Name="AccessStatePill" Style="{StaticResource Badge}"
+                                                        Background="{DynamicResource Br.AccentSoft}"
                                                         Padding="10,2" MinWidth="0" Height="22">
                                                     <TextBlock x:Name="TxtAccessState" Text="активен"
                                                                FontSize="12" FontWeight="SemiBold"
@@ -931,9 +932,8 @@
                                         </StackPanel>
                                     </DockPanel>
 
-                                    <ProgressBar x:Name="AccessProgress" Height="8" Margin="0,16,0,0" Minimum="0"
-                                                 Maximum="1" Foreground="{DynamicResource Br.Accent}"
-                                                 Background="{DynamicResource Br.Control}" BorderThickness="0"
+                                    <ProgressBar x:Name="AccessProgress" Style="{StaticResource Progress}" Height="8" Margin="0,16,0,0" Minimum="0"
+                                                 Maximum="1"
                                                  Visibility="Collapsed" AutomationProperties.Name="Срок доступа" />
                                     <TextBlock x:Name="TxtAccessTerm" Style="{StaticResource Caption}" Margin="0,8,0,0"
                                                Text="Срок не ограничен." TextWrapping="Wrap" />
@@ -1103,7 +1103,7 @@
                                     <TextBlock Text="Диагностика" Style="{StaticResource CardTitle}" />
                                     <TextBlock Style="{StaticResource Caption}" Margin="0,4,0,0" TextWrapping="Wrap"
                                                Text="Версия, служба пула, доступность сервера подключения и последние события — чтобы понять «почему не работает» за один экран." />
-                                    <TextBox x:Name="TxtDiagReport" Style="{StaticResource Field}" Margin="0,12,0,0"
+                                    <TextBox x:Name="TxtDiagReport" Style="{StaticResource CodeField}" Margin="0,12,0,0"
                                              IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap" Height="220"
                                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
                                              FontFamily="Cascadia Mono, Consolas" FontSize="12"

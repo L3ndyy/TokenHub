@@ -20,6 +20,7 @@
             <Setter Property="Foreground" Value="{DynamicResource Br.OnAccent}" />
             <Setter Property="Background" Value="{DynamicResource Br.Accent}" />
             <Setter Property="Padding" Value="18,9" />
+            <Setter Property="MinHeight" Value="36" />
             <Setter Property="FontSize" Value="13" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
@@ -54,6 +55,7 @@
             <Setter Property="Foreground" Value="{DynamicResource Br.Text}" />
             <Setter Property="Background" Value="{DynamicResource Br.Control}" />
             <Setter Property="Padding" Value="18,9" />
+            <Setter Property="MinHeight" Value="36" />
             <Setter Property="FontSize" Value="13" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
@@ -249,7 +251,7 @@
                                 <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Br.ControlHover}" />
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Br.Control}" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Br.AccentSoft}" />
                                 <Setter TargetName="Ind" Property="Visibility" Value="Visible" />
                             </Trigger>
                         </ControlTemplate.Triggers>

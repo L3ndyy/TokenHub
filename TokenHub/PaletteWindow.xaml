@@ -38,7 +38,10 @@
         </Style>
     </Window.Resources>
     <Border Background="{DynamicResource Br.Popup}" BorderBrush="{DynamicResource Br.CardBorder}"
-            BorderThickness="1" CornerRadius="{StaticResource Rad.Lg}" Padding="12">
+            BorderThickness="1" CornerRadius="{StaticResource Rad.Lg}" Padding="12" Margin="14">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="26" ShadowDepth="4" Direction="270" Opacity="0.45" Color="#000000" />
+        </Border.Effect>
         <StackPanel>
             <TextBox x:Name="TxtFilter" Style="{StaticResource Field}"
                      TextChanged="Filter_Changed"
@@ -50,6 +53,9 @@
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                      MouseDoubleClick="List_DoubleClick"
                      AutomationProperties.Name="Список команд" />
+            <TextBlock x:Name="TxtEmpty" Style="{StaticResource Caption}" Margin="8,16,8,16"
+                       Text="Ничего не найдено — измените запрос" Visibility="Collapsed"
+                       HorizontalAlignment="Center" />
             <TextBlock Style="{StaticResource Caption}" Margin="2,8,0,0"
                        Text="Enter — выполнить · Esc — закрыть · ↑ ↓ — выбор" />
         </StackPanel>
