@@ -367,6 +367,10 @@ public partial class MainWindow
         RefreshHomeHero();
         Busy(false);
         Status(result.Summary, result.Ok ? Kind.Ok : Kind.Fail);
+
+        // One button answers both "does the proxy work" and "what does the panel say":
+        // the manual sync lives here instead of a tight background timer.
+        await RefreshPanelAsync();
     }
 
     private async void CheckModels_Click(object sender, RoutedEventArgs e)

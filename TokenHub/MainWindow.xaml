@@ -341,7 +341,7 @@
                                         </StackPanel>
                                         <TextBlock x:Name="TxtPanelSync" Style="{StaticResource Caption}"
                                                    Margin="0,8,0,0" Visibility="Collapsed"
-                                                   Text="Панель: ещё не синхронизировалась"
+                                                   Text="Прокси: ещё не синхронизировался"
                                                    TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                                     </StackPanel>
                                 </Border>
