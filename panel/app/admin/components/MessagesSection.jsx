@@ -7,7 +7,9 @@ export default function MessagesSection({ messages, allAccounts }) {
     <section id="messages">
       <h2>Сообщения</h2>
       <p className="hint" style={{ marginTop: -6 }}>
-        Появятся в приложении у всех владельцев активного ключа (или у выбранного).
+        Появятся в приложении у всех владельцев активного ключа (или у выбранного) при
+        следующей синхронизации. Галочка ниже отправляет текст сразу в Telegram — это и
+        есть уведомление без опроса панели.
       </p>
 
       {messages.map((row) => (
@@ -70,6 +72,10 @@ export default function MessagesSection({ messages, allAccounts }) {
         <label className="field" style={{ marginTop: 10 }}>
           Текст
           <textarea name="body" maxLength={4000} />
+        </label>
+        <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
+          <input type="checkbox" name="notify" value="telegram" />
+          Отправить в Telegram сразу
         </label>
         <button className="primary" type="submit" style={{ marginTop: 10 }}>
           Отправить
