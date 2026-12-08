@@ -11,6 +11,16 @@
   --warn: #fbbf24;
   --danger: #f87171;
   --radius: 12px;
+
+  /* Status surfaces live next to their text so both themes stay readable. */
+  --ok-bg: #10231d;
+  --ok-bd: #1f4d3d;
+  --warn-bg: #241f10;
+  --warn-bd: #4d3f1f;
+  --danger-bg: #241416;
+  --danger-bd: #4d2727;
+
+  color-scheme: dark;
 }
 
 * {
@@ -127,20 +137,20 @@ tr:last-child td {
 
 .pill.ok {
   color: var(--ok);
-  border-color: #1f4d3d;
-  background: #10231d;
+  border-color: var(--ok-bd);
+  background: var(--ok-bg);
 }
 
 .pill.off {
   color: var(--danger);
-  border-color: #4d2727;
-  background: #241416;
+  border-color: var(--danger-bd);
+  background: var(--danger-bg);
 }
 
 .pill.warn {
   color: var(--warn);
-  border-color: #4d3f1f;
-  background: #241f10;
+  border-color: var(--warn-bd);
+  background: var(--warn-bg);
 }
 
 form.inline {
@@ -250,8 +260,9 @@ textarea {
 
 .notice .mono {
   font-size: 15px;
-  color: #d8c9ff;
+  color: var(--text);
   word-break: break-all;
+  user-select: all;
 }
 
 .hint {
@@ -307,9 +318,18 @@ input[type="checkbox"] {
   --muted: #667085;
   --accent: #7c3aed;
   --accent-soft: #f1ebff;
-  --ok: #059669;
-  --warn: #b45309;
-  --danger: #dc2626;
+  --ok: #047857;
+  --warn: #92400e;
+  --danger: #b42318;
+
+  --ok-bg: #e8f7f1;
+  --ok-bd: #b7e4d2;
+  --warn-bg: #fdf6e3;
+  --warn-bd: #f0ddb0;
+  --danger-bg: #fdeceb;
+  --danger-bd: #f3c6c3;
+
+  color-scheme: light;
 }
 
 [data-theme="light"] body {
@@ -323,6 +343,18 @@ input[type="checkbox"] {
 [data-theme="light"] button,
 [data-theme="light"] a.buttonlink {
   background: #eef1f7;
+}
+
+/* Keep the brand fill on primary controls: the generic light rule above otherwise
+   turns them near-white with white text. */
+[data-theme="light"] button.primary {
+  background: var(--accent);
+  color: #ffffff;
+  border-color: transparent;
+}
+
+[data-theme="light"] button.primary:hover {
+  background: #6d28d9;
 }
 
 [data-theme="light"] input,
@@ -419,6 +451,17 @@ textarea:focus {
   outline: none;
   border-color: var(--accent);
   box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.18);
+}
+
+/* Keyboard users need to see where they are; mouse users should not get a ring. */
+a:focus-visible,
+button:focus-visible,
+[role="button"]:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 button {

@@ -20,12 +20,23 @@ if (had) {
 }
 
 try {
-  const result = spawnSync("npx", ["opennextjs-cloudflare", "deploy"], {
-    cwd: root,
-    stdio: "inherit",
-    shell: process.platform === "win32",
-  });
-  process.exitCode = result.status ?? 1;
+  // `opennextjs-cloudflare deploy` uploads whatever already sits in .open-next; it does
+  // not rebuild. Without this step every deploy ships the bundle from the previous
+  // build, which looked like "the fix did nothing" more than once.
+  const run = (args) =>
+    spawnSync("npx", args, {
+      cwd: root,
+      stdio: "inherit",
+      shell: process.platform === "win32",
+    });
+
+  const built = run(["opennextjs-cloudflare", "build"]);
+  if ((built.status ?? 1) !== 0) {
+    process.exitCode = built.status ?? 1;
+  } else {
+    const deployed = run(["opennextjs-cloudflare", "deploy"]);
+    process.exitCode = deployed.status ?? 1;
+  }
 } finally {
   if (had && existsSync(hidden)) {
     renameSync(hidden, envFile);
