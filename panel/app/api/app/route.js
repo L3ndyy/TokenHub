@@ -46,6 +46,12 @@ export async function POST(request) {
     [access.id, version],
   );
 
+  // Presence ping: the app no longer polls the full state, so this is the one request that
+  // keeps the panel's "online" honest. Nothing below it needs to run for a heartbeat.
+  if (body.heartbeat === true) {
+    return Response.json({ ok: true });
+  }
+
   // Per-key usage, reported by the app. The app counts requests since it started, so the
   // panel keeps the last value and adds only the growth to today's total. A counter that
   // went down means the app restarted; then the whole value is today's.

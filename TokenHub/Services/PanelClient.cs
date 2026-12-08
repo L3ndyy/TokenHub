@@ -226,6 +226,44 @@ public static class PanelClient
         }
     }
 
+    /// <summary>
+    /// A cheap presence ping: the panel touches one row and parses nothing, so its "online"
+    /// counter stays honest without the app ever polling the full state again.
+    /// </summary>
+    public static async Task HeartbeatAsync(AppSettings settings, string version)
+    {
+        string key = settings.AccessKey.Trim();
+        if (key.Length == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            var payload = new Dictionary<string, object?>
+            {
+                ["version"] = version,
+                ["heartbeat"] = true,
+            };
+
+            var request = new HttpRequestMessage(HttpMethod.Post, $"{BaseUrl(settings)}/api/app")
+            {
+                Content = new StringContent(
+                    JsonSerializer.Serialize(payload),
+                    Encoding.UTF8,
+                    "application/json"),
+            };
+            request.Headers.Add("x-tokenhub-key", key);
+
+            using var response = await Http.SendAsync(request);
+            // A missed ping only means "online" lags; the next full sync reports the truth.
+        }
+        catch
+        {
+            // Offline is normal and must not disturb the app.
+        }
+    }
+
     /// <summary>Forgets the access key, so the next launch asks for one again.</summary>
     public static void Forget(AppSettings settings)
     {
