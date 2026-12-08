@@ -60,7 +60,7 @@ export default function SkillsSection({ skills }) {
           ))}
           {skills.length === 0 && (
             <tr>
-              <td colSpan={6} className="hint">
+              <td colSpan={6} className="hint empty-cell">
                 Скиллов пока нет.
               </td>
             </tr>

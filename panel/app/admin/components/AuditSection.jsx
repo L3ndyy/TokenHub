@@ -25,7 +25,7 @@ export default function AuditSection({ auditRows }) {
           ))}
           {auditRows.length === 0 && (
             <tr>
-              <td colSpan={3} className="hint">
+              <td colSpan={3} className="hint empty-cell">
                 Пока пусто.
               </td>
             </tr>

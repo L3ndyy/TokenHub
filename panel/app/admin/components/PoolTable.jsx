@@ -115,7 +115,7 @@ export default function PoolTable({ poolKeys, editId }) {
           })}
           {poolKeys.length === 0 && (
             <tr>
-              <td colSpan={7} className="hint">
+              <td colSpan={7} className="hint empty-cell">
                 Хранилище пустое — добавьте ключ Token Hub ниже.
               </td>
             </tr>

@@ -1,29 +1,90 @@
-// Главная для клиентов: панель управления спрятана за /admin, здесь видно, что
-// прокси и панель отвечают. Администратор знает адрес /admin — его не нужно рекламировать.
+// Главная для клиентов: панель управления спрятана за /admin, здесь — что это,
+// как подключить и где проверить состояние сервиса. Адрес /admin не рекламируем.
 export const dynamic = "force-dynamic";
+
+const BOT = "https://t.me/T0kenHub_bot";
+const STATUS = "https://tokenhub-relay.tgws-worker.workers.dev/status";
 
 export default function Home() {
   return (
-    <main className="shell login">
-      <div className="brand" style={{ marginBottom: 20 }}>
-        <div className="mark">TH</div>
-        <div>
-          <h1>Token Hub</h1>
-          <p className="sub">Прокси ключей для OpenCode</p>
+    <main className="shell landing">
+      <header className="landing-top">
+        <div className="brand">
+          <div className="mark">TH</div>
+          <div>
+            <h1>Token Hub</h1>
+            <p className="sub">Прокси ключей для OpenCode</p>
+          </div>
         </div>
-      </div>
-      <section>
-        <p className="hint">
-          Приложение работает через релей. Если ключ активен, OpenCode отвечает —
-          ничего дополнительно настраивать не нужно.
+        <a className="buttonlink" href={STATUS} target="_blank" rel="noopener noreferrer">
+          Состояние сервиса
+        </a>
+      </header>
+
+      <section className="hero">
+        <p className="eyebrow">Доступ к моделям</p>
+        <h2>OpenCode работает, пока работает прокси</h2>
+        <p className="lead">
+          Один ключ доступа — и модели отвечают. Прокси держит соединение сам, обновляет
+          ключи и переключается между провайдерами, если один недоступен.
         </p>
-        <p className="hint" style={{ marginTop: 16, marginBottom: 0 }}>
-          Состояние сервиса:{" "}
-          <a href="https://tokenhub-relay.tgws-worker.workers.dev/status" target="_blank" rel="noopener noreferrer">
-            состояние сервиса
+        <div className="hero-actions">
+          <a className="buttonlink primary" href="/app">
+            Открыть приложение
           </a>
-        </p>
+          <a className="buttonlink" href={BOT} target="_blank" rel="noopener noreferrer">
+            Получить ключ в Telegram
+          </a>
+        </div>
       </section>
+
+      <div className="landing-grid">
+        <section>
+          <h3>Как подключить</h3>
+          <ol className="steps">
+            <li>
+              <b>Получите ключ</b>
+              <span>В боте после оплаты — он придёт прямо в чат.</span>
+            </li>
+            <li>
+              <b>Вставьте в TokenHub</b>
+              <span>Экран активации, поле «Ключ доступа».</span>
+            </li>
+            <li>
+              <b>Работайте</b>
+              <span>OpenCode уже настроен на локальный прокси.</span>
+            </li>
+          </ol>
+        </section>
+
+        <section>
+          <h3>Что входит</h3>
+          <ul className="checks">
+            <li>Доступ к моделям OpenCode через один адрес</li>
+            <li>Автоматическая замена ключей при сбое</li>
+            <li>Статистика запросов в приложении</li>
+            <li>Продление в боте, без переустановки</li>
+          </ul>
+          <p className="price">
+            690 ₽ <span>/ 30 дней</span>
+          </p>
+        </section>
+
+        <section>
+          <h3>Если что-то не работает</h3>
+          <p className="hint">
+            Сначала проверьте состояние сервиса: если прокси отвечает — дело в ключе или
+            настройках приложения. Не помогло? Напишите в поддержку, ответим в том же чате.
+          </p>
+          <a className="buttonlink" href={BOT} target="_blank" rel="noopener noreferrer">
+            Написать в поддержку
+          </a>
+        </section>
+      </div>
+
+      <footer className="landing-foot">
+        Token Hub · прокси ключей для OpenCode
+      </footer>
     </main>
   );
 }
