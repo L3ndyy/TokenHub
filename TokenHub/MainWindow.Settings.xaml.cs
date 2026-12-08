@@ -203,8 +203,8 @@ public partial class MainWindow
         {
             title = "Нужно внимание";
             detail = PanelClient.ServerUnavailable
-                ? "Сервер панели временно недоступен — остальное работает"
-                : "Нет связи с панелью — проверьте интернет";
+                ? "Прокси временно недоступен — остальное работает"
+                : "Нет связи с прокси — проверьте интернет";
             kind = Kind.Fail;
         }
         else if (_proxyOk == false)

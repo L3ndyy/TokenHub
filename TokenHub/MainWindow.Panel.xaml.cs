@@ -245,8 +245,8 @@ public partial class MainWindow
         {
             // Только при проблеме и одной строкой: подробности — в «Диагностике».
             TxtPanelSync.Text = PanelClient.ServerUnavailable
-                ? "Панель: временно недоступна"
-                : "Панель: нет связи";
+                ? "Прокси: временно недоступен"
+                : "Прокси: нет связи";
             TxtPanelSync.ToolTip = PanelClient.LastError;
             TxtPanelSync.Visibility = Visibility.Visible;
             RefreshHomeHero();
@@ -254,8 +254,8 @@ public partial class MainWindow
         }
 
         TxtPanelSync.Text = PanelClient.LastSyncUtc is DateTime at
-            ? $"Панель: обновлено в {at.ToLocalTime():HH:mm:ss}"
-            : "Панель: ещё не синхронизировалась";
+            ? $"Прокси: обновлено в {at.ToLocalTime():HH:mm:ss}"
+            : "Прокси: ещё не синхронизировался";
         TxtPanelSync.ToolTip = null;
         TxtPanelSync.Visibility = Visibility.Collapsed;
         RefreshHomeHero();
