@@ -48,6 +48,9 @@ public partial class PaletteWindow : Window
             });
         }
 
+        // An empty list looked like a broken window; say why it is empty.
+        TxtEmpty.Visibility = LstCommands.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
         if (LstCommands.Items.Count > 0)
         {
             LstCommands.SelectedIndex = 0;

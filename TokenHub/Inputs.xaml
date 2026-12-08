@@ -120,10 +120,9 @@
             <Setter Property="Foreground" Value="{DynamicResource Br.Text}" />
             <Setter Property="BorderBrush" Value="{DynamicResource Br.ControlBorder}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Padding" Value="14,10" />
+            <Setter Property="Padding" Value="14,8" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="FontSize" Value="13" />
-            <Setter Property="FontFamily" Value="Cascadia Mono, Consolas" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="TextBox">
@@ -144,10 +143,34 @@
             </Setter>
         </Style>
 
+        <!-- Program output, keys and paths are the only places where monospace is
+             right; search fields and prompts should read like the web panel. -->
+        <Style x:Key="CodeField" TargetType="TextBox" BasedOn="{StaticResource Field}">
+            <Setter Property="FontFamily" Value="Cascadia Mono, Consolas" />
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+
+        <!-- One thin track for every progress bar; the default Aero template is a
+             light blue sliver that belongs to a different application. -->
+        <Style x:Key="Progress" TargetType="ProgressBar">
+            <Setter Property="Height" Value="6" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ProgressBar">
+                        <Grid x:Name="PART_Track">
+                            <Border Background="{DynamicResource Br.Control}" CornerRadius="3" />
+                            <Border x:Name="PART_Indicator" HorizontalAlignment="Left"
+                                    Background="{DynamicResource Br.Accent}" CornerRadius="3" />
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <Style x:Key="Picker" TargetType="ComboBox">
             <Setter Property="FontSize" Value="13" />
             <Setter Property="Foreground" Value="{DynamicResource Br.Text}" />
-            <Setter Property="Height" Value="38" />
+            <Setter Property="Height" Value="36" />
             <Setter Property="Padding" Value="14,0" />
             <Setter Property="ItemContainerStyle">
                 <Setter.Value>

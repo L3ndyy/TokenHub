@@ -325,6 +325,7 @@ public partial class MainWindow
             TxtAccessState.Text = "бессрочно";
             AccessProgress.Visibility = Visibility.Collapsed;
             TxtAccessTerm.Text = "Срок не ограничен.";
+            SetAccessPill(false);
         }
         else
         {
@@ -334,6 +335,7 @@ public partial class MainWindow
                 ? "истекает сегодня"
                 : days == 1 ? "остался 1 день" : $"осталось {days} дн.";
             TxtAccessTerm.Text = $"Действует до {until.Value.ToLocalTime():dd.MM.yyyy}.";
+            SetAccessPill(days <= 3);
 
             var since = App.Settings.AccessSince;
             if (since is DateTime from && until.Value > from)
@@ -363,6 +365,21 @@ public partial class MainWindow
             : $"Ключей из панели: {managed.Count}."
               + (limits.Count > 0 ? $" Лимит: {string.Join(", ", limits)}." : string.Empty)
               + (models.Count > 0 ? $" Модели: {string.Join(", ", models)}." : string.Empty);
+    }
+
+    /// <summary>
+    /// Soft pill for the access state: accent while there is time, danger when the
+    /// term is about to end. The colour is the whole signal, so it must follow the text.
+    /// </summary>
+    private void SetAccessPill(bool urgent)
+    {
+        if (AccessStatePill is null)
+        {
+            return;
+        }
+
+        AccessStatePill.Background = ResBrush(urgent ? "Br.DangerSoft" : "Br.AccentSoft");
+        TxtAccessState.Foreground = ResBrush(urgent ? "Br.Danger" : "Br.Accent");
     }
 
     private void AccessRenew_Click(object sender, RoutedEventArgs e)

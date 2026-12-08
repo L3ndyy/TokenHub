@@ -33,7 +33,7 @@
 
         <!-- ============ text ============ -->
         <Style x:Key="Title" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="27" />
+            <Setter Property="FontSize" Value="24" />
             <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="{DynamicResource Br.Text}" />
