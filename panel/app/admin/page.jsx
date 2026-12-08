@@ -222,7 +222,7 @@ export default async function AdminPage({ searchParams }) {
       </div>
 
       <div className="stat-row">
-        <span className="pill ok">онлайн {summary.online}</span>
+        <span className={summary.online > 0 ? "pill ok" : "pill"}>онлайн {summary.online}</span>
         <span className="pill">
           аккаунты {summary.accounts_on}/{summary.accounts}
         </span>

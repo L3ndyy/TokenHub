@@ -19,8 +19,8 @@ export default function Home() {
         </p>
         <p className="hint" style={{ marginTop: 16, marginBottom: 0 }}>
           Состояние сервиса:{" "}
-          <a href="https://th.postroenie.online/status" target="_blank" rel="noopener noreferrer">
-            th.postroenie.online/status
+          <a href="https://tokenhub-relay.tgws-worker.workers.dev/status" target="_blank" rel="noopener noreferrer">
+            состояние сервиса
           </a>
         </p>
       </section>
