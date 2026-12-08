@@ -129,10 +129,11 @@ public partial class MainWindow
     {
         if (_panelTimer is null)
         {
-            // The panel is where notes and switches are edited, so a change has to show up
-            // while the user is still looking at it. Ten seconds keeps that feeling live
-            // and is still cheap enough to leave running while the window sits in the tray.
-            _panelTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
+            // The panel is where notes and switches are edited, but polling it every few
+            // seconds burned the Worker CPU budget in a loop: on the free plan each such
+            // request is a chance to exceed the 10 ms limit. Ten minutes keeps the copy
+            // fresh enough, and "Проверить" on the home card syncs on demand.
+            _panelTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(10) };
             _panelTimer.Tick += (_, _) =>
             {
                 _ = RefreshPanelAsync();

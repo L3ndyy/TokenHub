@@ -302,6 +302,21 @@ a:hover { text-decoration: underline; }
 
 .content { padding: 22px 24px 32px; display: flex; flex-direction: column; gap: 16px; }
 
+/* ============================================================ stat cards */
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.stat {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  padding: 14px 16px;
+  min-width: 0;
+}
+.stat .label { font-size: 12px; color: var(--muted); }
+.stat .value { margin-top: 6px; font-size: 25px; font-weight: 650; letter-spacing: -0.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.stat .value small { font-size: 13px; font-weight: 500; color: var(--muted); letter-spacing: 0; }
+.stat .hint { margin-top: 4px; font-size: 12px; color: var(--muted); }
+.stat .delta { margin-top: 6px; font-size: 12px; font-weight: 600; color: var(--ok); }
+
 /* ============================================================ cards */
 .card {
   background: var(--card);
@@ -642,6 +657,7 @@ tbody tr:hover .row-actions { opacity: 1; }
 @media (max-width: 980px) {
   .admin { grid-template-columns: 1fr; }
   .rail { display: none; }
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .app-stage { grid-template-columns: 1fr; }
   .top { position: static; }
   .win-body { grid-template-columns: 1fr; }
@@ -651,6 +667,7 @@ tbody tr:hover .row-actions { opacity: 1; }
 @media (max-width: 560px) {
   .chrome .title { display: none; }
   .content { padding: 16px; }
+  .stats { grid-template-columns: 1fr; }
   .summary-value { font-size: 28px; }
 }
 
@@ -752,37 +769,26 @@ tbody tr:hover .row-actions { opacity: 1; }
       </div>
 
       <div class="content">
-        <div class="card">
-          <div class="card-body">
-            <div class="summary-top">
-              <div>
-                <div class="summary-label">сэкономлено за неделю</div>
-                <div class="summary-value">17 248 ₽</div>
-                <div class="summary-delta">+662% к прошлой неделе</div>
-              </div>
-              <div class="summary-metrics">
-                <div class="metric"><div class="m-value">3 тыс.</div><div class="m-label">запроса за неделю</div></div>
-                <div class="metric"><div class="m-value">632,48 млн</div><div class="m-label">токенов за неделю</div></div>
-                <div class="metric"><div class="m-value">50</div><div class="m-label">переключений</div></div>
-              </div>
-            </div>
-
-            <div class="chart">
-              <div class="chart-head">
-                <span class="chart-title">Динамика за 30 дней</span>
-                <span class="chart-peak">макс. 165,24 млн в день</span>
-              </div>
-              <svg class="area" id="panelArea" viewBox="0 0 640 104" preserveAspectRatio="none" aria-hidden="true"></svg>
-              <div class="bars">
-                <div class="bar"><span class="b-val">100 млн</span><i style="--h:40px"></i><span class="b-day">ср</span></div>
-                <div class="bar"><span class="b-val">40 млн</span><i style="--h:16px"></i><span class="b-day">чт</span></div>
-                <div class="bar"><span class="b-val">118 млн</span><i style="--h:48px"></i><span class="b-day">пт</span></div>
-                <div class="bar on"><span class="b-val">165 млн</span><i style="--h:64px"></i><span class="b-day">сб</span></div>
-                <div class="bar"><span class="b-val">22 млн</span><i style="--h:10px"></i><span class="b-day">вс</span></div>
-                <div class="bar"><span class="b-val">14 млн</span><i style="--h:8px"></i><span class="b-day">пн</span></div>
-                <div class="bar"><span class="b-val">30 млн</span><i style="--h:14px"></i><span class="b-day">вт</span></div>
-              </div>
-            </div>
+        <div class="stats">
+          <div class="stat">
+            <div class="label">Онлайн сейчас</div>
+            <div class="value">3 <small>из 6</small></div>
+            <div class="hint">устройства с активным прокси</div>
+          </div>
+          <div class="stat">
+            <div class="label">Ключи доступа</div>
+            <div class="value">6</div>
+            <div class="delta">+1 за неделю</div>
+          </div>
+          <div class="stat">
+            <div class="label">В хранилище</div>
+            <div class="value">2</div>
+            <div class="hint">1 истекает через 4 дня</div>
+          </div>
+          <div class="stat">
+            <div class="label">Выручка за месяц</div>
+            <div class="value">12 420 <small>₽</small></div>
+            <div class="delta">+18%</div>
           </div>
         </div>
 
