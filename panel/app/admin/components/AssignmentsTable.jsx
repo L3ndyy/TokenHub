@@ -44,7 +44,7 @@ export default function AssignmentsTable({ assignments, allAccounts, poolKeys })
           ))}
           {assignments.length === 0 && (
             <tr>
-              <td colSpan={4} className="hint">
+              <td colSpan={4} className="hint empty-cell">
                 Пока никому ничего не выдано.
               </td>
             </tr>

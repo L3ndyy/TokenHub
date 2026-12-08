@@ -55,7 +55,7 @@ export default function ApiKeysSection({ apiKeys }) {
           ))}
           {apiKeys.length === 0 && (
             <tr>
-              <td colSpan={6} className="hint">
+              <td colSpan={6} className="hint empty-cell">
                 Пока никто не присылал ключи.
               </td>
             </tr>

@@ -206,12 +206,6 @@ export default async function AdminPage({ searchParams }) {
           </div>
         </div>
         <div className="row" style={{ margin: 0, gap: 8 }}>
-          <a className="buttonlink" href="/admin/analytics">
-            Аналитика
-          </a>
-          <a className="buttonlink" href="/admin/audit">
-            Журнал
-          </a>
           <ThemeToggle theme={theme} />
           <form action={logout}>
             <button className="ghost" type="submit">
@@ -221,13 +215,53 @@ export default async function AdminPage({ searchParams }) {
         </div>
       </div>
 
-      <div className="stat-row">
-        <span className={summary.online > 0 ? "pill ok" : "pill"}>онлайн {summary.online}</span>
-        <span className="pill">
-          аккаунты {summary.accounts_on}/{summary.accounts}
-        </span>
-        <span className="pill">в хранилище {summary.pool}</span>
-        {summary.soon > 0 && <span className="pill warn">истекает: {summary.soon}</span>}
+      <div className="admin-grid">
+        <nav className="rail" aria-label="Разделы">
+          <a href="#accounts">
+            Ключи доступа <span>{summary.accounts}</span>
+          </a>
+          <a href="#pool">
+            Хранилище <span>{summary.pool}</span>
+          </a>
+          <a href="#messages">
+            Сообщения <span>{messages.length}</span>
+          </a>
+          <a href="#skills">
+            Скиллы <span>{skills.length}</span>
+          </a>
+          <span className="rail-label">Контроль</span>
+          <a href="/admin/analytics">Аналитика</a>
+          <a href="/admin/audit">Журнал</a>
+        </nav>
+
+        <div className="admin-main">
+      <div className="stats">
+        <div className="stat">
+          <span className="stat-label">Онлайн сейчас</span>
+          <b className={summary.online > 0 ? "stat-value ok" : "stat-value"}>
+            {summary.online}
+            <small> из {summary.accounts}</small>
+          </b>
+          <span className="stat-hint">устройства с активным прокси</span>
+        </div>
+        <div className="stat">
+          <span className="stat-label">Аккаунты</span>
+          <b className="stat-value">
+            {summary.accounts_on}
+            <small> из {summary.accounts}</small>
+          </b>
+          <span className="stat-hint">включено</span>
+        </div>
+        <div className="stat">
+          <span className="stat-label">В хранилище</span>
+          <b className="stat-value">{summary.pool}</b>
+          <span className="stat-hint">ключи Token Hub</span>
+        </div>
+        <div className={summary.soon > 0 ? "stat warn" : "stat"}>
+          <span className="stat-label">Истекает</span>
+          <b className="stat-value">{summary.soon}</b>
+          <span className="stat-hint">в ближайшие 3 дня</span>
+        </div>
       </div>
 
       <div className="toolbar">
@@ -312,6 +346,8 @@ export default async function AdminPage({ searchParams }) {
       <MessagesSection messages={messages} allAccounts={allAccounts} />
       <SkillsSection skills={skills} />
       <AuditSection auditRows={auditRows} />
+        </div>
+      </div>
     </main>
   );
 }

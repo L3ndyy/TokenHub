@@ -24,7 +24,7 @@ export const expiresBadge = (value) => {
   }
   const days = Math.ceil((new Date(value).getTime() - Date.now()) / 86400000);
   if (days < 0) {
-    return { text: "истёк", cls: "pill off" };
+    return { text: "истёк", cls: "pill danger" };
   }
   if (days <= 3) {
     return { text: `истекает: ${days} дн.`, cls: "pill warn" };

@@ -1,5 +1,6 @@
 import { Fragment } from "react";
 import ConfirmButton from "./ConfirmButton";
+import KeyCell from "./KeyCell";
 import {
   toggleAccessKey,
   deleteAccessKey,
@@ -73,8 +74,8 @@ export default function KeyTable({
                   <input type="checkbox" form="bulk" name="ids" value={row.id} aria-label={`Выбрать ${row.label}`} />
                 </td>
                 <td>{row.label}</td>
-                <td className="mono" style={{ userSelect: "all", wordBreak: "break-all" }}>
-                  {keyText(row, decryptSecret)}
+                <td>
+                  <KeyCell text={keyText(row, decryptSecret)} />
                 </td>
                 <td>
                   <span className={row.enabled ? "pill ok" : "pill off"}>
@@ -173,7 +174,7 @@ export default function KeyTable({
           ))}
           {accessKeys.length === 0 && (
             <tr>
-              <td colSpan={9} className="hint">
+              <td colSpan={9} className="hint empty-cell">
                 Ключей пока нет — создайте первый, приложение без него не запустится.
               </td>
             </tr>
