@@ -15,6 +15,7 @@ namespace TokenHub;
 public partial class MainWindow
 {
     private DispatcherTimer? _updateTimer;
+    private DispatcherTimer? _beatTimer;
     private IReadOnlyList<string> _panelMessagesHash = Array.Empty<string>();
 
     // ---------------------------------------------------------------- gate
@@ -136,6 +137,12 @@ public partial class MainWindow
             _updateTimer = new DispatcherTimer { Interval = TimeSpan.FromHours(6) };
             _updateTimer.Tick += (_, _) => _ = CheckUpdateSilentlyAsync();
             _updateTimer.Start();
+
+            // Presence only: one tiny request that touches a single row, so the panel's
+            // "online" stays real without the app polling the whole state.
+            _beatTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(15) };
+            _beatTimer.Tick += (_, _) => _ = PanelClient.HeartbeatAsync(App.Settings, Updater.CurrentVersion);
+            _beatTimer.Start();
 
             PanelClient.Changed += () => Dispatcher.BeginInvoke(
                 DispatcherPriority.Background,
