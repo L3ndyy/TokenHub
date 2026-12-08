@@ -344,7 +344,12 @@ export async function POST(request) {
   } catch (error) {
     const chatId = update.message?.chat?.id ?? update.callback_query?.message?.chat?.id;
     if (chatId) {
-      await send(chatId, `Ошибка: <code>${String(error?.message ?? error)}</code>`);
+      await send(
+        chatId,
+        Number(from.id) === ADMIN
+          ? `Ошибка: <code>${esc(String(error?.message ?? error))}</code>`
+          : "Не получилось отправить сообщение. Попробуйте ещё раз через минуту.",
+      );
     }
   }
 

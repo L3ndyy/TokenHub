@@ -727,8 +727,10 @@ async function clientHome(chatId, messageId, from) {
     const buttons = [
       [{ text: `Купить · ${price} ₽`, callback_data: `c:buy:${days}` }],
       [{ text: "У меня уже есть ключ", callback_data: "c:link" }],
-      [{ text: "🌐 Визитка и профиль", web_app: { url: WEBAPP_URL } }],
-      [{ text: "❓ Помощь", callback_data: "c:help" }],
+      [
+        { text: "🌐 О Token Hub", web_app: { url: WEBAPP_URL } },
+        { text: "❓ Помощь", callback_data: "c:help" },
+      ],
     ];
     if (messageId) {
       await edit(chatId, messageId, text, buttons);
@@ -770,7 +772,7 @@ async function clientHome(chatId, messageId, from) {
     : "";
 
   const text =
-    `<b>Ваш доступ</b>\n` +
+    `<b>Доступ ${state === "выключен" ? "выключен" : state.startsWith("закончился") ? "закончился" : "активен"}</b>\n` +
     `Аккаунт: ${esc(account.label)}\n` +
     `Статус: ${state}` +
     (account.valid_until ? ` (до ${dateText(account.valid_until)})` : "") +
@@ -781,17 +783,23 @@ async function clientHome(chatId, messageId, from) {
   const buttons = [];
   const plans = await plansList();
   if (plans.length > 0) {
-    buttons.push(
-      plans.map((p) => ({
-        text: `${p.days} дн. · ${p.price} ₽`,
-        callback_data: `c:buy:${p.days}`,
-      })),
-    );
+    // Two per row: three tariff buttons in one line get squeezed into unreadable
+    // slivers on a phone, which is where this keyboard is actually used.
+    for (let i = 0; i < plans.length; i += 2) {
+      buttons.push(
+        plans.slice(i, i + 2).map((p) => ({
+          text: `Продлить · ${p.days} дн. — ${p.price} ₽`,
+          callback_data: `c:buy:${p.days}`,
+        })),
+      );
+    }
   }
   buttons.push(
     [{ text: "У меня другой ключ", callback_data: "c:link" }],
-    [{ text: "🌐 Визитка и профиль", web_app: { url: WEBAPP_URL } }],
-    [{ text: "❓ Помощь", callback_data: "c:help" }],
+    [
+      { text: "🌐 Визитка и профиль", web_app: { url: WEBAPP_URL } },
+      { text: "❓ Помощь", callback_data: "c:help" },
+    ],
   );
 
   if (messageId) {
@@ -951,22 +959,28 @@ async function clientBuy(chatId, from, daysWanted) {
   );
   const paymentId = created[0].id;
   const total = `${amount},${String(kopecks).padStart(2, "0")} ₽`;
+  const kb = [];
+  if (link) {
+    kb.push([{ text: `Оплатить ${total} →`, url: link }]);
+  }
+  kb.push([
+    { text: "Я оплатил", callback_data: `c:paid:${paymentId}` },
+    { text: "Мой доступ", callback_data: "c:home" },
+  ]);
+  kb.push([{ text: "Отменить заказ", callback_data: `c:cancel:${paymentId}` }]);
 
   await reply(
     chatId,
-    `<b>Заказ создан</b>\n` +
+    `<b>Ждём оплату</b> — заказ #${paymentId}\n` +
       `Доступ: <b>${days} дней</b>${account ? " (продление)" : ""}\n` +
-      `Сумма: <b>${total}</b>\n\n` +
+      `К оплате: <b>${total}</b>\n\n` +
       (link
-        ? `Переведите ровно эту сумму:\n${esc(link)}\n\n`
-        : `Ссылку на оплату пришлёт администратор.\n\n`) +
-      `После перевода нажмите «Я оплатил» — я проверю и пришлю доступ.\n\n` +
+        ? `Переведите ровно эту сумму по кнопке ниже.\n`
+        : `Ссылку на оплату пришлёт администратор.\n`) +
+      `Копейки нужны, чтобы найти именно ваш перевод.\n\n` +
+      `После оплаты нажмите «Я оплатил» — проверю и пришлю ключ в этот чат.\n` +
       `Есть промокод? Отправьте <code>/promo КОД</code>.`,
-    [
-      [{ text: "Я оплатил", callback_data: `c:paid:${paymentId}` }],
-      [{ text: "Мой доступ", callback_data: "c:home" }],
-      [{ text: "История", callback_data: "c:hist" }],
-    ],
+    kb,
   ).then((result) => {
     // Запомнить сообщение заказа, чтобы потом показать в нём же статус «оплачено».
     const messageId = result?.result?.message_id;
@@ -987,6 +1001,37 @@ async function clientBuy(chatId, from, daysWanted) {
         { text: "✖ Отменить", callback_data: `pay:no:${paymentId}` },
       ],
     ],
+  );
+}
+
+/** The client changes their mind before paying: close the order without admin help. */
+async function clientCancel(chatId, messageId, paymentId) {
+  const rows = await query(
+    `update payments set status = 'cancelled'
+      where id = $1 and telegram_id = $2 and status = 'pending'
+      returning label, amount, kopecks, days`,
+    [paymentId, chatId],
+  );
+  const payment = rows[0];
+  if (!payment) {
+    return answer(chatId, messageId, "Заказ уже оплачен или отменён.", [
+      [{ text: "Мой доступ", callback_data: "c:home" }],
+    ]);
+  }
+
+  await answer(
+    chatId,
+    messageId,
+    `<b>Заказ отменён</b>\n${payment.days} дн. · ${money(payment)}\n\nДеньги не списывались. Новый заказ можно создать в любой момент.`,
+    [
+      [{ text: "Создать заново", callback_data: `c:buy:${payment.days}` }],
+      [{ text: "Мой доступ", callback_data: "c:home" }],
+    ],
+  );
+
+  await reply(
+    ADMIN_ID,
+    `<b>Клиент отменил заказ</b>\n${esc(payment.label)} · ${payment.days} дн. · ${money(payment)}`,
   );
 }
 
@@ -1108,6 +1153,9 @@ async function handleClientCallback(callback) {
   }
   if (data.startsWith("c:paid:")) {
     return clientPaid(chatId, messageId, callback.from, data.slice("c:paid:".length));
+  }
+  if (data.startsWith("c:cancel:")) {
+    return clientCancel(chatId, messageId, data.slice("c:cancel:".length));
   }
   if (data.startsWith("c:buy:")) {
     return clientBuy(chatId, callback.from, data.slice("c:buy:".length));
@@ -1660,8 +1708,16 @@ export async function POST(request) {
     }
   } catch (error) {
     const chatId = update.message?.chat?.id ?? update.callback_query?.message?.chat?.id;
+    const isAdmin = Number(from.id) === ADMIN_ID;
     if (chatId) {
-      await reply(chatId, `Ошибка: <code>${String(error?.message ?? error)}</code>`);
+      // The raw Postgres text ("duplicate key value violates…") means nothing to a
+      // client; keep it for the admin, who can actually act on it.
+      await reply(
+        chatId,
+        isAdmin
+          ? `Ошибка: <code>${esc(String(error?.message ?? error))}</code>`
+          : "<b>Не получилось</b>\nЧто-то сломалось на нашей стороне. Попробуйте ещё раз через минуту — если повторится, напишите в поддержку.",
+      );
     }
   }
 
