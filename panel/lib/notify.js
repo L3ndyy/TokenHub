@@ -1,10 +1,11 @@
-// One place to message the administrator from server code. Telegram is blocked from
-// some networks, so the panel sends from Vercel where it works.
+// One place to message people from server code: the administrator (notify) and the
+// clients of a published panel message.
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? "";
 const ADMIN = Number(process.env.TELEGRAM_ADMIN_ID ?? "0");
 
-export async function notify(text) {
-  if (!TOKEN || !ADMIN) {
+/** Sends one HTML message to one chat. Returns false instead of throwing. */
+export async function sendTelegram(chatId, text) {
+  if (!TOKEN || !chatId) {
     return false;
   }
 
@@ -12,7 +13,7 @@ export async function notify(text) {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
-      chat_id: ADMIN,
+      chat_id: chatId,
       text,
       parse_mode: "HTML",
       disable_web_page_preview: true,
@@ -20,6 +21,14 @@ export async function notify(text) {
   }).catch(() => null);
 
   return Boolean(response?.ok);
+}
+
+export async function notify(text) {
+  if (!TOKEN || !ADMIN) {
+    return false;
+  }
+
+  return sendTelegram(ADMIN, text);
 }
 
 /** Sends at most once per day per key, so a busy account does not spam the chat. */

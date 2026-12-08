@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { hashAccessKey, newAccessKey, query } from "../../lib/db";
 import { encryptSecret, keyHint } from "../../lib/secrets";
+import { esc } from "../../lib/messages";
+import { sendTelegram } from "../../lib/notify";
 import { verifyTotp } from "../../lib/totp";
 import {
   cookieName,
@@ -469,6 +471,33 @@ export async function checkBot() {
 
 // ---------------------------------------------------------------- messages
 
+/**
+ * The same message goes to the clients' Telegram chats when the administrator asks for
+ * it. That is the push channel: a running app does not poll the panel, so without this a
+ * note would only appear on the next manual sync.
+ */
+async function broadcastMessage(title, body, target) {
+  const rows = target
+    ? await query(
+        `select telegram_id from access_keys
+          where id = $1 and telegram_id is not null and deleted_at is null`,
+        [target],
+      )
+    : await query(
+        `select telegram_id from access_keys
+          where telegram_id is not null and deleted_at is null`,
+      );
+
+  const message = `<b>${esc(title)}</b>` + (body ? `\n${esc(body)}` : "");
+  let sent = 0;
+  for (const row of rows) {
+    if (await sendTelegram(row.telegram_id, message)) {
+      sent += 1;
+    }
+  }
+  return sent;
+}
+
 export async function saveMessage(formData) {
   await requireAdmin();
 
@@ -479,6 +508,7 @@ export async function saveMessage(formData) {
     ? text(formData, "severity", 20)
     : "info";
   const target = text(formData, "target", 40) || null;
+  const toTelegram = formData.get("notify") === "telegram";
 
   if (!title) {
     redirect("/admin?error=message");
@@ -497,6 +527,11 @@ export async function saveMessage(formData) {
   }
 
   await audit("сообщение сохранено", title);
+
+  if (toTelegram) {
+    const sent = await broadcastMessage(title, body, target);
+    await audit("сообщение отправлено в Telegram", `${title} · получателей: ${sent}`);
+  }
 
   revalidatePath("/admin");
   redirect("/admin#messages");

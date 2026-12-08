@@ -14,7 +14,7 @@ namespace TokenHub;
 /// </summary>
 public partial class MainWindow
 {
-    private DispatcherTimer? _panelTimer;
+    private DispatcherTimer? _updateTimer;
     private IReadOnlyList<string> _panelMessagesHash = Array.Empty<string>();
 
     // ---------------------------------------------------------------- gate
@@ -127,22 +127,15 @@ public partial class MainWindow
 
     private void StartPanelSync()
     {
-        if (_panelTimer is null)
+        if (_updateTimer is null)
         {
-            // The panel is where notes and switches are edited, but polling it every few
-            // seconds burned the Worker CPU budget in a loop: on the free plan each such
-            // request is a chance to exceed the 10 ms limit. Ten minutes keeps the copy
-            // fresh enough, and "Проверить" on the home card syncs on demand.
-            _panelTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(10) };
-            _panelTimer.Tick += (_, _) =>
-            {
-                _ = RefreshPanelAsync();
-
-                // Throttled inside: a real GitHub call at most every six hours, so a start
-                // in the tray still learns about a new version.
-                _ = CheckUpdateSilentlyAsync();
-            };
-            _panelTimer.Start();
+            // No panel polling at all: every request boots the Worker and is a chance to
+            // exceed the free CPU budget. The copy refreshes on start and when «Проверить»
+            // is pressed. The slow timer only asks GitHub about a new version, which costs
+            // this project nothing, so the update banner still appears in the tray.
+            _updateTimer = new DispatcherTimer { Interval = TimeSpan.FromHours(6) };
+            _updateTimer.Tick += (_, _) => _ = CheckUpdateSilentlyAsync();
+            _updateTimer.Start();
 
             PanelClient.Changed += () => Dispatcher.BeginInvoke(
                 DispatcherPriority.Background,
