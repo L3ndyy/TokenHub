@@ -328,8 +328,12 @@ internal static class Program
             ProxySeed.IsRetired("https://th.postroenie.online/api/proxy"), "ок");
         Check("прокси: *.vercel.app считается отключённым",
             ProxySeed.IsRetired("https://tokenharbor-proxy.vercel.app/api/proxy"), "ок");
-        Check("прокси: рабочий CF-релей не считается отключённым",
-            !ProxySeed.IsRetired("https://tokenhub-relay.tgws-worker.workers.dev"), "ок");
+        // Cloudflare's workers.dev is blocked in whole regions now, so an install still on
+        // it moves to the project domain; the new address itself must stay as it is.
+        Check("прокси: workers.dev считается отключённым",
+            ProxySeed.IsRetired("https://tokenhub-relay.tgws-worker.workers.dev"), "ок");
+        Check("прокси: relay.postroenie.online не считается отключённым",
+            !ProxySeed.IsRetired("https://relay.postroenie.online"), "ок");
 
         // A plain test build carries no metadata, so it must leave settings untouched.
         var settings = new AppSettings();

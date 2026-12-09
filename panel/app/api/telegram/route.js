@@ -10,11 +10,11 @@ export const dynamic = "force-dynamic";
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? "";
 const ADMIN_ID = Number(process.env.TELEGRAM_ADMIN_ID ?? "0");
 const WEBHOOK_SECRET = process.env.TELEGRAM_WEBHOOK_SECRET ?? "";
-const PANEL_URL = (process.env.PANEL_PUBLIC_URL || "https://tokenhub-panel.tgws-worker.workers.dev").replace(/\/+$/, "");
+const PANEL_URL = (process.env.PANEL_PUBLIC_URL || "https://panel.postroenie.online").replace(/\/+$/, "");
 
 // The Telegram Web App ("визитка + профиль") is served through the RF-reachable relay:
 // *.vercel.app is blocked for Russian clients, so the default points at the public /app.
-const WEBAPP_URL = (process.env.WEBAPP_URL || "https://tokenhub-panel.tgws-worker.workers.dev/app").trim();
+const WEBAPP_URL = (process.env.WEBAPP_URL || "https://panel.postroenie.online/app").trim();
 
 async function telegram(method, payload, attempt = 1) {
   const response = await fetch(`https://api.telegram.org/bot${TOKEN}/${method}`, {

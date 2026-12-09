@@ -21,13 +21,20 @@ internal static class ProxySeed
 
     /// <summary>
     /// Relays that no longer answer: the Vercel account behind them is blocked and every
-    /// request comes back 402 DEPLOYMENT_DISABLED. An install that still points there is
-    /// dead until it is moved, so the shipped address replaces it along with the secret.
+    /// request comes back 402 DEPLOYMENT_DISABLED, and Cloudflare's <c>workers.dev</c> is
+    /// blocked in whole regions. An install that still points there is dead until it is
+    /// moved, so the shipped address replaces it along with the secret.
     /// </summary>
     public static bool IsRetired(string? value) =>
         !string.IsNullOrWhiteSpace(value)
-        && (value.Contains("postroenie.online", StringComparison.OrdinalIgnoreCase)
-            || value.Contains(".vercel.app", StringComparison.OrdinalIgnoreCase));
+        && (value.Contains(".vercel.app", StringComparison.OrdinalIgnoreCase)
+            || value.Contains(".workers.dev", StringComparison.OrdinalIgnoreCase)
+            || IsOldVercelHost(value));
+
+    /// <summary>The old Vercel relay sat on the bare domain; the new one is relay.*.</summary>
+    private static bool IsOldVercelHost(string value) =>
+        value.Contains("postroenie.online", StringComparison.OrdinalIgnoreCase)
+        && !value.Contains("relay.postroenie.online", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>True when this build actually carries a proxy.</summary>
     public static bool Present => Parse() is not null;

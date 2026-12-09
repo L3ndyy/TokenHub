@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? "";
 const SECRET = process.env.TELEGRAM_WEBHOOK_SECRET ?? "";
 const ADMIN_ID = Number(process.env.TELEGRAM_ADMIN_ID ?? "0");
-const PANEL_URL = (process.env.PANEL_PUBLIC_URL || "https://tokenhub-panel.tgws-worker.workers.dev").replace(/\/+$/, "");
+const PANEL_URL = (process.env.PANEL_PUBLIC_URL || "https://panel.postroenie.online").replace(/\/+$/, "");
 const API = `https://api.telegram.org/bot${TOKEN}`;
 
 const BRAND_NAME = "Token Hub — панель";
@@ -145,7 +145,7 @@ export async function GET(request) {
   // Menu button opens the Telegram Web App ("визитка и профиль") instead of the keyboard.
   let menuButton = null;
   try {
-    const webappUrl = (process.env.WEBAPP_URL || "https://tokenhub-panel.tgws-worker.workers.dev/app").trim();
+    const webappUrl = (process.env.WEBAPP_URL || "https://panel.postroenie.online/app").trim();
     const set = await fetch(`${API}/setChatMenuButton`, {
       method: "POST",
       headers: { "content-type": "application/json" },

@@ -20,5 +20,8 @@
   ],
   "observability": {
     "enabled": true
-  }
+  },
+  // The panel is also reachable on the project's own domain: Cloudflare's workers.dev
+  // host is blocked in some regions, and the app needs a panel address that answers.
+  "routes": [{ "pattern": "panel.postroenie.online", "custom_domain": true }]
 }
