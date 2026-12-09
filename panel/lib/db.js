@@ -28,22 +28,31 @@ function connection() {
  */
 export async function query(text, params) {
   const { url, direct } = connection();
-  const pool = new Pool({
-    connectionString: url,
-    // Direct Postgres needs TLS; Hyperdrive already terminates it for us.
-    ...(direct ? { ssl: { rejectUnauthorized: false } } : {}),
-    max: 4,
-    connectionTimeoutMillis: 15_000,
-  });
 
-  try {
-    const result = await pool.query(text, params);
-    return result.rows;
-  } catch (error) {
-    throw error;
-  } finally {
-    await pool.end().catch(() => {});
+  // A cold Hyperdrive hop drops the first socket now and then, and that used to surface
+  // as a bare 500 on whichever page happened to ask. One fresh attempt costs a few
+  // milliseconds and turns "half the pages break" into "everything answers".
+  let lastError;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const pool = new Pool({
+      connectionString: url,
+      // Direct Postgres needs TLS; Hyperdrive already terminates it for us.
+      ...(direct ? { ssl: { rejectUnauthorized: false } } : {}),
+      max: 4,
+      connectionTimeoutMillis: 15_000,
+    });
+
+    try {
+      const result = await pool.query(text, params);
+      return result.rows;
+    } catch (error) {
+      lastError = error;
+    } finally {
+      await pool.end().catch(() => {});
+    }
   }
+
+  throw lastError;
 }
 
 /**
