@@ -17,10 +17,32 @@ public static class Probes
 
     public static async Task<ProbeResult> ProxyHealthAsync(AppSettings settings)
     {
-        var url = $"{settings.ProxyBase.TrimEnd('/')}/{settings.ProxySecret}/health";
+        var result = await RelayHealthAsync(settings.ProxyBase, settings.ProxySecret);
+        if (!result.Ok)
+        {
+            // The configured address may be a blocked workers.dev host while the same
+            // relay answers on the project's own domain; report what actually works.
+            var alt = await RelayHealthAsync(LocalProxy.RelayAlt, settings.ProxySecret);
+            if (alt.Ok)
+            {
+                return new ProbeResult(true, "Защищённый маршрут: работает (свой домен)", alt.Detail);
+            }
+        }
+
+        return result;
+    }
+
+    private static Task<ProbeResult> RelayHealthAsync(string expectedBase, string? secret)
+    {
+        if (string.IsNullOrWhiteSpace(expectedBase))
+        {
+            return Task.FromResult(new ProbeResult(false, "Защищённый маршрут не задан", "", true));
+        }
+
+        var url = $"{expectedBase.TrimEnd('/')}/{secret}/health";
         // Twelve seconds, not forty: a blocked relay drops the connection without a word,
         // and waiting that out teaches the person nothing.
-        return await SendAsync(HttpMethod.Get, url, null, "Защищённый маршрут", timeout: TimeSpan.FromSeconds(12));
+        return SendAsync(HttpMethod.Get, url, null, "Защищённый маршрут", timeout: TimeSpan.FromSeconds(12));
     }
 
     public static async Task<ProbeResult> ProxyModelsAsync(AppSettings settings, string? apiKey)
