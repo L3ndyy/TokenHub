@@ -1027,7 +1027,7 @@ public sealed class LocalProxy
             return RouteKind.Direct;
         }
 
-        if (DateTime.UtcNow - _relayCheckedUtc < TimeSpan.FromMinutes(5))
+        if (DateTime.UtcNow - _relayCheckedUtc < TimeSpan.FromMinutes(_relayOk ? 5 : 1))
         {
             return _relayOk ? RouteKind.Relay : RouteKind.Blocked;
         }
