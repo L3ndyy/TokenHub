@@ -46,6 +46,9 @@ public sealed class LocalProxy
     private Action<AppSettings> _save = static _ => { };
 
     private WebApplication? _app;
+    private DateTime _relayCheckedUtc = DateTime.MinValue;
+    private bool _relayOk = true;
+    private bool _relayNoticeShown;
     private string? _activeKeyId;
     private string _lastError = string.Empty;
     private int _requests;
@@ -314,7 +317,20 @@ public sealed class LocalProxy
             return;
         }
 
-        string url = BuildUrl(provider, path, context.Request.QueryString.Value);
+        var route = await ChooseRouteAsync(settings);
+        if (route == RouteKind.Blocked)
+        {
+            // The relay is the only way out of a blocked region, and Token Harbor refuses
+            // such regions directly. Saying so at once beats two minutes of silence.
+            SetError("Защищённый маршрут не отвечает");
+            context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+            await WriteJsonAsync(context, ErrorJson(
+                "relay_unavailable",
+                "Защищённый маршрут TokenHub сейчас недоступен из вашей сети. Включите VPN или попробуйте позже."));
+            return;
+        }
+
+        string url = BuildUrl(provider, path, context.Request.QueryString.Value, route == RouteKind.Relay);
         var tried = new HashSet<string>();
 
         // Walk every usable key, then (when nothing is ready) probe the key closest to
@@ -980,7 +996,56 @@ public sealed class LocalProxy
 
     // ------------------------------------------------------------------ helpers
 
-    private string BuildUrl(string provider, string path, string? query)
+    /// <summary>Where a request goes: the region relay, Token Harbor itself, or nowhere.</summary>
+    private enum RouteKind
+    {
+        Relay,
+        Direct,
+        Blocked,
+    }
+
+    /// <summary>
+    /// Cloudflare's <c>workers.dev</c> is blocked in some regions, and a request through a
+    /// dead relay then waits out the whole first-byte timeout for a byte that never comes.
+    /// One cheap public <c>/status</c> decides the route, and the answer is kept for five
+    /// minutes so a burst of messages does not add a check each.
+    /// </summary>
+    private async Task<RouteKind> ChooseRouteAsync(AppSettings settings)
+    {
+        string relayBase = settings.ProxyBase?.Trim() ?? string.Empty;
+        if (relayBase.Length == 0)
+        {
+            return RouteKind.Direct;
+        }
+
+        if (DateTime.UtcNow - _relayCheckedUtc < TimeSpan.FromMinutes(5))
+        {
+            return _relayOk ? RouteKind.Relay : RouteKind.Blocked;
+        }
+
+        // Stamped before the await so parallel requests do not each start a check.
+        _relayCheckedUtc = DateTime.UtcNow;
+        try
+        {
+            using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+            using var response = await Http.GetAsync($"{relayBase.TrimEnd('/')}/status", cancel.Token);
+            _relayOk = response.IsSuccessStatusCode;
+        }
+        catch
+        {
+            _relayOk = false;
+        }
+
+        if (!_relayOk && !_relayNoticeShown)
+        {
+            _relayNoticeShown = true;
+            EventLog.Write("Защищённый маршрут не ответил: запросы к Token Harbor остановлены");
+        }
+
+        return _relayOk ? RouteKind.Relay : RouteKind.Blocked;
+    }
+
+    private string BuildUrl(string provider, string path, string? query, bool relay = true)
     {
         var settings = Settings;
 
@@ -988,7 +1053,7 @@ public sealed class LocalProxy
         {
             // Same proxy, same secret, different upstream: the /nvidia prefix selects
             // NVIDIA on the proxy side.
-            string nvidiaRoot = string.IsNullOrWhiteSpace(settings.ProxyBase)
+            string nvidiaRoot = !relay || string.IsNullOrWhiteSpace(settings.ProxyBase)
                 ? AppSettings.NvidiaUpstream.TrimEnd('/')
                 : $"{settings.ProxyBase.TrimEnd('/')}/{settings.ProxySecret}/nvidia";
 
@@ -997,7 +1062,7 @@ public sealed class LocalProxy
 
         // The region proxy is optional: without it the same route goes straight to
         // Token Harbor, exactly like the "напрямую" mode does.
-        string root = string.IsNullOrWhiteSpace(settings.ProxyBase)
+        string root = !relay || string.IsNullOrWhiteSpace(settings.ProxyBase)
             ? settings.Upstream.TrimEnd('/')
             : $"{settings.ProxyBase.TrimEnd('/')}/{settings.ProxySecret}";
 
