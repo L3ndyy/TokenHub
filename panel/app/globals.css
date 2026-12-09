@@ -44,6 +44,53 @@ a {
   padding: 28px 24px 64px;
 }
 
+/* The dashboard carries a nine-column table next to the rail; the reading width that
+   suits the landing page squeezes it into vertical text. Give the admin the screen. */
+.shell:has(.admin-grid) {
+  max-width: 1560px;
+}
+
+/* One row must stay on one line; the section scrolls only if the window is smaller. */
+#accounts table {
+  min-width: 1000px;
+}
+
+#accounts th,
+#accounts td {
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+}
+
+#accounts td:nth-child(2) {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Two row actions fit on one line; the destructive ones live in the edit row, where
+   they are harder to hit by accident. */
+#accounts td:last-child,
+#accounts th:last-child {
+  width: 170px;
+  white-space: nowrap;
+}
+
+#accounts td:last-child {
+  text-align: right;
+}
+
+/* The table carries a lot of columns; a slightly tighter type keeps it on one screen. */
+#accounts {
+  font-size: 12px;
+}
+
+#accounts th,
+#accounts td {
+  padding-left: 5px;
+  padding-right: 5px;
+}
+
 .topbar {
   display: flex;
   align-items: center;
@@ -600,7 +647,11 @@ a.buttonlink.primary:hover {
 }
 
 .key-cell .mono {
-  word-break: break-all;
+  /* A key is one token, not a word to hyphenate: break-all turned it into a vertical
+     stack of two letters per line in a narrow column. */
+  white-space: nowrap;
+  word-break: normal;
+  font-variant-numeric: tabular-nums;
 }
 
 .key-actions {

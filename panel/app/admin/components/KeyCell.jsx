@@ -10,7 +10,7 @@ export default function KeyCell({ text }) {
   const [copied, setCopied] = useState(false);
 
   const mask = (value) =>
-    value.length > 14 ? `${value.slice(0, 9)}…${value.slice(-4)}` : value;
+    value.length > 14 ? `${value.slice(0, 6)}…${value.slice(-4)}` : value;
 
   const copy = async () => {
     try {
