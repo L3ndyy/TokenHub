@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -8,7 +8,7 @@
     <UseWPF>true</UseWPF>
     <AssemblyName>TokenHub</AssemblyName>
     <RootNamespace>TokenHub</RootNamespace>
-    <Version>1.13.4</Version>
+    <Version>1.13.5</Version>
     <AssemblyTitle>TokenHub</AssemblyTitle>
     <Product>TokenHub</Product>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
@@ -33,7 +33,7 @@
     <!--
       The seed ("base|secret|upstream") is XOR-ed with a fixed key and base64-encoded, so
       the address does not appear as readable text in the published exe: a `strings` pass
-      or a grep finds nothing. Empty in the source tree on purpose — the installer build
+      or a grep finds nothing. Empty in the source tree on purpose � the installer build
       passes it from a repository secret, so it is never committed to this public repo.
     -->
     <ParameterGroup>

@@ -21,6 +21,8 @@
   "observability": {
     "enabled": true
   },
+  // The old workers.dev address stays alive for networks where it still works.
+  "workers_dev": true,
   // The panel is also reachable on the project's own domain: Cloudflare's workers.dev
   // host is blocked in some regions, and the app needs a panel address that answers.
   "routes": [{ "pattern": "panel.postroenie.online", "custom_domain": true }]
