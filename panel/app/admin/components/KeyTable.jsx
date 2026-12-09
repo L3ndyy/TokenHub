@@ -99,25 +99,6 @@ export default function KeyTable({
                     <button className="ghost" type="submit">
                       {row.enabled ? "Выключить" : "Включить"}
                     </button>
-                  </form>{" "}
-                  <form className="inline" action={deleteAccessKey}>
-                    <input type="hidden" name="id" value={row.id} />
-                    <ConfirmButton
-                      className="danger"
-                      message={`Перенести «${row.label}» в архив? Ключ перестанет работать, восстановить можно из архива.`}
-                    >
-                      Удалить
-                    </ConfirmButton>
-                  </form>{" "}
-                  <form
-                    className="inline"
-                    action={rotateAccessKey}
-                    title="Новый ключ взамен текущего; приходит администратору в Telegram"
-                  >
-                    <input type="hidden" name="id" value={row.id} />
-                    <button className="ghost" type="submit">
-                      Перевыпустить
-                    </button>
                   </form>
                 </td>
               </tr>
@@ -165,6 +146,27 @@ export default function KeyTable({
                         <button className="ghost" type="submit">
                           Бессрочно
                         </button>
+                      </form>
+                    </div>
+                    <div className="row" style={{ marginTop: 8, gap: 8 }}>
+                      <form
+                        className="inline"
+                        action={rotateAccessKey}
+                        title="Новый ключ взамен текущего; приходит администратору в Telegram"
+                      >
+                        <input type="hidden" name="id" value={row.id} />
+                        <button className="ghost" type="submit">
+                          Перевыпустить ключ
+                        </button>
+                      </form>
+                      <form className="inline" action={deleteAccessKey}>
+                        <input type="hidden" name="id" value={row.id} />
+                        <ConfirmButton
+                          className="danger"
+                          message={`Перенести «${row.label}» в архив? Ключ перестанет работать, восстановить можно из архива.`}
+                        >
+                          Удалить
+                        </ConfirmButton>
                       </form>
                     </div>
                   </td>
