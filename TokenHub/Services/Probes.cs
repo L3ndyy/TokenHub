@@ -18,7 +18,9 @@ public static class Probes
     public static async Task<ProbeResult> ProxyHealthAsync(AppSettings settings)
     {
         var url = $"{settings.ProxyBase.TrimEnd('/')}/{settings.ProxySecret}/health";
-        return await SendAsync(HttpMethod.Get, url, null, "Прокси");
+        // Twelve seconds, not forty: a blocked relay drops the connection without a word,
+        // and waiting that out teaches the person nothing.
+        return await SendAsync(HttpMethod.Get, url, null, "Защищённый маршрут", timeout: TimeSpan.FromSeconds(12));
     }
 
     public static async Task<ProbeResult> ProxyModelsAsync(AppSettings settings, string? apiKey)
@@ -58,17 +60,19 @@ public static class Probes
         string url,
         string? apiKey,
         string label,
-        bool requireOk = false)
+        bool requireOk = false,
+        TimeSpan? timeout = null)
     {
         try
         {
+            using var cancel = timeout is null ? null : new CancellationTokenSource(timeout.Value);
             using var request = new HttpRequestMessage(method, url);
             if (!string.IsNullOrWhiteSpace(apiKey))
             {
                 request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
             }
 
-            using var response = await Http.SendAsync(request);
+            using var response = await Http.SendAsync(request, cancel?.Token ?? CancellationToken.None);
             int code = (int)response.StatusCode;
             string body = await response.Content.ReadAsStringAsync();
 
@@ -85,7 +89,11 @@ public static class Probes
         }
         catch (Exception)
         {
-            return new ProbeResult(false, $"{label}: ошибка сети", "Нет связи с сервером", Network: true);
+            return new ProbeResult(
+                false,
+                $"{label}: ошибка сети",
+                "Сеть не пропускает адрес. Включите VPN или попробуйте позже.",
+                Network: true);
         }
     }
 
