@@ -114,7 +114,7 @@ export default async function AdminPage({ searchParams }) {
 
   const accessKeys = await query(
     `select a.id, a.label, a.enabled, a.app_version, a.last_seen_at, a.valid_until,
-            a.hint, a.key_count, a.key_cipher,
+            a.hint, a.key_cipher,
            (select count(*) from api_keys k where k.access_key_id = a.id)::int as key_count
       from access_keys a
      where ${accountFilter}
