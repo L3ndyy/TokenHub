@@ -74,7 +74,7 @@ public sealed class PanelSnapshot
 public static class PanelClient
 {
     /// <summary>The public panel host, used when no region proxy is configured.</summary>
-    public const string DefaultBaseUrl = "https://tokenhub-panel.tgws-worker.workers.dev";
+    public const string DefaultBaseUrl = "https://panel.postroenie.online";
 
     /// <summary>
     /// Where the panel is reachable. Providers in Russia cut *.vercel.app at TLS, so a

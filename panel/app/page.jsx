@@ -3,7 +3,7 @@
 export const dynamic = "force-dynamic";
 
 const BOT = "https://t.me/T0kenHub_bot";
-const STATUS = "https://tokenhub-relay.tgws-worker.workers.dev/status";
+const STATUS = "https://relay.postroenie.online/status";
 
 export default function Home() {
   return (

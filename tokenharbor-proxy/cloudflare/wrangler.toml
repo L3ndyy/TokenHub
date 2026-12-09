@@ -5,10 +5,16 @@ compatibility_date = "2024-11-01"
 # одной зоны Cloudflare обрывает ошибкой 1042.
 compatibility_flags = ["global_fetch_strictly_public"]
 
+# Свой домен рядом с workers.dev: сам workers.dev в некоторых регионах заблокирован,
+# и приложение без второго адреса остаётся без связи.
+routes = [
+  { pattern = "relay.postroenie.online", custom_domain = true }
+]
+
 [vars]
 UPSTREAM_ORIGIN = "https://tokenharbor.ai"
 NVIDIA_ORIGIN = "https://integrate.api.nvidia.com"
-PANEL_ORIGIN = "https://tokenhub-panel.tgws-worker.workers.dev"
+PANEL_ORIGIN = "https://panel.postroenie.online"
 
 [triggers]
 crons = ["0 7 * * *", "0 9 * * *"]

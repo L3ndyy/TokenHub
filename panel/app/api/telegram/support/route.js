@@ -10,7 +10,7 @@ const SECRET = process.env.SUPPORT_WEBHOOK_SECRET ?? "";
 const ADMIN = Number(process.env.TELEGRAM_ADMIN_ID ?? "0");
 
 // Веб-приложение ("визитка и профиль") — через доступный в РФ релей.
-const WEBAPP_URL = (process.env.WEBAPP_URL || "https://tokenhub-panel.tgws-worker.workers.dev/app").trim();
+const WEBAPP_URL = (process.env.WEBAPP_URL || "https://panel.postroenie.online/app").trim();
 
 const esc = (value) =>
   String(value ?? "")
