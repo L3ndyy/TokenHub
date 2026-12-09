@@ -22,6 +22,12 @@ public sealed class LocalProxy
     /// <summary>How long upstream may take to send response headers.</summary>
     private static readonly TimeSpan FirstByteTimeout = TimeSpan.FromMinutes(2);
 
+    /// <summary>
+    /// The same relay on the project's own domain. A block of <c>workers.dev</c> — the
+    /// usual state in some regions — leaves this address working, so the pool answers
+    /// instead of going silent.
+    /// </summary>
+    public const string RelayAlt = "https://relay.postroenie.online";
     /// <summary>How long a streamed answer may stall between chunks.</summary>
     private static readonly TimeSpan StreamIdleTimeout = TimeSpan.FromMinutes(3);
 
@@ -49,6 +55,7 @@ public sealed class LocalProxy
     private DateTime _relayCheckedUtc = DateTime.MinValue;
     private bool _relayOk = true;
     private bool _relayNoticeShown;
+    private string? _relayBase;
     private string? _activeKeyId;
     private string _lastError = string.Empty;
     private int _requests;
@@ -1007,13 +1014,15 @@ public sealed class LocalProxy
     /// <summary>
     /// Cloudflare's <c>workers.dev</c> is blocked in some regions, and a request through a
     /// dead relay then waits out the whole first-byte timeout for a byte that never comes.
-    /// One cheap public <c>/status</c> decides the route, and the answer is kept for five
-    /// minutes so a burst of messages does not add a check each.
+    /// One cheap public <c>/status</c> per candidate decides the route, and the answer is
+    /// kept for five minutes so a burst of messages does not add a check each. The second
+    /// candidate is the same relay on the project's own domain, which a block of
+    /// <c>workers.dev</c> does not touch.
     /// </summary>
     private async Task<RouteKind> ChooseRouteAsync(AppSettings settings)
     {
-        string relayBase = settings.ProxyBase?.Trim() ?? string.Empty;
-        if (relayBase.Length == 0)
+        string configured = settings.ProxyBase?.Trim().TrimEnd('/') ?? string.Empty;
+        if (configured.Length == 0)
         {
             return RouteKind.Direct;
         }
@@ -1025,29 +1034,52 @@ public sealed class LocalProxy
 
         // Stamped before the await so parallel requests do not each start a check.
         _relayCheckedUtc = DateTime.UtcNow;
-        try
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (string candidate in new[] { configured, RelayAlt })
         {
-            using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(6));
-            using var response = await Http.GetAsync($"{relayBase.TrimEnd('/')}/status", cancel.Token);
-            _relayOk = response.IsSuccessStatusCode;
-        }
-        catch
-        {
-            _relayOk = false;
+            if (candidate.Length == 0
+                || !seen.Add(candidate))
+            {
+                continue;
+            }
+
+            if (await RelayAnswersAsync(candidate))
+            {
+                _relayBase = candidate;
+                _relayOk = true;
+                return RouteKind.Relay;
+            }
         }
 
-        if (!_relayOk && !_relayNoticeShown)
+        _relayOk = false;
+        if (!_relayNoticeShown)
         {
             _relayNoticeShown = true;
             EventLog.Write("Защищённый маршрут не ответил: запросы к Token Harbor остановлены");
         }
 
-        return _relayOk ? RouteKind.Relay : RouteKind.Blocked;
+        return RouteKind.Blocked;
+    }
+
+    private async Task<bool> RelayAnswersAsync(string baseUrl)
+    {
+        try
+        {
+            using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+            using var response = await Http.GetAsync($"{baseUrl.TrimEnd('/')}/status", cancel.Token);
+            return response.IsSuccessStatusCode;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private string BuildUrl(string provider, string path, string? query, bool relay = true)
     {
         var settings = Settings;
+        string relayBase = _relayBase ?? settings.ProxyBase.TrimEnd('/');
 
         if (provider == Providers.Nvidia)
         {
@@ -1055,7 +1087,7 @@ public sealed class LocalProxy
             // NVIDIA on the proxy side.
             string nvidiaRoot = !relay || string.IsNullOrWhiteSpace(settings.ProxyBase)
                 ? AppSettings.NvidiaUpstream.TrimEnd('/')
-                : $"{settings.ProxyBase.TrimEnd('/')}/{settings.ProxySecret}/nvidia";
+                : $"{relayBase}/{settings.ProxySecret}/nvidia";
 
             return $"{nvidiaRoot}{path}{query}";
         }
@@ -1064,7 +1096,7 @@ public sealed class LocalProxy
         // Token Harbor, exactly like the "напрямую" mode does.
         string root = !relay || string.IsNullOrWhiteSpace(settings.ProxyBase)
             ? settings.Upstream.TrimEnd('/')
-            : $"{settings.ProxyBase.TrimEnd('/')}/{settings.ProxySecret}";
+            : $"{relayBase}/{settings.ProxySecret}";
 
         return $"{root}{path}{query}";
     }
