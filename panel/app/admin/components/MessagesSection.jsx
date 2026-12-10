@@ -1,16 +1,17 @@
 import { when } from "../lib/helpers";
 import { toggleMessage, deleteMessage, saveMessage } from "../actions";
 import ConfirmButton from "./ConfirmButton";
+import Fold from "./Fold";
 
 export default function MessagesSection({ messages, allAccounts }) {
   return (
-    <section id="messages">
-      <h2>Сообщения</h2>
-      <p className="hint" style={{ marginTop: -6 }}>
-        Появятся в приложении у всех владельцев активного ключа (или у выбранного) при
-        следующей синхронизации. Галочка ниже отправляет текст сразу в Telegram — это и
-        есть уведомление без опроса панели.
-      </p>
+    <Fold
+      id="messages"
+      title="Сообщения"
+      count={messages.length}
+      defaultOpen
+      hint="Появятся в приложении у всех владельцев активного ключа (или у выбранного) при следующей синхронизации. Галочка ниже отправляет текст сразу в Telegram — это и есть уведомление без опроса панели."
+    >
 
       {messages.map((row) => (
         <div key={row.id} className={`msg ${row.severity}`}>
@@ -81,6 +82,6 @@ export default function MessagesSection({ messages, allAccounts }) {
           Отправить
         </button>
       </form>
-    </section>
+    </Fold>
   );
 }

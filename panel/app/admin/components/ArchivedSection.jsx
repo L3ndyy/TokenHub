@@ -1,5 +1,6 @@
 import { when } from "../lib/helpers";
 import { restoreAccessKey } from "../actions";
+import Fold from "./Fold";
 
 export default function ArchivedSection({ archived }) {
   if (archived.length === 0) {
@@ -7,11 +8,12 @@ export default function ArchivedSection({ archived }) {
   }
 
   return (
-    <section>
-      <h2>Архив аккаунтов</h2>
-      <p className="hint" style={{ marginTop: -6 }}>
-        Удалённые аккаунты не работают, но ключ не потерян — его можно вернуть.
-      </p>
+    <Fold
+      id="archive"
+      title="Архив аккаунтов"
+      count={archived.length}
+      hint="Удалённые аккаунты не работают, но ключ не потерян — его можно вернуть."
+    >
       <table>
         <thead>
           <tr>
@@ -39,6 +41,6 @@ export default function ArchivedSection({ archived }) {
           ))}
         </tbody>
       </table>
-    </section>
+    </Fold>
   );
 }

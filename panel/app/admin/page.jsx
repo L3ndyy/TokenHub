@@ -85,8 +85,6 @@ export default async function AdminPage({ searchParams }) {
   const q = String(params?.q ?? "").trim().slice(0, 80);
   const like = q.length ? `%${q}%` : null;
 
-  const editId = String(params?.edit ?? "").trim();
-
   const sortField = ["created", "label", "status", "seen", "version"].includes(params?.sort)
     ? params.sort
     : "created";
@@ -223,6 +221,9 @@ export default async function AdminPage({ searchParams }) {
           <a href="#pool">
             Хранилище <span>{summary.pool}</span>
           </a>
+          <a href="#assignments">
+            Выдача <span>{assignments.length}</span>
+          </a>
           <a href="#messages">
             Сообщения <span>{messages.length}</span>
           </a>
@@ -268,9 +269,9 @@ export default async function AdminPage({ searchParams }) {
         <form method="get" className="row" style={{ gap: 8, margin: 0, flex: "1 1 320px" }}>
           <input
             name="q"
+            className="search-input"
             defaultValue={q}
             placeholder="Поиск: имя, ключ, версия, метка хранилища"
-            style={{ flex: "1 1 260px" }}
           />
           <button className="ghost" type="submit">
             Найти
@@ -333,7 +334,6 @@ export default async function AdminPage({ searchParams }) {
         page={page}
         pages={pages}
         accountCount={accountCount}
-        editId={editId}
         pageUrl={pUrl}
         sortUrl={sUrl}
         decryptSecret={decryptSecret}
@@ -341,7 +341,7 @@ export default async function AdminPage({ searchParams }) {
 
       <ArchivedSection archived={archived} />
       <ApiKeysSection apiKeys={apiKeys} />
-      <PoolTable poolKeys={poolKeys} editId={editId} />
+      <PoolTable poolKeys={poolKeys} />
       <AssignmentsTable assignments={assignments} allAccounts={allAccounts} poolKeys={poolKeys} />
       <MessagesSection messages={messages} allAccounts={allAccounts} />
       <SkillsSection skills={skills} />

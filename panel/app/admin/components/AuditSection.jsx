@@ -1,12 +1,9 @@
 import { when } from "../lib/helpers";
+import Fold from "./Fold";
 
 export default function AuditSection({ auditRows }) {
   return (
-    <section>
-      <h2>Журнал действий</h2>
-      <p className="hint" style={{ marginTop: -6 }}>
-        Последние 50 действий администратора.
-      </p>
+    <Fold id="audit" title="Журнал действий" count={auditRows.length} hint="Последние 50 действий администратора.">
       <table>
         <thead>
           <tr>
@@ -32,6 +29,6 @@ export default function AuditSection({ auditRows }) {
           )}
         </tbody>
       </table>
-    </section>
+    </Fold>
   );
 }

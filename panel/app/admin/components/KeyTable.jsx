@@ -1,17 +1,9 @@
-import { Fragment } from "react";
+import Link from "next/link";
 import ConfirmButton from "./ConfirmButton";
-import KeyCell from "./KeyCell";
-import {
-  toggleAccessKey,
-  deleteAccessKey,
-  rotateAccessKey,
-  saveAccessKey,
-  extendAccessKey,
-  clearAccessKeyExpiry,
-  bulkAccounts,
-  createAccessKey,
-} from "../actions";
-import { when, keyText, dayValue } from "../lib/helpers";
+import Fold from "./Fold";
+import AccountRow from "./AccountRow";
+import { bulkAccounts, createAccessKey } from "../actions";
+import { keyText } from "../lib/helpers";
 
 export default function KeyTable({
   accessKeys,
@@ -21,163 +13,55 @@ export default function KeyTable({
   page,
   pages,
   accountCount,
-  editId,
   pageUrl,
   sortUrl,
   decryptSecret,
 }) {
-  const like = q.length ? `%${q}%` : null;
+  const rows = accessKeys.map((row) => ({ ...row, key: keyText(row, decryptSecret) }));
 
   return (
-    <section id="accounts">
-      <h2>Ключи доступа</h2>
-      <p className="hint" style={{ marginTop: -6 }}>
-        Без активного ключа приложение не работает. Ключ хранится здесь, чтобы его можно было
-        посмотреть и скопировать в любой момент; в приложении он лежит зашифрованным.
-      </p>
+    <Fold
+      id="accounts"
+      title="Ключи доступа"
+      count={accountCount}
+      defaultOpen
+      hint="Без активного ключа приложение не работает. Ключ хранится здесь, чтобы его можно было посмотреть и скопировать в любой момент; в приложении он лежит зашифрованным."
+    >
       <form id="bulk" action={bulkAccounts} />
       <table>
         <thead>
           <tr>
             <th style={{ width: 26 }} />
             <th>
-              <a href={sortUrl("label")}>
+              <Link href={sortUrl("label")} scroll={false}>
                 Название{sortField === "label" ? (sortDir === "asc" ? " ↑" : " ↓") : ""}
-              </a>
+              </Link>
             </th>
             <th>Ключ</th>
             <th>
-              <a href={sortUrl("status")}>
+              <Link href={sortUrl("status")} scroll={false}>
                 Статус{sortField === "status" ? (sortDir === "asc" ? " ↑" : " ↓") : ""}
-              </a>
+              </Link>
             </th>
             <th>
-              <a href={sortUrl("version")}>
-                Версия{sortField === "version" ? (sortDir === "asc" ? " ↑" : " ↓") : ""}
-              </a>
+              <Link href={sortUrl("seen")} scroll={false}>
+                Запуск{sortField === "seen" ? (sortDir === "asc" ? " ↑" : " ↓") : ""}
+              </Link>
             </th>
-            <th>
-              <a href={sortUrl("seen")}>
-                Последний запуск{sortField === "seen" ? (sortDir === "asc" ? " ↑" : " ↓") : ""}
-              </a>
-            </th>
-            <th>Подписка</th>
-            <th>API-ключей</th>
+            <th>Доступ</th>
             <th />
           </tr>
         </thead>
         <tbody>
-          {accessKeys.map((row) => (
-            <Fragment key={row.id}>
-              <tr>
-                <td>
-                  <input type="checkbox" form="bulk" name="ids" value={row.id} aria-label={`Выбрать ${row.label}`} />
-                </td>
-                <td>{row.label}</td>
-                <td>
-                  <KeyCell text={keyText(row, decryptSecret)} />
-                </td>
-                <td>
-                  <span className={row.enabled ? "pill ok" : "pill off"}>
-                    {row.enabled ? "активен" : "выключен"}
-                  </span>
-                </td>
-                <td className="mono">{row.app_version || "—"}</td>
-                <td>{when(row.last_seen_at)}</td>
-                <td>
-                  {row.valid_until
-                    ? new Date(row.valid_until).toLocaleDateString("ru-RU")
-                    : "бессрочно"}
-                </td>
-                <td>{row.key_count ?? 0}</td>
-                <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
-                  <a className="buttonlink" href={`/admin?edit=${row.id}`}>
-                    Изменить
-                  </a>{" "}
-                  <form className="inline" action={toggleAccessKey}>
-                    <input type="hidden" name="id" value={row.id} />
-                    <button className="ghost" type="submit">
-                      {row.enabled ? "Выключить" : "Включить"}
-                    </button>
-                  </form>
-                </td>
-              </tr>
-              {editId === row.id && (
-                <tr>
-                  <td colSpan={9} style={{ background: "rgba(255,255,255,0.02)" }}>
-                    <form action={saveAccessKey} className="row" style={{ gap: 10 }}>
-                      <input type="hidden" name="id" value={row.id} />
-                      <label className="field" style={{ flex: "1 1 220px" }}>
-                        Название
-                        <input name="label" defaultValue={row.label} />
-                      </label>
-                      <label className="field" style={{ flex: "0 0 180px" }}>
-                        Действует до
-                        <input type="date" name="valid_until" defaultValue={dayValue(row.valid_until)} />
-                      </label>
-                      <label className="field" style={{ flex: "0 0 120px" }}>
-                        Включён
-                        <input type="checkbox" name="enabled" defaultChecked={row.enabled} />
-                      </label>
-                      <button className="primary" type="submit">
-                        Сохранить
-                      </button>
-                      <a className="hint" href="/admin#accounts">
-                        отмена
-                      </a>
-                    </form>
-                    <div className="row" style={{ marginTop: 8, gap: 8 }}>
-                      <form className="inline" action={extendAccessKey}>
-                        <input type="hidden" name="id" value={row.id} />
-                        <input type="hidden" name="days" value="30" />
-                        <button className="ghost" type="submit">
-                          +30 дней
-                        </button>
-                      </form>
-                      <form className="inline" action={extendAccessKey}>
-                        <input type="hidden" name="id" value={row.id} />
-                        <input type="hidden" name="days" value="90" />
-                        <button className="ghost" type="submit">
-                          +90 дней
-                        </button>
-                      </form>
-                      <form className="inline" action={clearAccessKeyExpiry}>
-                        <input type="hidden" name="id" value={row.id} />
-                        <button className="ghost" type="submit">
-                          Бессрочно
-                        </button>
-                      </form>
-                    </div>
-                    <div className="row" style={{ marginTop: 8, gap: 8 }}>
-                      <form
-                        className="inline"
-                        action={rotateAccessKey}
-                        title="Новый ключ взамен текущего; приходит администратору в Telegram"
-                      >
-                        <input type="hidden" name="id" value={row.id} />
-                        <button className="ghost" type="submit">
-                          Перевыпустить ключ
-                        </button>
-                      </form>
-                      <form className="inline" action={deleteAccessKey}>
-                        <input type="hidden" name="id" value={row.id} />
-                        <ConfirmButton
-                          className="danger"
-                          message={`Перенести «${row.label}» в архив? Ключ перестанет работать, восстановить можно из архива.`}
-                        >
-                          Удалить
-                        </ConfirmButton>
-                      </form>
-                    </div>
-                  </td>
-                </tr>
-              )}
-              </Fragment>
+          {rows.map((row) => (
+            <AccountRow key={row.id} row={row} />
           ))}
-          {accessKeys.length === 0 && (
+          {rows.length === 0 && (
             <tr>
-              <td colSpan={9} className="hint empty-cell">
-                Ключей пока нет — создайте первый, приложение без него не запустится.
+              <td colSpan={7} className="hint empty-cell">
+                {q
+                  ? "Ничего не найдено — попробуйте другой запрос."
+                  : "Ключей пока нет — создайте первый, приложение без него не запустится."}
               </td>
             </tr>
           )}
@@ -189,14 +73,14 @@ export default function KeyTable({
           стр. {page} из {pages} · всего {accountCount}
         </span>
         {page > 1 && (
-          <a className="buttonlink" href={pageUrl(page - 1)}>
+          <Link className="buttonlink" href={pageUrl(page - 1)} scroll={false}>
             ← назад
-          </a>
+          </Link>
         )}
         {page < pages && (
-          <a className="buttonlink" href={pageUrl(page + 1)}>
+          <Link className="buttonlink" href={pageUrl(page + 1)} scroll={false}>
             вперёд →
-          </a>
+          </Link>
         )}
       </div>
 
@@ -218,7 +102,7 @@ export default function KeyTable({
         </ConfirmButton>
       </div>
 
-      <form action={createAccessKey} className="row" style={{ marginTop: 14 }}>
+      <form action={createAccessKey} className="row create-form">
         <label className="field" style={{ flex: "1 1 240px" }}>
           Название
           <input name="label" placeholder="Например, Никита — домашний ПК" />
@@ -231,6 +115,6 @@ export default function KeyTable({
           Создать ключ
         </button>
       </form>
-    </section>
+    </Fold>
   );
 }

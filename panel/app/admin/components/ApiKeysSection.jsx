@@ -1,16 +1,16 @@
 import { when } from "../lib/helpers";
 import { toggleApiKey, deleteApiKey } from "../actions";
 import ConfirmButton from "./ConfirmButton";
+import Fold from "./Fold";
 
 export default function ApiKeysSection({ apiKeys }) {
   return (
-    <section>
-      <h2>API-ключи пользователей</h2>
-      <p className="hint" style={{ marginTop: -6 }}>
-        Приходят из приложения автоматически. Приложение присылает только отпечаток и
-        маску — сами ключи остаются на компьютере. Выключенный ключ пул перестаёт
-        использовать при следующей синхронизации.
-      </p>
+    <Fold
+      id="api-keys"
+      title="API-ключи пользователей"
+      count={apiKeys.length}
+      hint="Приходят из приложения автоматически. Приложение присылает только отпечаток и маску — сами ключи остаются на компьютере. Выключенный ключ пул перестаёт использовать при следующей синхронизации."
+    >
       <table>
         <thead>
           <tr>
@@ -62,6 +62,6 @@ export default function ApiKeysSection({ apiKeys }) {
           )}
         </tbody>
       </table>
-    </section>
+    </Fold>
   );
 }
