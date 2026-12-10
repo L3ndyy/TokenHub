@@ -306,6 +306,18 @@ public sealed class LocalProxy
             return;
         }
 
+        // OpenCode (desktop included) builds its model picker from this endpoint, not from
+        // opencode.json. Upstream lists ~100 paid Token Harbor models the pool cannot
+        // serve, so with "только бесплатные" on the picker was a wall of models that fail.
+        if (provider == Providers.TokenHarbor
+            && Settings.FreeOnly
+            && HttpMethods.IsGet(context.Request.Method)
+            && path.EndsWith("/models", StringComparison.OrdinalIgnoreCase))
+        {
+            await WriteJsonAsync(context, ModelsJson());
+            return;
+        }
+
         byte[]? body = await ReadBodyAsync(context.Request, cancelled);
         string? model = ModelOf(body);
 
@@ -1123,6 +1135,20 @@ public sealed class LocalProxy
 
     private static string ErrorJson(string type, string message) =>
         JsonSerializer.Serialize(new { error = new { message, type, code = type } });
+
+    /// <summary>The free models the pool serves, in the shape an OpenAI client expects.</summary>
+    private static string ModelsJson() =>
+        JsonSerializer.Serialize(new
+        {
+            @object = "list",
+            data = OpenCodeConfig.KnownModels().Select(id => new
+            {
+                id,
+                @object = "model",
+                created = 0,
+                owned_by = "tokenhub",
+            }),
+        });
 
     private static Task WriteJsonAsync(HttpContext context, string json)
     {

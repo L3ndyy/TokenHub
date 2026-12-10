@@ -653,6 +653,70 @@ tbody tr:hover .row-actions { opacity: 1; }
 
 .pcap { text-align: center; font-size: 12px; color: var(--muted); margin-top: 10px; }
 
+/* ============================================================ app screens */
+.screens { max-width: 1180px; margin: 0 auto 16px; width: fit-content; flex-wrap: wrap; }
+.screen { display: none; }
+.screen.active { display: block; }
+
+.qa { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.qa-note { font-size: 12.5px; color: var(--muted); margin-top: 10px; }
+
+.person { display: flex; gap: 14px; align-items: center; }
+.ava-lg {
+  width: 52px; height: 52px; border-radius: 50%; flex: none;
+  display: grid; place-items: center;
+  background: var(--accent-soft); color: var(--accent-hover);
+  font-size: 20px; font-weight: 650;
+}
+.stack { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.line { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+
+.prog { height: 8px; border-radius: 99px; background: var(--bg); border: 1px solid var(--border); overflow: hidden; }
+.prog i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-hover)); }
+
+.list { display: flex; flex-direction: column; }
+.list-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-top: 1px solid var(--border); }
+.list-row:first-child { border-top: 0; }
+.list-row:hover { background: var(--card-hover); }
+.list-row .grow { flex: 1; min-width: 0; }
+.list-row .name { font-size: 13.5px; font-weight: 600; }
+.list-row .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.list-row .mono { font-size: 12px; color: var(--text-2); }
+
+.changes { border: 1px dashed var(--border-strong); border-radius: var(--r-lg); padding: 16px; background: var(--bg-subtle); }
+.changes h3 { font-size: 12px; color: var(--muted); font-weight: 600; margin-bottom: 10px; }
+.changes ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; color: var(--text-2); }
+.changes li b { color: var(--text); font-weight: 600; }
+.changes .why { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); }
+
+.seg { display: inline-flex; padding: 3px; gap: 2px; background: var(--bg); border: 1px solid var(--border); border-radius: 9px; }
+.seg button { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12.5px; padding: 5px 12px; border-radius: 7px; cursor: pointer; }
+.seg button[aria-selected="true"] { background: var(--card); color: var(--text); }
+
+.input { width: 100%; font: inherit; font-size: 13px; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 8px 10px; }
+.kv { display: grid; grid-template-columns: 1fr auto; gap: 9px 14px; font-size: 13px; align-items: center; }
+.kv .k { color: var(--muted); }
+.swatches { display: flex; gap: 8px; }
+.swatches i { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--border-strong); }
+
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tile {
+  display: flex; gap: 12px; align-items: center; text-align: left;
+  padding: 14px; border: 1px solid var(--border); border-radius: var(--r-md);
+  background: var(--card); color: var(--text); font: inherit; cursor: pointer;
+}
+.tile:hover { border-color: var(--border-strong); background: var(--card-hover); }
+.tile .ico { width: 36px; height: 36px; border-radius: var(--r-sm); display: grid; place-items: center; background: var(--bg); border: 1px solid var(--border); color: var(--accent-hover); flex: none; }
+
+.result {
+  background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-sm);
+  padding: 12px 14px; font-family: ui-monospace, "Cascadia Mono", monospace;
+  font-size: 12.5px; line-height: 1.95; color: var(--text-2);
+}
+.result .y { color: var(--ok); }
+.result .n { color: var(--danger); }
+.result .d { color: var(--muted); }
+
 /* ============================================================ responsive */
 @media (max-width: 980px) {
   .admin { grid-template-columns: 1fr; }
@@ -682,7 +746,7 @@ tbody tr:hover .row-actions { opacity: 1; }
 <header class="chrome">
   <div class="left">
     <div class="title">Token Hub <span>превью редизайна</span></div>
-    <div class="tabs" role="tablist" aria-label="Экраны">
+    <div class="tabs top" role="tablist" aria-label="Экраны">
       <button role="tab" aria-selected="true" data-page="panel">Панель</button>
       <button role="tab" aria-selected="false" data-page="app">Приложение</button>
       <button role="tab" aria-selected="false" data-page="bot">Бот</button>
@@ -918,9 +982,21 @@ tbody tr:hover .row-actions { opacity: 1; }
 <section class="page" id="app">
   <div class="preview-note">
     <b>Приложение.</b>
-    <span>Тот же язык, что у панели: графит, фиолетовый только на главном действии, семантические статусы, крупные цифры. Подписи без капса, никакого <code>127.0.0.1</code> — подключение настраивается само. Ключи и срок переехали в «Профиль».</span>
+    <span>Тот же язык, что у панели: графит, фиолетовый только на главном действии, семантические статусы, крупные цифры. Подписи без капса, никакого <code>127.0.0.1</code> — подключение настраивается само. Ниже — все восемь экранов; «Быстрые действия» переехали с «Настроек» на «Главную».</span>
   </div>
 
+  <div class="tabs screens" role="tablist" aria-label="Страницы приложения">
+    <button role="tab" aria-selected="true" data-screen="home">Главная</button>
+    <button role="tab" aria-selected="false" data-screen="profile">Профиль</button>
+    <button role="tab" aria-selected="false" data-screen="keys">Ключи</button>
+    <button role="tab" aria-selected="false" data-screen="skills">Скиллы</button>
+    <button role="tab" aria-selected="false" data-screen="memory">Память</button>
+    <button role="tab" aria-selected="false" data-screen="network">Подключение</button>
+    <button role="tab" aria-selected="false" data-screen="launch">Запуск</button>
+    <button role="tab" aria-selected="false" data-screen="settings">Настройки</button>
+  </div>
+
+  <div class="screen active" data-screen="home" data-nav="home">
   <div class="app-stage">
     <div class="win">
       <div class="win-bar">
@@ -961,8 +1037,12 @@ tbody tr:hover .row-actions { opacity: 1; }
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3a4 4 0 0 1 4 4c0 1.5-.8 2.4-1.6 3.2-.6.6-1.4 1.2-1.4 2.3V14h-2v-1.5c0-1.6 1-2.4 1.7-3.1.6-.6 1.3-1.2 1.3-2.4a2 2 0 1 0-4 0H8a4 4 0 0 1 4-4Z"/><path d="M10 18h4v3h-4z"/></svg>
             Память ассистента
           </div>
+          <div class="nav-item">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M8 5v14l11-7z"/></svg>
+            Быстрый запуск
+          </div>
 
-          <div class="foot"><span>v1.13.4</span><span class="pill ok" style="height:19px;font-size:11px">подключено</span></div>
+          <div class="foot"><span>v1.13.5</span><span class="pill ok" style="height:19px;font-size:11px">подключено</span></div>
         </nav>
 
         <div class="win-main">
@@ -1010,6 +1090,21 @@ tbody tr:hover .row-actions { opacity: 1; }
 
           <div class="card">
             <div class="card-head">
+              <div class="t"><h2>Быстрые действия</h2><span>если не знаете, с чего начать</span></div>
+            </div>
+            <div class="card-body">
+              <div class="qa">
+                <button class="btn primary">Настроить всё</button>
+                <button class="btn">Проверить всё</button>
+                <button class="btn">Журнал событий</button>
+                <button class="btn ghost">Ещё</button>
+              </div>
+              <p class="qa-note">Одна кнопка проверяет ключи, подключение и OpenCode и показывает, что осталось сделать. Раньше этот блок прятался в «Настройках».</p>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
               <div class="t"><h2>Модели Token Hub</h2><span>включены в тариф</span></div>
             </div>
             <div class="card-body">
@@ -1038,7 +1133,7 @@ tbody tr:hover .row-actions { opacity: 1; }
 
       <div class="status-bar">
         <span class="ok">Token Hub подключён</span>
-        <span>v1.13.4, обновлений нет</span>
+        <span>v1.13.5, обновлений нет</span>
       </div>
     </div>
 
@@ -1062,9 +1157,593 @@ tbody tr:hover .row-actions { opacity: 1; }
         </div>
       </div>
       <p class="pcap">Окно из трея: одно главное действие, адрес прокси не показываем.</p>
+
+      <div class="changes" style="margin-top:16px">
+        <h3>Что меняется на «Главной»</h3>
+        <ul>
+          <li><b>Быстрые действия</b> переехали из «Настроек» сюда — сразу под статус.</li>
+          <li>Под заголовком одна строка: что именно сделает «Настроить всё».</li>
+          <li>Кнопка «Ещё» осталась, но второстепенные действия не занимают первый экран.</li>
+        </ul>
+        <div class="why">Первый запуск: человек видит одно понятное действие, а не двенадцать карточек настроек.</div>
+      </div>
+    </div>
+  </div>
+  </div>
+
+  <!-- ---------------------------------------------------------- profile -->
+  <div class="screen" data-screen="profile" data-nav="profile">
+    <div class="app-stage">
+      <div class="win">
+        <div class="win-bar">
+          <div class="who"><div class="mark sm">TH</div> Token Hub</div>
+          <div class="dots"><i></i><i></i><i></i></div>
+        </div>
+        <div class="win-body">
+          <nav class="win-rail" aria-label="Разделы"></nav>
+          <div class="win-main">
+            <div class="home-head">
+              <div><h1>Профиль</h1><p>Ключ доступа, тариф и приложение</p></div>
+            </div>
+
+            <div class="card"><div class="card-body">
+              <div class="person">
+                <div class="ava-lg">Н</div>
+                <div class="stack">
+                  <b style="font-size:17px">Никита</b>
+                  <div class="line">
+                    <span class="pill ok">активен</span>
+                    <span style="font-size:12px;color:var(--muted)">с 12 ноября</span>
+                  </div>
+                </div>
+              </div>
+
+              <div style="margin-top:18px">
+                <div class="line" style="justify-content:space-between;font-size:12.5px;color:var(--muted)">
+                  <span>Срок доступа</span><span class="tnum">18 из 30 дней</span>
+                </div>
+                <div class="prog" style="margin-top:6px"><i style="width:60%"></i></div>
+                <div class="line" style="justify-content:space-between;font-size:12.5px;color:var(--muted);margin-top:12px">
+                  <span>Токены</span><span class="tnum">12,4 из 50 млн</span>
+                </div>
+                <div class="prog" style="margin-top:6px"><i style="width:25%"></i></div>
+              </div>
+
+              <div class="qa" style="margin-top:18px">
+                <button class="btn primary">Продлить</button>
+                <button class="btn">Сменить ключ</button>
+                <button class="btn">Поддержка</button>
+              </div>
+            </div></div>
+
+            <div class="tiles">
+              <div class="tile" style="cursor:default">
+                <div class="stack">
+                  <b>Приложение 1.13.5</b>
+                  <span style="font-size:12px;color:var(--muted)">обновлений нет</span>
+                </div>
+              </div>
+              <div class="tile" style="cursor:default">
+                <div class="stack">
+                  <b>Что входит</b>
+                  <span style="font-size:12px;color:var(--muted)">ключи, скиллы, память, поддержка</span>
+                </div>
+              </div>
+            </div>
+
+            <p class="hintline">Ключ доступа скрыт: посмотреть или скопировать его нельзя — только заменить на новый.</p>
+          </div>
+        </div>
+        <div class="status-bar">
+          <span class="ok">Token Hub подключён</span>
+          <span>v1.13.5, обновлений нет</span>
+        </div>
+      </div>
+
+      <aside class="changes">
+        <h3>Что меняется в «Профиле»</h3>
+        <ul>
+          <li>Срок и квота — <b>две полосы</b> вместо трёх абзацев текста.</li>
+          <li>Дублирующая карточка «Быстрые действия» убрана.</li>
+          <li>Ключ показан как «скрыт», а не как активная надпись.</li>
+        </ul>
+        <div class="why">Профиль отвечает на два вопроса: «сколько осталось» и «как продлить». Всё остальное — ниже.</div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- ---------------------------------------------------------- keys -->
+  <div class="screen" data-screen="keys" data-nav="keys">
+    <div class="app-stage">
+      <div class="win">
+        <div class="win-bar">
+          <div class="who"><div class="mark sm">TH</div> Token Hub</div>
+          <div class="dots"><i></i><i></i><i></i></div>
+        </div>
+        <div class="win-body">
+          <nav class="win-rail" aria-label="Разделы"></nav>
+          <div class="win-main">
+            <div class="home-head">
+              <div><h1>Резервные ключи</h1><p>Пул с автопереключением</p></div>
+              <span class="pill ok">8 из 8 работают</span>
+            </div>
+
+            <div class="card"><div class="card-body">
+              <div class="line" style="justify-content:space-between">
+                <div class="stack">
+                  <b style="font-size:14px">Локальное подключение</b>
+                  <span style="font-size:12px;color:var(--muted)">последняя проверка 2 минуты назад</span>
+                </div>
+                <span class="pill ok">работает</span>
+              </div>
+              <div class="qa" style="margin-top:14px">
+                <button class="btn primary">Применить в OpenCode</button>
+                <button class="btn">Проверить все</button>
+                <button class="btn ghost">Ещё</button>
+              </div>
+            </div></div>
+
+            <div class="card">
+              <div class="card-head">
+                <div class="t"><h2>Ключи пула</h2><span>первый — главный</span></div>
+                <span class="pill accent">автопереключение</span>
+              </div>
+              <div class="card-body" style="padding-bottom:0">
+                <div class="line">
+                  <input class="input" style="flex:1" placeholder="Вставьте новый ключ доступа" />
+                  <button class="btn primary">Добавить</button>
+                </div>
+              </div>
+              <div class="list" style="margin-top:12px">
+                <div class="list-row">
+                  <div class="grow"><div class="name">Основной</div><div class="sub mono">••••nfcc</div></div>
+                  <span class="pill ok">работает</span>
+                  <span class="sub">2 мин назад</span>
+                  <button class="btn sm ghost">Изменить</button>
+                </div>
+                <div class="list-row">
+                  <div class="grow"><div class="name">Резерв</div><div class="sub mono">••••x4Hq</div></div>
+                  <span class="pill ok">работает</span>
+                  <span class="sub">14:20</span>
+                  <button class="btn sm ghost">Изменить</button>
+                </div>
+                <div class="list-row">
+                  <div class="grow"><div class="name">Старый</div><div class="sub mono">••••9dK2</div></div>
+                  <span class="pill warn">пауза 12 мин</span>
+                  <span class="sub">исчерпан</span>
+                  <button class="btn sm ghost">Включить</button>
+                </div>
+                <div class="list-row">
+                  <div class="grow"><div class="name">Запасной</div><div class="sub mono">••••ae81</div></div>
+                  <span class="pill danger">ошибка 401</span>
+                  <span class="sub">вчера</span>
+                  <button class="btn sm ghost">Проверить</button>
+                </div>
+              </div>
+            </div>
+
+            <p class="hintline">Строка = один ключ: статус, пауза и последний запрос видны без раскрытия. Меню «Ещё» — импорт, экспорт, сброс пауз.</p>
+          </div>
+        </div>
+        <div class="status-bar">
+          <span class="ok">Token Hub подключён</span>
+          <span>v1.13.5, обновлений нет</span>
+        </div>
+      </div>
+
+      <aside class="changes">
+        <h3>Что меняется в «Ключах»</h3>
+        <ul>
+          <li>Каждый ключ — <b>одна строка</b>, без карточек и раскрытий.</li>
+          <li>Пауза показывает <b>сколько осталось</b>, а не только «исчерпан».</li>
+          <li>Ошибка и пауза — разные цвета, чтобы не путать.</li>
+          <li>Добавление ключа — первая строка списка, а не отдельная карточка.</li>
+        </ul>
+        <div class="why">Пул читается сверху вниз: первый ключ главный, дальше резерв. Ручной порядок сохраняется.</div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- ---------------------------------------------------------- skills -->
+  <div class="screen" data-screen="skills" data-nav="skills">
+    <div class="app-stage">
+      <div class="win">
+        <div class="win-bar">
+          <div class="who"><div class="mark sm">TH</div> Token Hub</div>
+          <div class="dots"><i></i><i></i><i></i></div>
+        </div>
+        <div class="win-body">
+          <nav class="win-rail" aria-label="Разделы"></nav>
+          <div class="win-main">
+            <div class="home-head">
+              <div><h1>Скиллы</h1><p>Готовые наборы инструкций для OpenCode</p></div>
+              <span class="pill info">24 из 38</span>
+            </div>
+
+            <div class="card"><div class="card-body">
+              <div class="line" style="justify-content:space-between">
+                <div class="stack">
+                  <b style="font-size:14px">Каталог установлен</b>
+                  <span style="font-size:12px;color:var(--muted)">папка скиллов OpenCode</span>
+                </div>
+                <span class="pill ok">готово</span>
+              </div>
+              <div class="qa" style="margin-top:14px">
+                <button class="btn primary">Установить все</button>
+                <button class="btn">Обновить установленные</button>
+                <button class="btn">Открыть папку</button>
+                <button class="btn ghost">Добавить</button>
+              </div>
+            </div></div>
+
+            <div class="card">
+              <div class="card-head">
+                <div class="t"><h2>По назначению</h2><span>разделы свёрнуты</span></div>
+                <span class="pill plain">только избранные</span>
+              </div>
+              <div class="card-body" style="padding-bottom:8px">
+                <div class="search">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                  <input placeholder="Поиск по скиллам" />
+                </div>
+              </div>
+              <div class="list">
+                <div class="list-row">
+                  <span style="color:var(--muted)">›</span>
+                  <div class="grow"><div class="name">Разработка</div><div class="sub">12 скиллов · установлено 9</div></div>
+                  <span class="pill accent">3 новых</span>
+                </div>
+                <div class="list-row">
+                  <span style="color:var(--muted)">›</span>
+                  <div class="grow"><div class="name">Тексты и документы</div><div class="sub">7 скиллов · установлено 7</div></div>
+                  <span class="pill ok">всё стоит</span>
+                </div>
+                <div class="list-row">
+                  <span style="color:var(--muted)">›</span>
+                  <div class="grow"><div class="name">Данные и таблицы</div><div class="sub">5 скиллов · установлено 2</div></div>
+                  <span class="pill">3 новых</span>
+                </div>
+                <div class="list-row">
+                  <span style="color:var(--muted)">›</span>
+                  <div class="grow"><div class="name">Дизайн и вёрстка</div><div class="sub">6 скиллов · установлено 4</div></div>
+                  <span class="pill">2 новых</span>
+                </div>
+              </div>
+            </div>
+
+            <p class="hintline">Новый скилл — папка с SKILL.md. Её можно перетащить прямо в окно: приложение скопирует файлы и не попросит перезапуска.</p>
+          </div>
+        </div>
+        <div class="status-bar">
+          <span class="ok">Token Hub подключён</span>
+          <span>v1.13.5, обновлений нет</span>
+        </div>
+      </div>
+
+      <aside class="changes">
+        <h3>Что меняется в «Скиллах»</h3>
+        <ul>
+          <li>Сверху видно <b>прогресс: 24 из 38</b>, а не только путь к папке.</li>
+          <li>У каждой группы счётчик установленных и метка «новые».</li>
+          <li>Поиск стоит над списком, а не сбоку от заголовка.</li>
+          <li>Перетаскивание папки описано одной строкой внизу.</li>
+        </ul>
+        <div class="why">Скиллы — про «что у меня уже есть». Прогресс и группы отвечают на это без чтения описаний.</div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- ---------------------------------------------------------- memory -->
+  <div class="screen" data-screen="memory" data-nav="memory">
+    <div class="app-stage">
+      <div class="win">
+        <div class="win-bar">
+          <div class="who"><div class="mark sm">TH</div> Token Hub</div>
+          <div class="dots"><i></i><i></i><i></i></div>
+        </div>
+        <div class="win-body">
+          <nav class="win-rail" aria-label="Разделы"></nav>
+          <div class="win-main">
+            <div class="home-head">
+              <div><h1>Память</h1><p>Что ассистент уже знает о ваших проектах</p></div>
+              <span class="pill ok">128 заметок</span>
+            </div>
+
+            <div class="card"><div class="card-body">
+              <div class="line" style="justify-content:space-between">
+                <div class="stack">
+                  <b style="font-size:14px">Долговременная память</b>
+                  <span style="font-size:12px;color:var(--muted)">6 проектов · 128 заметок · 2,4 МБ</span>
+                </div>
+                <span class="pill ok">работает</span>
+              </div>
+              <textarea class="input" rows="2" style="margin-top:12px;resize:vertical" placeholder="Что запомнить? Например: «в этом проекте API на FastAPI»"></textarea>
+              <div class="qa" style="margin-top:10px">
+                <button class="btn primary">Сохранить</button>
+                <button class="btn">Открыть файл</button>
+                <button class="btn ghost">Очистить</button>
+              </div>
+            </div></div>
+
+            <div class="card">
+              <div class="card-head">
+                <div class="t"><h2>Заметки</h2><span>сначала новые</span></div>
+              </div>
+              <div class="card-body">
+                <div class="search" style="max-width:none">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                  <input placeholder="Поиск по заметкам" />
+                </div>
+              </div>
+              <div class="list">
+                <div class="list-row">
+                  <span class="pill info">факт</span>
+                  <div class="grow">
+                    <div class="name">Панель живёт на panel.postroenie.online</div>
+                    <div class="sub">TokenHub · 10 декабря</div>
+                  </div>
+                </div>
+                <div class="list-row">
+                  <span class="pill accent">решение</span>
+                  <div class="grow">
+                    <div class="name">В РФ ходим только через релей, workers.dev заблокирован</div>
+                    <div class="sub">TokenHub · 8 декабря</div>
+                  </div>
+                </div>
+                <div class="list-row">
+                  <span class="pill">урок</span>
+                  <div class="grow">
+                    <div class="name">Перед деплоем панели гасить next dev — конфликт за .next</div>
+                    <div class="sub">TokenHub · 7 декабря</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <p class="hintline">Ассистент сам вызывает поиск и сохранение через MCP. Здесь видно всё, что он записал.</p>
+          </div>
+        </div>
+        <div class="status-bar">
+          <span class="ok">Token Hub подключён</span>
+          <span>v1.13.5, обновлений нет</span>
+        </div>
+      </div>
+
+      <aside class="changes">
+        <h3>Что меняется в «Памяти»</h3>
+        <ul>
+          <li>Заметка показывает <b>тип</b> — факт, решение или урок.</li>
+          <li>Счётчики (заметки, проекты, размер) стоят рядом со статусом.</li>
+          <li>Поиск — первым в списке, а не отдельной карточкой под ним.</li>
+        </ul>
+        <div class="why">Память читают, когда ищут «что мы уже решили». Тип и проект экономят чтение текста.</div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- ---------------------------------------------------------- network -->
+  <div class="screen" data-screen="network" data-nav="network">
+    <div class="app-stage">
+      <div class="win">
+        <div class="win-bar">
+          <div class="who"><div class="mark sm">TH</div> Token Hub</div>
+          <div class="dots"><i></i><i></i><i></i></div>
+        </div>
+        <div class="win-body">
+          <nav class="win-rail" aria-label="Разделы"></nav>
+          <div class="win-main">
+            <div class="home-head">
+              <div><h1>Подключение</h1><p>Маршрут запросов</p></div>
+              <span class="pill ok">включено</span>
+            </div>
+
+            <div class="card"><div class="card-body">
+              <div class="line" style="justify-content:space-between">
+                <div class="stack">
+                  <b style="font-size:14px">Защищённый маршрут</b>
+                  <span style="font-size:12px;color:var(--muted)">выбирается автоматически</span>
+                </div>
+                <span class="pill ok">работает</span>
+              </div>
+              <p style="font-size:12.5px;color:var(--text-2);margin-top:12px">Адрес и секрет зашиты в приложение и лежат на компьютере в зашифрованном виде. Посмотреть или скопировать их нельзя — и не нужно.</p>
+              <div class="qa" style="margin-top:14px">
+                <button class="btn primary">Проверить подключение</button>
+                <button class="btn ghost">Вернуть напрямую</button>
+              </div>
+            </div></div>
+
+            <div class="card">
+              <div class="card-head"><div class="t"><h2>Проверки</h2><span>последний запуск 14:31</span></div></div>
+              <div class="card-body">
+                <div class="qa">
+                  <button class="btn">Подключение</button>
+                  <button class="btn">Модели</button>
+                  <button class="btn ghost">Напрямую</button>
+                </div>
+                <div class="result" style="margin-top:12px">
+                  <div><span class="y">✓</span> подключение <span class="d">38 мс</span></div>
+                  <div><span class="y">✓</span> модели <span class="d">DeepSeek V4.1 Flash, DeepSeek V4</span></div>
+                  <div><span class="n">✕</span> напрямую <span class="d">недоступно из вашей сети — это нормально</span></div>
+                </div>
+              </div>
+            </div>
+
+            <p class="hintline">Ничего настраивать не нужно: приложение само выбирает маршрут и незаметно переключает ключи.</p>
+          </div>
+        </div>
+        <div class="status-bar">
+          <span class="ok">Token Hub подключён</span>
+          <span>v1.13.5, обновлений нет</span>
+        </div>
+      </div>
+
+      <aside class="changes">
+        <h3>Что меняется в «Подключении»</h3>
+        <ul>
+          <li>Результат проверки — <b>три строки со значками</b>, а не сплошной текст в поле.</li>
+          <li>«Напрямую» прямо помечено как ожидаемо недоступное — чтобы не пугало.</li>
+          <li>Адрес по-прежнему нигде не показан.</li>
+        </ul>
+        <div class="why">Раздел нужен только когда что-то сломалось. Тогда важен ответ «что именно не работает», а не вывод лога.</div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- ---------------------------------------------------------- launch -->
+  <div class="screen" data-screen="launch" data-nav="launch">
+    <div class="app-stage">
+      <div class="win">
+        <div class="win-bar">
+          <div class="who"><div class="mark sm">TH</div> Token Hub</div>
+          <div class="dots"><i></i><i></i><i></i></div>
+        </div>
+        <div class="win-body">
+          <nav class="win-rail" aria-label="Разделы"></nav>
+          <div class="win-main">
+            <div class="home-head">
+              <div><h1>Быстрый запуск</h1><p>Один клик — и всё открыто</p></div>
+            </div>
+
+            <div class="tiles">
+              <button class="tile">
+                <span class="ico">▶</span>
+                <span class="stack"><b>OpenCode</b><span style="font-size:12px;color:var(--muted)">агент в терминале и приложении</span></span>
+              </button>
+              <button class="tile">
+                <span class="ico">↻</span>
+                <span class="stack"><b>Перезапустить</b><span style="font-size:12px;color:var(--muted)">подхватить новый конфиг</span></span>
+              </button>
+              <button class="tile">
+                <span class="ico">&gt;_</span>
+                <span class="stack"><b>Терминал</b><span style="font-size:12px;color:var(--muted)">в рабочей папке проекта</span></span>
+              </button>
+              <button class="tile">
+                <span class="ico">⚙</span>
+                <span class="stack"><b>Конфиг OpenCode</b><span style="font-size:12px;color:var(--muted)">opencode.json</span></span>
+              </button>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><div class="t"><h2>Недавние проекты</h2><span>открыть папку или агента</span></div></div>
+              <div class="list">
+                <div class="list-row">
+                  <div class="grow"><div class="name">Проект по умолчанию</div><div class="sub mono">Документы · 5 минут назад</div></div>
+                  <button class="btn sm">Открыть</button>
+                  <button class="btn sm ghost">Агент</button>
+                </div>
+                <div class="list-row">
+                  <div class="grow"><div class="name">tokenhub-panel</div><div class="sub mono">Документы · вчера</div></div>
+                  <button class="btn sm">Открыть</button>
+                  <button class="btn sm ghost">Агент</button>
+                </div>
+                <div class="list-row">
+                  <div class="grow"><div class="name">landing</div><div class="sub mono">Рабочий стол · 8 декабря</div></div>
+                  <button class="btn sm">Открыть</button>
+                  <button class="btn sm ghost">Агент</button>
+                </div>
+              </div>
+            </div>
+
+            <p class="hintline">Папка запоминается, когда вы запускаете в ней агента или терминал.</p>
+          </div>
+        </div>
+        <div class="status-bar">
+          <span class="ok">Token Hub подключён</span>
+          <span>v1.13.5, обновлений нет</span>
+        </div>
+      </div>
+
+      <aside class="changes">
+        <h3>Что меняется в «Запуске»</h3>
+        <ul>
+          <li>Четыре плитки остаются, но появляется блок <b>недавних проектов</b>.</li>
+          <li>У проекта два действия: открыть папку или сразу агента.</li>
+          <li>Подпись внизу объясняет, откуда берётся список.</li>
+        </ul>
+        <div class="why">«Быстрый запуск» сейчас заставляет каждый раз искать папку заново. Недавние убирают этот шаг.</div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- ---------------------------------------------------------- settings -->
+  <div class="screen" data-screen="settings" data-nav="settings">
+    <div class="app-stage">
+      <div class="win">
+        <div class="win-bar">
+          <div class="who"><div class="mark sm">TH</div> Token Hub</div>
+          <div class="dots"><i></i><i></i><i></i></div>
+        </div>
+        <div class="win-body">
+          <nav class="win-rail" aria-label="Разделы"></nav>
+          <div class="win-main">
+            <div class="home-head">
+              <div><h1>Настройки</h1><p>Внешний вид и поведение</p></div>
+            </div>
+
+            <div class="seg" style="align-self:flex-start">
+              <button aria-selected="true">Внешний вид</button>
+              <button aria-selected="false">Поведение</button>
+              <button aria-selected="false">Модель</button>
+              <button aria-selected="false">Ещё</button>
+            </div>
+
+            <div class="card"><div class="card-body">
+              <b style="font-size:14px">Тема</b>
+              <div class="seg" style="display:flex;margin-top:10px">
+                <button aria-selected="true">Как в системе</button>
+                <button aria-selected="false">Тёмная</button>
+                <button aria-selected="false">Светлая</button>
+              </div>
+
+              <b style="font-size:14px;display:block;margin-top:20px">Акцент</b>
+              <div class="swatches" style="margin-top:10px">
+                <i style="background:#4cc2ff"></i>
+                <i style="background:#0078d4"></i>
+                <i style="background:#8b5cf6"></i>
+                <i style="background:#10b981"></i>
+                <i style="background:#f43f5e"></i>
+                <i style="background:#f59e0b"></i>
+              </div>
+
+              <div class="kv" style="margin-top:20px">
+                <span class="k">Компактный режим</span>
+                <span class="pill ok">вкл</span>
+              </div>
+              <p style="font-size:12px;color:var(--muted);margin-top:6px">Меньше отступов — больше помещается на экране.</p>
+            </div></div>
+
+            <div class="card"><div class="card-body">
+              <b style="font-size:14px">Модель по умолчанию</b>
+              <div class="input mono" style="margin-top:10px;color:var(--text-2)">deepseek-v4.1-flash:free</div>
+              <div class="kv" style="margin-top:14px">
+                <span class="k">Только бесплатные модели</span>
+                <span class="pill ok">вкл</span>
+              </div>
+              <p style="font-size:12px;color:var(--muted);margin-top:6px">В списке останутся только DeepSeek V4.1 Flash и DeepSeek V4 — платные модели не появятся даже по ошибке.</p>
+            </div></div>
+
+            <p class="hintline">Диагностика и помощь переехали во вкладку «Ещё» — они нужны редко.</p>
+          </div>
+        </div>
+        <div class="status-bar">
+          <span class="ok">Token Hub подключён</span>
+          <span>v1.13.5, обновлений нет</span>
+        </div>
+      </div>
+
+      <aside class="changes">
+        <h3>Что меняется в «Настройках»</h3>
+        <ul>
+          <li>Простыня из 12 карточек делится на <b>четыре вкладки</b>: вид, поведение, модель, ещё.</li>
+          <li>«Быстрые действия» уехали на «Главную» — здесь их больше нет.</li>
+          <li>«Только бесплатные модели» показывает, <b>что именно</b> останется в списке.</li>
+        </ul>
+        <div class="why">Настройки открывают редко и по конкретному поводу. Вкладки позволяют найти нужное за один взгляд.</div>
+      </aside>
     </div>
   </div>
 </section>
+
 
 <!-- ================================================================ BOT -->
 <section class="page" id="bot">
@@ -1201,8 +1880,33 @@ function drawArea(svg) {
 drawArea(document.getElementById('appArea'));
 drawArea(document.getElementById('panelArea'));
 
+// ---------------------------------------------------------------- rail
+// Every app screen shares one rail; it is built here so the mockups stay short.
+const RAIL = [
+  { nav: 'home', label: 'Главная', icon: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>' },
+  { nav: 'skills', label: 'Скиллы', icon: '<path d="M12 3v4M12 17v4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M3 12h4M17 12h4M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8"/>' },
+  { nav: 'profile', label: 'Профиль', icon: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/>' },
+  { nav: 'settings', label: 'Настройки', icon: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/>' },
+  { sep: true },
+  { nav: 'network', label: 'Подключение', icon: '<path d="M4 12h16M12 4v16"/><circle cx="12" cy="12" r="9"/>' },
+  { nav: 'keys', label: 'Резервные ключи', icon: '<path d="M15 7h3a4 4 0 0 1 0 8h-3"/><path d="M9 17H6a4 4 0 0 1 0-8h3"/><path d="M8 12h8"/>' },
+  { nav: 'memory', label: 'Память ассистента', icon: '<path d="M12 3a4 4 0 0 1 4 4c0 1.5-.8 2.4-1.6 3.2-.6.6-1.4 1.2-1.4 2.3V14h-2v-1.5c0-1.6 1-2.4 1.7-3.1.6-.6 1.3-1.2 1.3-2.4a2 2 0 1 0-4 0H8a4 4 0 0 1 4-4Z"/><path d="M10 18h4v3h-4z"/>' },
+  { nav: 'launch', label: 'Быстрый запуск', icon: '<path d="M8 5v14l11-7z"/>' },
+];
+
+document.querySelectorAll('.win-body').forEach((body) => {
+  const rail = body.querySelector('.win-rail');
+  if (!rail || rail.children.length) return;
+  const current = body.closest('.screen')?.dataset.nav;
+  rail.innerHTML = RAIL.map((item) => item.sep
+    ? '<div class="rail-sep"></div>'
+    : `<div class="nav-item"${item.nav === current ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">${item.icon}</svg>${item.label}</div>`)
+    .join('') +
+    '<div class="foot"><span>v1.13.5</span><span class="pill ok" style="height:19px;font-size:11px">подключено</span></div>';
+});
+
 // ---------------------------------------------------------------- tabs
-const tabs = [...document.querySelectorAll('.tabs button')];
+const tabs = [...document.querySelectorAll('.tabs.top button')];
 const pages = [...document.querySelectorAll('.page')];
 
 tabs.forEach((tab) => {
@@ -1211,6 +1915,18 @@ tabs.forEach((tab) => {
     pages.forEach((p) => p.classList.toggle('active', p.id === tab.dataset.page));
   });
 });
+
+// ---------------------------------------------------------------- app screens
+const screenTabs = [...document.querySelectorAll('.tabs.screens button')];
+const screens = [...document.querySelectorAll('.screen')];
+
+screenTabs.forEach((tab) => {
+  tab.addEventListener('click', () => {
+    screenTabs.forEach((t) => t.setAttribute('aria-selected', String(t === tab)));
+    screens.forEach((s) => s.classList.toggle('active', s.dataset.screen === tab.dataset.screen));
+  });
+});
+
 
 const themeBtn = document.getElementById('theme');
 const root = document.documentElement;
