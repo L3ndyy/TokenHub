@@ -151,9 +151,6 @@ public partial class MainWindow
         TglNotifyMessages.IsChecked = s.NotifyMessages;
         TglNotifyUpdates.IsChecked = s.NotifyUpdates;
 
-        FillModels(s.DefaultModel);
-        TglFreeOnly.IsChecked = s.FreeOnly;
-
         MarkAccent();
         _loading = false;
 
