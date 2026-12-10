@@ -174,9 +174,6 @@ public partial class MainWindow : Window
         SelectCombo(CmbStrategy, settings.KeyStrategy);
         SelectCombo(CmbSort, settings.KeysSort);
 
-        FillModels(settings.DefaultModel);
-        TglFreeOnly.IsChecked = settings.FreeOnly;
-
         ThemeSystem.IsChecked = settings.Theme == "system";
         ThemeDark.IsChecked = settings.Theme == "dark";
         ThemeLight.IsChecked = settings.Theme == "light";

@@ -1221,30 +1221,6 @@
                                 </StackPanel>
                             </Border>
 
-                            <TextBlock Text="Модель" Style="{StaticResource CardTitle}" Margin="0,12,0,0" />
-
-                            <Border x:Name="SecModel" Style="{StaticResource Card}" Margin="0,8,0,0">
-                                <StackPanel>
-                                    <TextBlock Text="Модель по умолчанию" Style="{StaticResource CardTitle}" />
-                                    <TextBlock Style="{StaticResource Caption}" Margin="0,8,0,0"
-                                               Text="TokenHub запишет её в opencode.json. Список — модели, которые отдаёт Token Hub." />
-                                    <ComboBox x:Name="CmbModel" Style="{StaticResource Picker}" Margin="0,12,0,0"
-                                              SelectionChanged="Model_Changed"
-                                              AutomationProperties.Name="Модель по умолчанию" />
-                                    <DockPanel Margin="0,16,0,0">
-                                        <ToggleButton x:Name="TglFreeOnly" Style="{StaticResource Switch}" DockPanel.Dock="Right"
-                                                      VerticalAlignment="Center"
-                                                      Checked="FreeOnly_Changed" Unchecked="FreeOnly_Changed"
-                                                      AutomationProperties.Name="Только бесплатные модели" />
-                                        <StackPanel>
-                                            <TextBlock Text="Только бесплатные модели" Style="{StaticResource CardTitle}" />
-                                            <TextBlock Style="{StaticResource Caption}"
-                                                       Text="Подключение не пропустит платную модель, даже если её запросит OpenCode." />
-                                        </StackPanel>
-                                    </DockPanel>
-                                </StackPanel>
-                            </Border>
-
                             <Border x:Name="SecProfiles" Style="{StaticResource Card}" Margin="0,12,0,0">
                                 <StackPanel>
                                     <TextBlock Text="Профили проектов" Style="{StaticResource CardTitle}" />

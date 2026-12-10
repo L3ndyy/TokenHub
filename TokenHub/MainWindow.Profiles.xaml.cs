@@ -18,7 +18,7 @@ public partial class MainWindow
 
     // ---------------------------------------------------------------- pool behaviour (T6, T16)
 
-    /// <summary>Fills the model picker; keeps a custom model visible instead of dropping it.</summary>
+    /// <summary>Fills the model picker for project profiles.</summary>
     private void FillModels(string current)
     {
         var models = OpenCodeConfig.KnownModels().ToList();
@@ -31,45 +31,14 @@ public partial class MainWindow
             models.Insert(0, id);
         }
 
-        CmbModel.ItemsSource = models;
-        CmbModel.SelectedItem = models.FirstOrDefault(m => string.Equals(m, id, StringComparison.OrdinalIgnoreCase))
-                                ?? models.FirstOrDefault();
-
         if (CmbProfileModel is not null)
         {
             object? chosen = CmbProfileModel.SelectedItem;
             CmbProfileModel.ItemsSource = models;
             CmbProfileModel.SelectedItem = chosen is string text && models.Contains(text)
                 ? text
-                : CmbModel.SelectedItem;
+                : models.FirstOrDefault();
         }
-    }
-
-    private void Model_Changed(object sender, SelectionChangedEventArgs e)
-    {
-        if (_loading || CmbModel.SelectedItem is not string model)
-        {
-            return;
-        }
-
-        App.Settings.DefaultModel = "tokenharbor/" + model;
-        SettingsStore.Save(App.Settings);
-
-        // Only touch opencode.json when the pool actually drives it.
-        if (App.Settings.UsePool && OpenCodeConfig.Exists)
-        {
-            try
-            {
-                OpenCodeConfig.SetProvider(App.Settings.LocalBaseUrl, App.Settings.ProxyToken, App.Settings.DefaultModel);
-            }
-            catch (Exception ex)
-            {
-                Journal("Не удалось записать модель в OpenCode: " + ex.Message, Kind.Fail);
-                return;
-            }
-        }
-
-        Journal($"Модель по умолчанию: {model}", Kind.Ok);
     }
 
     // ---------------------------------------------------------------- project profiles
@@ -270,20 +239,6 @@ public partial class MainWindow
         {
             Status("Не удалось применить профиль: " + ex.Message, Kind.Fail);
         }
-    }
-
-    private void FreeOnly_Changed(object sender, RoutedEventArgs e)
-    {
-        if (_loading)
-        {
-            return;
-        }
-
-        App.Settings.FreeOnly = TglFreeOnly.IsChecked == true;
-        SettingsStore.Save(App.Settings);
-        Journal(
-            App.Settings.FreeOnly ? "Включены только бесплатные модели" : "Разрешены все модели",
-            Kind.Ok);
     }
 
     private static void SelectCombo(ComboBox combo, string tag)
