@@ -301,6 +301,79 @@
                                 </StackPanel>
                             </Border>
 
+                            <Border x:Name="SecActions" Style="{StaticResource Card}" Margin="0,16,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="Быстрые действия" Style="{StaticResource CardTitle}" />
+                                    <TextBlock Style="{StaticResource Caption}" Margin="0,4,0,0" TextWrapping="Wrap"
+                                               Text="Если не знаете, с чего начать, — нажмите «Настроить всё»: приложение само проверит ключи, подключение и OpenCode." />
+                                    <WrapPanel Margin="0,14,0,0">
+                                        <Button Style="{StaticResource AccentButton}" Content="Настроить всё"
+                                                Margin="0,0,8,8" Click="SetupEverything_Click"
+                                                AutomationProperties.Name="Настроить всё одной кнопкой" />
+                                        <Button Style="{StaticResource SubtleButton}" Content="Проверить всё"
+                                                Margin="0,0,8,8" Click="CheckAll_Click" />
+                                        <Button Style="{StaticResource SubtleButton}" Content="Журнал событий"
+                                                Margin="0,0,8,8" Click="OpenJournal_Click" />
+                                        <Button x:Name="BtnMoreHome" Style="{StaticResource SubtleButton}"
+                                                Margin="0,0,8,8" Click="MoreMenu_Click"
+                                                AutomationProperties.Name="Остальные действия">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="Ещё" VerticalAlignment="Center" />
+                                                <TextBlock Text="&#xE70D;" VerticalAlignment="Center"
+                                                           FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="9"
+                                                           Margin="8,1,0,0" />
+                                            </StackPanel>
+                                            <Button.ContextMenu>
+                                                <ContextMenu>
+                                                    <MenuItem x:Name="BtnUpdate" Header="Проверить обновление" Click="CheckUpdate_Click">
+                                                        <MenuItem.Icon>
+                                                            <TextBlock Text="&#xE72C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                                       Foreground="{DynamicResource Br.TextSecondary}" />
+                                                        </MenuItem.Icon>
+                                                    </MenuItem>
+                                                    <MenuItem Header="Обзор программы" Click="ShowIntro_Click">
+                                                        <MenuItem.Icon>
+                                                            <TextBlock Text="&#xE946;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                                       Foreground="{DynamicResource Br.TextSecondary}" />
+                                                        </MenuItem.Icon>
+                                                    </MenuItem>
+                                                    <MenuItem Header="Настроить OpenCode" Click="OpenWizard_Click">
+                                                        <MenuItem.Icon>
+                                                            <TextBlock Text="&#xE90F;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                                       Foreground="{DynamicResource Br.TextSecondary}" />
+                                                        </MenuItem.Icon>
+                                                    </MenuItem>
+                                                    <MenuItem Header="Диагностика" Click="ExportDiagnostics_Click">
+                                                        <MenuItem.Icon>
+                                                            <TextBlock Text="&#xE9D9;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                                       Foreground="{DynamicResource Br.TextSecondary}" />
+                                                        </MenuItem.Icon>
+                                                    </MenuItem>
+                                                    <MenuItem Header="Скопировать отчёт" Click="DiagCopy_Click">
+                                                        <MenuItem.Icon>
+                                                            <TextBlock Text="&#xE8C8;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                                       Foreground="{DynamicResource Br.TextSecondary}" />
+                                                        </MenuItem.Icon>
+                                                    </MenuItem>
+                                                    <MenuItem Header="Открыть конфиг OpenCode" Click="OpenConfig_Click">
+                                                        <MenuItem.Icon>
+                                                            <TextBlock Text="&#xE713;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                                       Foreground="{DynamicResource Br.TextSecondary}" />
+                                                        </MenuItem.Icon>
+                                                    </MenuItem>
+                                                    <MenuItem Header="Папка TokenHub" Click="OpenHubFolder_Click">
+                                                        <MenuItem.Icon>
+                                                            <TextBlock Text="&#xE8B7;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                                       Foreground="{DynamicResource Br.TextSecondary}" />
+                                                        </MenuItem.Icon>
+                                                    </MenuItem>
+                                                </ContextMenu>
+                                            </Button.ContextMenu>
+                                        </Button>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+
                             <Grid Margin="0,16,0,0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition />
@@ -997,77 +1070,6 @@
                         <StackPanel x:Name="PanelSettings" Margin="18,10,0,0" Visibility="Collapsed">
                             <TextBlock Text="Настройки" Style="{StaticResource Title}" />
                             <TextBlock Style="{StaticResource Subtitle}" Text="Внешний вид и поведение" />
-
-                                                        <Border x:Name="SecActions" Style="{StaticResource Card}" Margin="0,16,0,0">
-                                <StackPanel>
-                                    <TextBlock Text="Быстрые действия" Style="{StaticResource CardTitle}" />
-                                    <WrapPanel Margin="0,14,0,0">
-                                        <Button Style="{StaticResource AccentButton}" Content="Настроить всё"
-                                                Margin="0,0,8,8" Click="SetupEverything_Click"
-                                                AutomationProperties.Name="Настроить всё одной кнопкой" />
-                                        <Button Style="{StaticResource SubtleButton}" Content="Проверить всё"
-                                                Margin="0,0,8,8" Click="CheckAll_Click" />
-                                        <Button Style="{StaticResource SubtleButton}" Content="Журнал событий"
-                                                Margin="0,0,8,8" Click="OpenJournal_Click" />
-                                        <Button x:Name="BtnMoreHome" Style="{StaticResource SubtleButton}"
-                                                Margin="0,0,8,8" Click="MoreMenu_Click"
-                                                AutomationProperties.Name="Остальные действия">
-                                            <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="Ещё" VerticalAlignment="Center" />
-                                                <TextBlock Text="&#xE70D;" VerticalAlignment="Center"
-                                                           FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="9"
-                                                           Margin="8,1,0,0" />
-                                            </StackPanel>
-                                            <Button.ContextMenu>
-                                                <ContextMenu>
-                                                    <MenuItem x:Name="BtnUpdate" Header="Проверить обновление" Click="CheckUpdate_Click">
-                                                        <MenuItem.Icon>
-                                                            <TextBlock Text="&#xE72C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                                                       Foreground="{DynamicResource Br.TextSecondary}" />
-                                                        </MenuItem.Icon>
-                                                    </MenuItem>
-                                                    <MenuItem Header="Обзор программы" Click="ShowIntro_Click">
-                                                        <MenuItem.Icon>
-                                                            <TextBlock Text="&#xE946;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                                                       Foreground="{DynamicResource Br.TextSecondary}" />
-                                                        </MenuItem.Icon>
-                                                    </MenuItem>
-                                                    <MenuItem Header="Настроить OpenCode" Click="OpenWizard_Click">
-                                                        <MenuItem.Icon>
-                                                            <TextBlock Text="&#xE90F;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                                                       Foreground="{DynamicResource Br.TextSecondary}" />
-                                                        </MenuItem.Icon>
-                                                    </MenuItem>
-                                                    <MenuItem Header="Диагностика" Click="ExportDiagnostics_Click">
-                                                        <MenuItem.Icon>
-                                                            <TextBlock Text="&#xE9D9;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                                                       Foreground="{DynamicResource Br.TextSecondary}" />
-                                                        </MenuItem.Icon>
-                                                    </MenuItem>
-                                                    <MenuItem Header="Скопировать отчёт" Click="DiagCopy_Click">
-                                                        <MenuItem.Icon>
-                                                            <TextBlock Text="&#xE8C8;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                                                       Foreground="{DynamicResource Br.TextSecondary}" />
-                                                        </MenuItem.Icon>
-                                                    </MenuItem>
-                                                    <MenuItem Header="Открыть конфиг OpenCode" Click="OpenConfig_Click">
-                                                        <MenuItem.Icon>
-                                                            <TextBlock Text="&#xE713;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                                                       Foreground="{DynamicResource Br.TextSecondary}" />
-                                                        </MenuItem.Icon>
-                                                    </MenuItem>
-                                                    <MenuItem Header="Папка TokenHub" Click="OpenHubFolder_Click">
-                                                        <MenuItem.Icon>
-                                                            <TextBlock Text="&#xE8B7;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                                                       Foreground="{DynamicResource Br.TextSecondary}" />
-                                                        </MenuItem.Icon>
-                                                    </MenuItem>
-                                                </ContextMenu>
-                                            </Button.ContextMenu>
-                                        </Button>
-                                    </WrapPanel>
-                                </StackPanel>
-                            </Border>
 
                             <Border x:Name="SecNotifications" Style="{StaticResource Card}" Margin="0,16,0,0">
                                 <StackPanel>

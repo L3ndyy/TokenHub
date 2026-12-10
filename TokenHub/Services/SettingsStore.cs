@@ -225,7 +225,7 @@ public sealed class AppSettings
     public string ProxyToken { get; set; } = string.Empty;
 
     /// <summary>Only allow <c>*:free</c> models through the pool.</summary>
-    public bool FreeOnly { get; set; }
+    public bool FreeOnly { get; set; } = true;
 
     /// <summary>Model written into opencode.json as the default.</summary>
     public string DefaultModel { get; set; } = "tokenharbor/deepseek-v4.1-flash:free";
