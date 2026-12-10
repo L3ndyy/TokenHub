@@ -194,7 +194,6 @@ export async function saveAccessKey(formData) {
 
   await audit("аккаунт изменён", label);
   revalidatePath("/admin");
-  redirect("/admin#accounts");
 }
 
 /** Adds days to the current expiry (or from today when it has already lapsed). */
@@ -264,7 +263,6 @@ export async function rotateAccessKey(formData) {
   }
 
   revalidatePath("/admin");
-  redirect("/admin#accounts");
 }
 
 // ---------------------------------------------------------------- api keys
@@ -320,7 +318,6 @@ export async function createPoolKey(formData) {
   await audit("ключ добавлен в хранилище", `${label}: ${status}`);
 
   revalidatePath("/admin");
-  redirect("/admin#pool");
 }
 
 export async function togglePoolKey(formData) {
@@ -360,7 +357,6 @@ export async function assignKey(formData) {
   await audit("ключи выданы аккаунту", `${poolKeyIds.length} → ${accessKeyId}`);
 
   revalidatePath("/admin");
-  redirect("/admin#pool");
 }
 
 export async function unassignKey(formData) {
@@ -405,7 +401,6 @@ export async function savePoolKey(formData) {
   await audit("ключ хранилища изменён", label);
 
   revalidatePath("/admin");
-  redirect("/admin#pool");
 }
 
 // ---------------------------------------------------------------- bulk accounts
@@ -431,7 +426,6 @@ export async function bulkAccounts(formData) {
   }
 
   revalidatePath("/admin");
-  redirect("/admin#accounts");
 }
 
 // ---------------------------------------------------------------- bot status
@@ -534,7 +528,6 @@ export async function saveMessage(formData) {
   }
 
   revalidatePath("/admin");
-  redirect("/admin#messages");
 }
 
 export async function toggleMessage(formData) {
@@ -583,7 +576,6 @@ export async function saveSkill(formData) {
   await audit("скилл сохранён", slug);
 
   revalidatePath("/admin");
-  redirect("/admin#skills");
 }
 
 export async function toggleSkill(formData) {

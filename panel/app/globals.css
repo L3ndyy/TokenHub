@@ -52,7 +52,7 @@ a {
 
 /* One row must stay on one line; the section scrolls only if the window is smaller. */
 #accounts table {
-  min-width: 1000px;
+  min-width: 780px;
 }
 
 #accounts th,
@@ -72,7 +72,7 @@ a {
    they are harder to hit by accident. */
 #accounts td:last-child,
 #accounts th:last-child {
-  width: 170px;
+  width: 190px;
   white-space: nowrap;
 }
 
@@ -687,6 +687,11 @@ tr:hover .key-actions,
   margin-bottom: 18px;
 }
 
+.search-input {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
 a.buttonlink {
   display: inline-block;
   text-decoration: none;
@@ -850,8 +855,9 @@ section {
   gap: 9px;
 }
 
-.admin-main section > h2::before {
+.fold-head::before {
   content: "";
+  flex: none;
   width: 5px;
   height: 16px;
   border-radius: 3px;
@@ -924,5 +930,262 @@ select[multiple] {
 
   .topbar {
     flex-wrap: wrap;
+  }
+}
+
+/* ---------------------------------------------------------------- folds & inline editing */
+
+html {
+  scroll-behavior: smooth;
+}
+
+/* The dashboard is a stack of foldable blocks: the heading is the control, so a closed
+   section is one compact row instead of a wall of table. */
+.fold {
+  padding: 0;
+  overflow: hidden;
+}
+
+.fold-body {
+  overflow-x: auto;
+}
+
+.fold > h2 {
+  margin: 0;
+  padding: 0;
+}
+
+.fold-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  text-align: left;
+}
+
+.fold-head:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.fold-chevron {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-left: -2px;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+}
+
+.fold.open .fold-chevron {
+  transform: rotate(45deg);
+}
+
+.fold-title {
+  flex: 1 1 auto;
+}
+
+.fold-count {
+  flex: none;
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.fold-body {
+  padding: 0 16px 16px;
+}
+
+[data-theme="light"] .fold-head:hover {
+  background: rgba(15, 23, 42, 0.04);
+}
+
+/* Row actions: "Изменить" is a button now (it opens the row in place), so it needs the
+   same look as the links that used to do the navigation. */
+button.buttonlink {
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: #202634;
+  color: var(--text);
+  font-size: 13px;
+}
+
+[data-theme="light"] button.buttonlink {
+  background: #eef1f7;
+}
+
+td.actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.label-cell {
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cell-sub {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+/* The action column stays reachable even when the table needs a sideways scroll. */
+#accounts th:last-child,
+#accounts td.actions {
+  position: sticky;
+  right: 0;
+  background: var(--card);
+}
+
+#accounts tr:hover td.actions,
+#accounts tr.row-open td.actions {
+  background: #1c212c;
+}
+
+[data-theme="light"] #accounts th:last-child,
+[data-theme="light"] #accounts td.actions {
+  background: var(--card);
+}
+
+[data-theme="light"] #accounts tr:hover td.actions,
+[data-theme="light"] #accounts tr.row-open td.actions {
+  background: #f4f5fa;
+}
+
+#accounts td.label-cell {
+  max-width: 190px;
+}
+
+tr.row-open td {
+  background: rgba(255, 255, 255, 0.025);
+}
+
+tr.edit-row > td {
+  padding: 14px 12px;
+  background: rgba(255, 255, 255, 0.02);
+  border-top: 1px solid var(--border);
+}
+
+[data-theme="light"] tr.row-open td,
+[data-theme="light"] tr.edit-row > td {
+  background: #f7f8fc;
+}
+
+.edit-form {
+  margin: 0 0 10px;
+  align-items: flex-end;
+}
+
+.check-field {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  color: var(--text);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.edit-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.edit-tools .row {
+  align-items: center;
+}
+
+.create-form {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+@media (max-width: 760px) {
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .toolbar > form,
+  .toolbar > .row {
+    width: 100%;
+  }
+
+  .search-input {
+    flex: 1 1 100%;
+  }
+
+  .fold {
+    padding: 0;
+  }
+
+  .fold-head {
+    padding: 12px 14px;
+  }
+
+  .fold-body {
+    padding: 0 14px 14px;
+  }
+
+  .label-cell,
+  #accounts td.label-cell {
+    max-width: none;
+  }
+
+  /* On a phone each row is a card: the table must not keep its desktop width, and the
+     action column is just the last line of the card, not a sticky column. */
+  #accounts table {
+    min-width: 0;
+  }
+
+  #accounts th:last-child,
+  #accounts td.actions {
+    position: static;
+    width: auto;
+    background: transparent;
+  }
+
+  #accounts td.actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-top: 8px;
+  }
+
+  #accounts th,
+  #accounts td {
+    white-space: normal;
+  }
+
+  .key-cell {
+    flex-wrap: wrap;
+  }
+
+  .edit-tools {
+    flex-direction: column;
+    align-items: flex-start;
   }
 }

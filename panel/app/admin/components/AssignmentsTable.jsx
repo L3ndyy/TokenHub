@@ -1,15 +1,17 @@
 import { assignKey, unassignKey } from "../actions";
+import Fold from "./Fold";
 
 export default function AssignmentsTable({ assignments, allAccounts, poolKeys }) {
   const maskHint = (hint) => (hint ? `••••${hint}` : "••••");
 
   return (
-    <section>
-      <h2>Выдача ключей</h2>
-      <p className="hint" style={{ marginTop: -6 }}>
-        Выберите аккаунт и ключ из хранилища — приложение получит его при следующей
-        синхронизации. Владелец увидит ключ как «выдан панелью» и не сможет его скопировать.
-      </p>
+    <Fold
+      id="assignments"
+      title="Выдача ключей"
+      count={assignments.length}
+      defaultOpen
+      hint="Выберите аккаунт и ключ из хранилища — приложение получит его при следующей синхронизации. Владелец увидит ключ как «выдан панелью» и не сможет его скопировать."
+    >
 
       <table>
         <thead>
@@ -80,6 +82,6 @@ export default function AssignmentsTable({ assignments, allAccounts, poolKeys })
           Выдать
         </button>
       </form>
-    </section>
+    </Fold>
   );
 }

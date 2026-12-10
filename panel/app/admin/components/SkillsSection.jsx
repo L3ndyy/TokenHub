@@ -1,15 +1,16 @@
 import { when } from "../lib/helpers";
 import { toggleSkill, deleteSkill, saveSkill } from "../actions";
 import ConfirmButton from "./ConfirmButton";
+import Fold from "./Fold";
 
 export default function SkillsSection({ skills }) {
   return (
-    <section id="skills">
-      <h2>Скиллы</h2>
-      <p className="hint" style={{ marginTop: -6 }}>
-        Активные скиллы приложение забирает при синхронизации и показывает в разделе
-        «Скиллы».
-      </p>
+    <Fold
+      id="skills"
+      title="Скиллы"
+      count={skills.length}
+      hint="Активные скиллы приложение забирает при синхронизации и показывает в разделе «Скиллы»."
+    >
 
       <table>
         <thead>
@@ -91,6 +92,6 @@ export default function SkillsSection({ skills }) {
           Сохранить скилл
         </button>
       </form>
-    </section>
+    </Fold>
   );
 }
