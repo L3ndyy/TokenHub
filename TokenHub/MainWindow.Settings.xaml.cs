@@ -196,19 +196,17 @@ public partial class MainWindow
         string detail;
         Kind kind;
 
-        if (!panelOk)
-        {
-            title = "Нужно внимание";
-            detail = PanelClient.ServerUnavailable
-                ? "Прокси временно недоступен — остальное работает"
-                : "Нет связи с прокси — проверьте интернет";
-            kind = Kind.Fail;
-        }
-        else if (_proxyOk == false)
+        if (_proxyOk == false)
         {
             title = "Нужно внимание";
             detail = "Подключение не отвечает — откройте «Настройки → Диагностика»";
             kind = Kind.Fail;
+        }
+        else if (!panelOk)
+        {
+            title = "Всё работает";
+            detail = "Прокси отвечает, панель временно недоступна";
+            kind = Kind.Ok;
         }
         else if (running)
         {
