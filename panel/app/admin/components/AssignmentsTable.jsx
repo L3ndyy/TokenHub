@@ -1,14 +1,36 @@
+"use client";
+
+import { useOptimistic, useTransition } from "react";
 import { assignKey, unassignKey } from "../actions";
 import Fold from "./Fold";
 
+/**
+ * Assigning and revoking used to wait for the whole dashboard to re-render before the
+ * table changed, which took seconds and looked like the button did nothing. The list is
+ * optimistic now: the row disappears (and the counter drops) the moment it is clicked,
+ * and comes back only if the server rejects the change.
+ */
 export default function AssignmentsTable({ assignments, allAccounts, poolKeys }) {
+  const [rows, removeRow] = useOptimistic(assignments, (state, id) =>
+    state.filter((row) => row.id !== id),
+  );
+  const [pending, start] = useTransition();
+
   const maskHint = (hint) => (hint ? `••••${hint}` : "••••");
+
+  const remove = (formData) => {
+    const id = String(formData.get("id") ?? "");
+    start(async () => {
+      removeRow(id);
+      await unassignKey(formData);
+    });
+  };
 
   return (
     <Fold
       id="assignments"
       title="Выдача ключей"
-      count={assignments.length}
+      count={rows.length}
       defaultOpen
       hint="Выберите аккаунт и ключ из хранилища — приложение получит его при следующей синхронизации. Владелец увидит ключ как «выдан панелью» и не сможет его скопировать."
     >
@@ -23,7 +45,7 @@ export default function AssignmentsTable({ assignments, allAccounts, poolKeys })
           </tr>
         </thead>
         <tbody>
-          {assignments.map((row) => (
+          {rows.map((row) => (
             <tr key={row.id}>
               <td>{row.access_label}</td>
               <td className="mono">
@@ -35,16 +57,16 @@ export default function AssignmentsTable({ assignments, allAccounts, poolKeys })
                   : "ещё не отчитывался"}
               </td>
               <td style={{ textAlign: "right" }}>
-                <form className="inline" action={unassignKey}>
+                <form action={remove}>
                   <input type="hidden" name="id" value={row.id} />
-                  <button className="danger" type="submit">
+                  <button className="danger" type="submit" disabled={pending}>
                     Убрать
                   </button>
                 </form>
               </td>
             </tr>
           ))}
-          {assignments.length === 0 && (
+          {rows.length === 0 && (
             <tr>
               <td colSpan={4} className="hint empty-cell">
                 Пока никому ничего не выдано.
