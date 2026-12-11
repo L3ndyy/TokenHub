@@ -50,20 +50,21 @@ pub struct AppInfo {
 }
 
 #[tauri::command]
-pub fn get_app_info(app: State<'_, SharedApp>) -> AppInfo {
+pub async fn get_app_info(app: State<'_, SharedApp>) -> Result<AppInfo, String> {
+    let running = opencode::running_cached(&app);
     let settings = app.settings.read().unwrap();
-    AppInfo {
+    Ok(AppInfo {
         version: env!("CARGO_PKG_VERSION").to_string(),
         data_dir: app.dir.to_string_lossy().to_string(),
         config_path: opencode::config_path().map(|p| p.to_string_lossy().to_string()),
         memory_file: memory::file_path(&app.dir).to_string_lossy().to_string(),
-        opencode_running: opencode::opencode_running(),
+        opencode_running: running,
         access_label: settings.access_label.clone(),
         access_key_set: !settings.access_key.trim().is_empty(),
         access_since: settings.access_since.clone(),
         plan_expires_at: settings.access_seen_until.clone(),
         proxy_token_set: !settings.proxy_token.is_empty(),
-    }
+    })
 }
 
 /* ---------------------------------- proxy ---------------------------------- */
@@ -115,8 +116,8 @@ pub fn reset_cooldowns(app: State<'_, SharedApp>) -> ProxyStatus {
 /* ----------------------------------- keys ---------------------------------- */
 
 #[tauri::command]
-pub fn list_keys(app: State<'_, SharedApp>) -> Vec<proxy::KeyStatus> {
-    proxy::status_of(&app).keys
+pub async fn list_keys(app: State<'_, SharedApp>) -> Result<Vec<proxy::KeyStatus>, String> {
+    Ok(proxy::status_of(&app).keys)
 }
 
 #[tauri::command]
@@ -317,9 +318,10 @@ pub fn panel_forget(app: State<'_, SharedApp>) {
 /* --------------------------------- opencode -------------------------------- */
 
 #[tauri::command]
-pub fn get_opencode_status(app: State<'_, SharedApp>) -> OpenCodeStatus {
+pub async fn get_opencode_status(app: State<'_, SharedApp>) -> Result<OpenCodeStatus, String> {
+    let running = opencode::running_cached(&app);
     let settings = app.settings.read().unwrap();
-    opencode::status(&settings)
+    Ok(opencode::status(&settings, running))
 }
 
 #[tauri::command]
@@ -385,14 +387,14 @@ pub fn open_config_file(app: State<'_, SharedApp>) -> Result<(), String> {
 /* ---------------------------------- skills --------------------------------- */
 
 #[tauri::command]
-pub fn list_skills(app: State<'_, SharedApp>) -> Vec<SkillEntry> {
+pub async fn list_skills(app: State<'_, SharedApp>) -> Result<Vec<SkillEntry>, String> {
     let settings = app.settings.read().unwrap().clone();
     let panel_skills: Vec<PanelSkill> = app.panel.read().unwrap().skills.clone();
-    skills::catalogue(&settings, &panel_skills)
+    Ok(skills::catalogue(&settings, &panel_skills, skills::scan_cached(&app)))
 }
 
 #[tauri::command]
-pub fn install_skill(app: State<'_, SharedApp>, id: String) -> Result<String, String> {
+pub async fn install_skill(app: State<'_, SharedApp>, id: String) -> Result<String, String> {
     let (title, body) = {
         let panel = app.panel.read().unwrap();
         match panel.skills.iter().find(|s| s.slug == id) {
@@ -401,12 +403,14 @@ pub fn install_skill(app: State<'_, SharedApp>, id: String) -> Result<String, St
         }
     };
     let file = skills::install(&id, &title, &body)?;
+    *app.skills_cache.lock().unwrap() = None;
     Ok(file.to_string_lossy().to_string())
 }
 
 #[tauri::command]
-pub fn import_skill_folder(path: String) -> Result<usize, String> {
-    skills::import_folder(&std::path::PathBuf::from(path))
+pub async fn import_skill_folder(path: String) -> Result<usize, String> {
+    let copied = skills::import_folder(&std::path::PathBuf::from(path))?;
+    Ok(copied)
 }
 
 #[tauri::command]
@@ -430,9 +434,9 @@ pub fn open_skills_folder() -> Result<(), String> {
 /* ---------------------------------- memory --------------------------------- */
 
 #[tauri::command]
-pub fn list_memory(app: State<'_, SharedApp>, query: Option<String>, scope: Option<String>, kind: Option<String>, limit: Option<usize>) -> Vec<MemoryNote> {
+pub async fn list_memory(app: State<'_, SharedApp>, query: Option<String>, scope: Option<String>, kind: Option<String>, limit: Option<usize>) -> Result<Vec<MemoryNote>, String> {
     let dir = app.dir.clone();
-    match query {
+    Ok(match query {
         Some(query) if !query.trim().is_empty() => memory::search(
             &dir,
             &query,
@@ -451,7 +455,7 @@ pub fn list_memory(app: State<'_, SharedApp>, query: Option<String>, scope: Opti
             notes.truncate(limit.unwrap_or(50));
             notes
         }
-    }
+    })
 }
 
 #[tauri::command]

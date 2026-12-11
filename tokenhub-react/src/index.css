@@ -191,10 +191,10 @@ a:hover { text-decoration: underline; }
   border-right: 1px solid var(--hairline);
 }
 
-/* Translucent chrome that content scrolls under. */
+/* Translucent chrome that content scrolls under. No backdrop-filter: blurring the
+   full-width bar costs a composite pass on every frame and made the window feel slow. */
 .chrome {
   background: var(--chrome-bg);
-  backdrop-filter: blur(20px) saturate(160%);
 }
 
 /* Engraved section header in the rail. */
@@ -229,7 +229,6 @@ a:hover { text-decoration: underline; }
 @media (prefers-reduced-transparency: reduce) {
   .chrome {
     background: var(--bg-subtle);
-    backdrop-filter: none;
   }
 }
 

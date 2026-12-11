@@ -18,6 +18,10 @@ pub struct App {
     pub panel: RwLock<panel::PanelSnapshot>,
     pub server: Mutex<Option<proxy::ServerHandle>>,
     pub panel_base: Mutex<Option<String>>,
+    /// Short-lived caches for things that would otherwise shell out or hit the disk on
+    /// every render (checking OpenCode, scanning the skills folders).
+    pub running_cache: Mutex<Option<(bool, std::time::Instant)>>,
+    pub skills_cache: Mutex<Option<(Vec<skills::SkillEntry>, std::time::Instant)>>,
     pub http: reqwest::Client,
 }
 
@@ -53,6 +57,8 @@ pub fn build_app() -> SharedApp {
         panel: RwLock::new(panel::PanelSnapshot::default()),
         server: Mutex::new(None),
         panel_base: Mutex::new(None),
+        running_cache: Mutex::new(None),
+        skills_cache: Mutex::new(None),
         http,
     })
 }

@@ -57,7 +57,7 @@ export function MemoryView() {
   const { addToast } = useToast();
 
   const { data: notes, loading, error, reload } = useMemory(query);
-  const statsState = useLoader(memoryStats);
+  const statsState = useLoader({ key: 'memoryStats', loader: memoryStats, ttl: 5000 });
   const info = useAppInfo();
 
   useEffect(() => {

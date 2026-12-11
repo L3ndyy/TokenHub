@@ -68,7 +68,7 @@ export function HomeView({ onNavigate }: { onNavigate?: (id: string) => void } =
   const { addToast } = useToast();
   const proxyState = useProxyStatus();
   const info = useAppInfo();
-  const usageState = useLoader(getUsage);
+  const usageState = useLoader({ key: 'usage', loader: getUsage, ttl: 5000 });
   const settingsState = useSettings();
 
   const [settings, setSettings] = useState<SettingsView | null>(null);

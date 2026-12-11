@@ -113,9 +113,24 @@ pub fn scan() -> Vec<SkillEntry> {
     found
 }
 
+/// Every folder under a root that has a `SKILL.md`. Cached for a few seconds: the
+/// sidebar asks for this on every mount, and it used to walk the disk each time.
+pub fn scan_cached(app: &crate::App) -> Vec<SkillEntry> {
+    const TTL: std::time::Duration = std::time::Duration::from_secs(10);
+    let mut cache = app.skills_cache.lock().unwrap();
+    if let Some((items, at)) = &*cache {
+        if at.elapsed() < TTL {
+            return items.clone();
+        }
+    }
+    let items = scan();
+    *cache = Some((items.clone(), std::time::Instant::now()));
+    items
+}
+
 /// Catalogue = installed skills + panel offers, with favourites applied.
-pub fn catalogue(settings: &AppSettings, panel: &[crate::panel::PanelSkill]) -> Vec<SkillEntry> {
-    let mut list = scan();
+pub fn catalogue(settings: &AppSettings, panel: &[crate::panel::PanelSkill], installed: Vec<SkillEntry>) -> Vec<SkillEntry> {
+    let mut list = installed;
     for favourite in &settings.favorite_skills {
         if let Some(entry) = list.iter_mut().find(|s| &s.id == favourite) {
             entry.favorite = true;

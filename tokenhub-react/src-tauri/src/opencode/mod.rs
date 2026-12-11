@@ -30,6 +30,20 @@ pub fn opencode_running() -> bool {
     }
 }
 
+/// `tasklist` costs tens of milliseconds and used to run on every UI render, so the
+/// answer is cached for a few seconds.
+pub fn running_cached(app: &crate::App) -> bool {
+    let mut cache = app.running_cache.lock().unwrap();
+    if let Some((value, at)) = *cache {
+        if at.elapsed() < std::time::Duration::from_secs(5) {
+            return value;
+        }
+    }
+    let value = opencode_running();
+    *cache = Some((value, std::time::Instant::now()));
+    value
+}
+
 fn read_node(path: &Path) -> Value {
     std::fs::read_to_string(path)
         .ok()
@@ -212,9 +226,9 @@ pub struct OpenCodeStatus {
     pub token_set: bool,
 }
 
-pub fn status(settings: &AppSettings) -> OpenCodeStatus {
+pub fn status(settings: &AppSettings, running: bool) -> OpenCodeStatus {
     OpenCodeStatus {
-        running: opencode_running(),
+        running,
         exe_path: opencode_exe().map(|p| p.to_string_lossy().to_string()),
         config_path: config_path().map(|p| p.to_string_lossy().to_string()),
         base_url: settings.active_base_url(),
