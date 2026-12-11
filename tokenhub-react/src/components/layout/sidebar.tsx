@@ -97,8 +97,8 @@ export function Sidebar({ currentView, onNavigate, collapsed }: {
         {/* Logo */}
         <div
           className={clsx(
-            'flex items-center justify-center h-16 border-b border-[var(--border)]',
-            'transition-all duration-300'
+            'flex items-center justify-center h-16 hairline-b knurl',
+            'transition-colors duration-150'
           )}
         >
           {!collapsed && (
@@ -108,18 +108,16 @@ export function Sidebar({ currentView, onNavigate, collapsed }: {
               transition={{ duration: 0.3, ease: [0.23, 1, 0.32, 1] }}
             >
               <div className="flex items-center gap-3">
-                <div className="relative w-8 h-8 rounded-lg flex items-center justify-center">
-                  <div className="absolute inset-0 bg-gradient-to-br from-purple-500 to-purple-700 rounded-lg" />
-                  <span className="relative text-white font-bold text-xs">TH</span>
+                <div className="w-8 h-8 rounded-lg flex items-center justify-center bg-[var(--accent)]">
+                  <span className="text-white font-semibold text-xs tracking-wide">TH</span>
                 </div>
                 <span className="font-semibold text-lg">Token Hub</span>
               </div>
             </motion.div>
           )}
           {collapsed && (
-            <div className="relative w-8 h-8 rounded-lg flex items-center justify-center">
-              <div className="absolute inset-0 bg-gradient-to-br from-purple-500 to-purple-700 rounded-lg" />
-              <span className="relative text-white font-bold text-xs">TH</span>
+            <div className="w-8 h-8 rounded-lg flex items-center justify-center bg-[var(--accent)]">
+              <span className="text-white font-semibold text-xs tracking-wide">TH</span>
             </div>
           )}
         </div>
@@ -136,8 +134,8 @@ export function Sidebar({ currentView, onNavigate, collapsed }: {
                 <button
                   onClick={() => setExpandedGroups(g => ({ ...g, main: !g.main }))}
                   className={clsx(
-                    'w-full flex items-center justify-between px-3 py-2 text-[11px] font-semibold emboss uppercase',
-                    'tracking-[0.06em] hover:text-[var(--text)] transition-colors'
+                    'w-full flex items-center justify-between px-3 py-2 text-[10.5px] font-medium text-[var(--muted)] engrave uppercase',
+                    'tracking-[0.06em] hover:text-[var(--text-2)] transition-colors duration-150'
                   )}
                   aria-expanded={expandedGroups.main}
                 >
@@ -195,8 +193,8 @@ export function Sidebar({ currentView, onNavigate, collapsed }: {
                 <button
                   onClick={() => setExpandedGroups(g => ({ ...g, advanced: !g.advanced }))}
                   className={clsx(
-                    'w-full flex items-center justify-between px-3 py-2 text-[11px] font-semibold emboss uppercase',
-                    'tracking-[0.06em] hover:text-[var(--text)] transition-colors'
+                    'w-full flex items-center justify-between px-3 py-2 text-[10.5px] font-medium text-[var(--muted)] engrave uppercase',
+                    'tracking-[0.06em] hover:text-[var(--text-2)] transition-colors duration-150'
                   )}
                   aria-expanded={expandedGroups.advanced}
                 >
@@ -237,7 +235,7 @@ export function Sidebar({ currentView, onNavigate, collapsed }: {
         {/* Footer with version and connection status */}
         <div
           className={clsx(
-            'border-t border-[var(--border)] p-3 transition-all duration-300',
+            'hairline-t p-3 transition-colors duration-150',
             collapsed ? 'items-center' : ''
           )}
         >
@@ -246,46 +244,32 @@ export function Sidebar({ currentView, onNavigate, collapsed }: {
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 10 }}
-              className="space-y-2"
+              className="space-y-1"
             >
-              <div className="flex items-center justify-between text-xs text-[var(--muted)]">
-                <span>v{version}</span>
-                <span className={clsx(
-                  'flex items-center gap-1.5 px-2 py-0.5 rounded-full border',
-                  connected
-                    ? 'bg-[var(--ok-bg)] text-[var(--ok)] border-[var(--ok-bd)]'
-                    : 'bg-[var(--danger-bg)] text-[var(--danger)] border-[var(--danger-bd)]'
-                )}>
-                  <span className={clsx('relative w-1.5 h-1.5 rounded-full', connected ? 'bg-[var(--ok)]' : 'bg-[var(--danger)]')} />
+              <div className="flex items-center justify-between px-1 text-[11px] text-[var(--muted)]">
+                <span className="mono">v{version}</span>
+                <span className="flex items-center gap-1.5">
+                  <span className={clsx('led w-1.5 h-1.5', connected ? 'bg-[var(--ok)]' : 'bg-[var(--danger)]')} />
                   {connected ? 'подключено' : 'не подключено'}
                 </span>
               </div>
-              <div className="flex items-center gap-2 text-xs text-[var(--muted)]">
-                <button
-                  onClick={handleNotifications}
-                  className="flex items-center gap-1.5 p-2 rounded-lg hover:bg-[var(--card-hover)] transition-colors w-full"
-                >
-                  <Bell className="size-4" />
-                  <span>Уведомления</span>
-                </button>
-              </div>
+              <button
+                onClick={handleNotifications}
+                className="flex items-center gap-2 w-full px-2 py-1.5 rounded-lg text-xs text-[var(--text-2)] hover:bg-[var(--card-hover)] hover:text-[var(--text)] transition-colors duration-150"
+              >
+                <Bell className="size-[18px] shrink-0" strokeWidth={1.5} />
+                <span>Уведомления</span>
+              </button>
             </motion.div>
           )}
           {collapsed && (
             <div className="flex flex-col items-center gap-2">
               <button
                 onClick={handleNotifications}
-                className="flex items-center gap-1.5 px-2 py-0.5 rounded-full hover:bg-[var(--card-hover)] transition-colors"
+                className="flex items-center justify-center w-9 h-9 rounded-lg text-[var(--text-2)] hover:bg-[var(--card-hover)] hover:text-[var(--text)] transition-colors duration-150"
                 aria-label="Уведомления"
               >
-                <span className={clsx(
-                  'flex items-center px-2 py-0.5 rounded-full border',
-                  connected
-                    ? 'bg-[var(--ok-bg)] text-[var(--ok)] border-[var(--ok-bd)]'
-                    : 'bg-[var(--danger-bg)] text-[var(--danger)] border-[var(--danger-bd)]'
-                )}>
-                  <span className={clsx('relative w-1.5 h-1.5 rounded-full', connected ? 'bg-[var(--ok)]' : 'bg-[var(--danger)]')} />
-                </span>
+                <span className={clsx('led w-2 h-2', connected ? 'bg-[var(--ok)]' : 'bg-[var(--danger)]')} />
               </button>
             </div>
           )}
@@ -301,12 +285,12 @@ function NavItemComponent({ item, active, collapsed, onClick }: {
   collapsed: boolean;
   onClick: (id: string) => void;
 }) {
-  const renderIcon = (size: number) => {
+  const renderIcon = (size: string) => {
     if (typeof item.icon === 'string') {
-      return <span className={`size-${size}`}>{item.icon}</span>;
+      return <span className={`size-[${size}] leading-none`}>{item.icon}</span>;
     }
-    const Icon = item.icon as React.ComponentType<{ className?: string }>;
-    return <Icon className={`size-${size}`} />;
+    const Icon = item.icon as React.ComponentType<{ className?: string; strokeWidth?: number }>;
+    return <Icon className={`size-[${size}] shrink-0`} strokeWidth={1.5} />;
   };
 
   if (collapsed) {
@@ -319,10 +303,10 @@ function NavItemComponent({ item, active, collapsed, onClick }: {
         <button
           onClick={() => onClick(item.id)}
           className={clsx(
-            'relative mx-auto flex items-center justify-center w-10 h-10 rounded-lg',
-            'transition-all duration-200 ease-out',
+            'relative mx-auto flex items-center justify-center w-9 h-9 rounded-lg',
+            'transition-colors duration-150',
             active
-              ? 'bg-[var(--accent-soft)] text-[var(--accent)] [box-shadow:inset_0_1px_0_rgba(255,255,255,.07),0_1px_3px_rgba(0,0,0,.45)] lit'
+              ? 'row-active text-[var(--accent)]'
               : 'text-[var(--text-2)] hover:bg-[var(--card-hover)] hover:text-[var(--text)]',
             'press'
           )}
@@ -330,9 +314,9 @@ function NavItemComponent({ item, active, collapsed, onClick }: {
           aria-current={active ? 'page' : undefined}
           title={item.label}
         >
-          {renderIcon(5)}
+          {renderIcon('18px')}
           {item.badge && (
-            <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--text)] text-[10px] font-medium px-1">
+            <span className="absolute -top-1 -right-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[var(--accent)] text-white text-[10px] font-medium px-1">
               {item.badge > 9 ? '9+' : item.badge}
             </span>
           )}
@@ -350,19 +334,19 @@ function NavItemComponent({ item, active, collapsed, onClick }: {
       <button
         onClick={() => onClick(item.id)}
         className={clsx(
-          'w-full flex items-center gap-3 px-3 py-2.5 rounded-lg',
-          'transition-all duration-200 ease-out',
+          'w-full flex items-center gap-2.5 px-3 py-2 rounded-lg',
+          'transition-colors duration-150',
           active
-            ? 'bg-[var(--accent-soft)] text-[var(--accent)] [box-shadow:inset_0_1px_0_rgba(255,255,255,.07),0_1px_3px_rgba(0,0,0,.45)] lit'
+            ? 'row-active text-[var(--accent)]'
             : 'text-[var(--text-2)] hover:bg-[var(--card-hover)] hover:text-[var(--text)]',
           'press'
         )}
         aria-current={active ? 'page' : undefined}
       >
-        {renderIcon(5)}
+        {renderIcon('18px')}
         <span className="flex-1 truncate font-medium">{item.label}</span>
         {item.badge && (
-          <span className="flex-shrink-0 flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-xs font-medium">
+          <span className="flex-shrink-0 mono text-[11px] text-[var(--muted)]">
             {item.badge > 9 ? '9+' : item.badge}
           </span>
         )}

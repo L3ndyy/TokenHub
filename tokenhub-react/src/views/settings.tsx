@@ -1,19 +1,15 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
-import { clsx } from 'clsx';
 import { cn } from '@/lib/utils';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input'
-import { Separator } from '@/components/ui/separator'
 import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
-import { Palette, Monitor, Moon, Sun, Zap, Bell, Shield, HardDrive, Wrench, RefreshCw, Trash2, Download, Upload, Key, Sparkles, CheckCircle, AlertTriangle, FolderOpen, ExternalLink } from 'lucide-react';
+import { RefreshCw, Trash2, ExternalLink, FolderOpen } from 'lucide-react';
 import { useToast } from '@/components/ui/toaster';
 import { useTheme } from '@/components/providers/theme-provider';
 import {
@@ -43,8 +39,6 @@ const ACCENT_COLORS = [
   { name: 'Розовый', value: '#f43f5e', color: '#f43f5e' },
   { name: 'Янтарный', value: '#f59e0b', color: '#f59e0b' },
 ];
-
-const FREE_MODELS = ['deepseek-v4.1-flash:free', 'deepseek-v4-flash:free'];
 
 export function SettingsView() {
   const [activeTab, setActiveTab] = useState<'appearance' | 'behavior' | 'advanced'>('appearance');
@@ -157,19 +151,19 @@ export function SettingsView() {
     return (
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-semibold">Настройки</h1>
-          <p className="text-[var(--muted)]">Внешний вид и поведение</p>
+          <h1 className="text-[22px] font-semibold engrave">Настройки</h1>
+          <p className="text-[13px] text-[var(--muted)]">Внешний вид и поведение</p>
         </div>
         {settingsState.error ? (
-          <Card className="border-[var(--danger)] bg-[var(--danger-bg)]">
+          <Card className="border-[var(--danger-bd)] bg-[var(--danger-bg)]">
             <div className="flex items-center justify-between gap-4">
-              <p className="text-sm text-[var(--danger)]">Не удалось получить данные: {settingsState.error}</p>
+              <p className="text-[13px] text-[var(--danger)]">Не удалось получить данные: {settingsState.error}</p>
               <Button variant="outline" size="sm" onClick={settingsState.reload}>Повторить</Button>
             </div>
           </Card>
         ) : (
           <Card>
-            <p className="text-center text-[var(--muted)]">Загрузка…</p>
+            <p className="text-center text-[13px] text-[var(--muted)]">Загрузка…</p>
           </Card>
         )}
       </div>
@@ -189,8 +183,8 @@ export function SettingsView() {
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h1 className="text-2xl font-semibold">Настройки</h1>
-        <p className="text-[var(--muted)]">Внешний вид и поведение</p>
+        <h1 className="text-[22px] font-semibold engrave">Настройки</h1>
+        <p className="text-[13px] text-[var(--muted)]">Внешний вид и поведение</p>
       </div>
 
       {/* Tabs */}
@@ -205,21 +199,18 @@ export function SettingsView() {
         <TabsContent value="appearance" className="space-y-6">
           {/* Theme */}
           <Card>
-            <h3 className="font-medium mb-4 flex items-center gap-2">
-              <Palette className="size-5" />
-              Тема
-            </h3>
-            <RadioGroup value={theme} onValueChange={(v) => handleTheme(v as 'light' | 'dark' | 'system')} className="flex gap-4">
-              <label className="flex items-center gap-2 cursor-pointer">
-                <RadioGroupItem value="system" className="w-4 h-4 border-[var(--border)] bg-[var(--bg)] text-[var(--accent)] focus:ring-[var(--accent)]" />
+            <h3 className="engrave mb-4 text-[13px] font-medium text-[var(--text-2)]">Тема</h3>
+            <RadioGroup value={theme} onValueChange={(v) => handleTheme(v as 'light' | 'dark' | 'system')} className="flex gap-6">
+              <label className="flex cursor-pointer items-center gap-2">
+                <RadioGroupItem value="system" className="size-4 border-[var(--border)] bg-[var(--bg)] text-[var(--accent)] focus:ring-[var(--accent)]" />
                 <span>Как в системе</span>
               </label>
-              <label className="flex items-center gap-2 cursor-pointer">
-                <RadioGroupItem value="dark" className="w-4 h-4 border-[var(--border)] bg-[var(--bg)] text-[var(--accent)] focus:ring-[var(--accent)]" />
+              <label className="flex cursor-pointer items-center gap-2">
+                <RadioGroupItem value="dark" className="size-4 border-[var(--border)] bg-[var(--bg)] text-[var(--accent)] focus:ring-[var(--accent)]" />
                 <span>Тёмная</span>
               </label>
-              <label className="flex items-center gap-2 cursor-pointer">
-                <RadioGroupItem value="light" className="w-4 h-4 border-[var(--border)] bg-[var(--bg)] text-[var(--accent)] focus:ring-[var(--accent)]" />
+              <label className="flex cursor-pointer items-center gap-2">
+                <RadioGroupItem value="light" className="size-4 border-[var(--border)] bg-[var(--bg)] text-[var(--accent)] focus:ring-[var(--accent)]" />
                 <span>Светлая</span>
               </label>
             </RadioGroup>
@@ -227,22 +218,22 @@ export function SettingsView() {
 
           {/* Accent */}
           <Card>
-            <h3 className="font-medium mb-4 flex items-center gap-2">
-              <Palette className="size-5" />
-              Акцентный цвет
-            </h3>
+            <h3 className="engrave mb-4 text-[13px] font-medium text-[var(--text-2)]">Акцентный цвет</h3>
             <div className="flex flex-wrap gap-3">
               {ACCENT_COLORS.filter((a) => a.value.startsWith('#')).map((a) => (
                 <button
                   key={a.value}
+                  type="button"
+                  aria-label={a.name}
+                  title={a.name}
                   onClick={() => handleAccent(a.value)}
                   className={cn(
-                    'relative w-10 h-10 rounded-full border-2 transition-all',
-                    'hover:scale-110',
-                    accent.toLowerCase() === a.value.toLowerCase() ? 'border-[var(--accent)] ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--bg)]' : 'border-[var(--border)]'
+                    'size-10 rounded-full border transition-colors duration-[120ms] ease-out',
+                    accent.toLowerCase() === a.value.toLowerCase()
+                      ? 'border-[var(--accent)] ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--bg)]'
+                      : 'border-[var(--border)]'
                   )}
                   style={{ backgroundColor: a.color }}
-                  title={a.name}
                 />
               ))}
             </div>
@@ -250,13 +241,10 @@ export function SettingsView() {
 
           {/* Compact mode */}
           <Card>
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-4">
               <div>
-                <h3 className="font-medium flex items-center gap-2">
-                  <Zap className="size-5" />
-                  Компактный режим
-                </h3>
-                <p className="text-sm text-[var(--muted)]">Меньше отступов — больше помещается на экране</p>
+                <h3 className="engrave text-[13px] font-medium text-[var(--text-2)]">Компактный режим</h3>
+                <p className="text-[13px] text-[var(--muted)]">Меньше отступов — больше помещается на экране</p>
               </div>
               <Switch checked={settings.compactMode} onCheckedChange={(value) => patch({ CompactMode: value })} />
             </div>
@@ -267,22 +255,19 @@ export function SettingsView() {
         <TabsContent value="behavior" className="space-y-6">
           {/* Startup */}
           <Card>
-            <h3 className="font-medium mb-4 flex items-center gap-2">
-              <Zap className="size-5" />
-              Запуск
-            </h3>
+            <h3 className="engrave mb-4 text-[13px] font-medium text-[var(--text-2)]">Запуск</h3>
             <div className="space-y-4">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-4">
                 <div>
-                  <p className="font-medium">Запускать при входе в Windows</p>
-                  <p className="text-sm text-[var(--muted)]">TokenHub откроется сразу после входа в систему</p>
+                  <p className="font-medium text-[13px]">Запускать при входе в Windows</p>
+                  <p className="text-[13px] text-[var(--muted)]">TokenHub откроется сразу после входа в систему</p>
                 </div>
                 <Switch checked={settings.autostart} onCheckedChange={(value) => patch({ Autostart: value })} />
               </div>
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-4">
                 <div>
-                  <p className="font-medium">Запускать свёрнутым в трей</p>
-                  <p className="text-sm text-[var(--muted)]">Окно не появится — сразу заработает только значок у часов</p>
+                  <p className="font-medium text-[13px]">Запускать свёрнутым в трей</p>
+                  <p className="text-[13px] text-[var(--muted)]">Окно не появится — сразу заработает только значок у часов</p>
                 </div>
                 <Switch checked={settings.startMinimized} onCheckedChange={(value) => patch({ StartMinimized: value })} />
               </div>
@@ -291,28 +276,19 @@ export function SettingsView() {
 
           {/* Notifications */}
           <Card>
-            <h3 className="font-medium mb-4 flex items-center gap-2">
-              <Bell className="size-5" />
-              Уведомления
-            </h3>
-            <p className="text-sm text-[var(--muted)] mb-4">Всплывающие уведомления Windows, когда окно свёрнуто в трей. Одно и то же не повторяется чаще, чем раз в несколько часов.</p>
+            <h3 className="engrave mb-4 text-[13px] font-medium text-[var(--text-2)]">Уведомления</h3>
+            <p className="mb-4 text-[13px] text-[var(--muted)]">Всплывающие уведомления Windows, когда окно свёрнуто в трей. Одно и то же не повторяется чаще, чем раз в несколько часов.</p>
             <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="font-medium">Ключи: переключения и исчерпание</p>
-                </div>
+              <div className="flex items-center justify-between gap-4">
+                <p className="font-medium text-[13px]">Ключи: переключения и исчерпание</p>
                 <Switch checked={settings.notifyEvents} onCheckedChange={(value) => patch({ NotifyEvents: value })} />
               </div>
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="font-medium">Сообщения из панели управления</p>
-                </div>
+              <div className="flex items-center justify-between gap-4">
+                <p className="font-medium text-[13px]">Сообщения из панели управления</p>
                 <Switch checked={settings.notifyMessages} onCheckedChange={(value) => patch({ NotifyMessages: value })} />
               </div>
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="font-medium">Новая версия приложения</p>
-                </div>
+              <div className="flex items-center justify-between gap-4">
+                <p className="font-medium text-[13px]">Новая версия приложения</p>
                 <Switch checked={settings.notifyUpdates} onCheckedChange={(value) => patch({ NotifyUpdates: value })} />
               </div>
             </div>
@@ -322,11 +298,8 @@ export function SettingsView() {
           <Card>
             <div className="flex items-center justify-between gap-4">
               <div>
-                <h3 className="font-medium flex items-center gap-2">
-                  <CheckCircle className="size-5 text-[var(--ok)]" />
-                  Только бесплатные модели
-                </h3>
-                <p className="text-sm text-[var(--muted)]">
+                <h3 className="engrave text-[13px] font-medium text-[var(--text-2)]">Только бесплатные модели</h3>
+                <p className="text-[13px] text-[var(--muted)]">
                   В списке останутся только DeepSeek V4.1 Flash и DeepSeek V4 — платные модели не появятся даже по ошибке.
                 </p>
               </div>
@@ -336,15 +309,12 @@ export function SettingsView() {
 
           {/* Connection tuning */}
           <Card>
-            <h3 className="font-medium mb-4 flex items-center gap-2">
-              <Shield className="size-5" />
-              Подключение
-            </h3>
+            <h3 className="engrave mb-4 text-[13px] font-medium text-[var(--text-2)]">Подключение</h3>
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-4">
                 <div>
-                  <p className="font-medium">Пауза после исчерпания ключа</p>
-                  <p className="text-sm text-[var(--muted)]">От 1 до 1440 минут</p>
+                  <p className="font-medium text-[13px]">Пауза после исчерпания ключа</p>
+                  <p className="text-[13px] text-[var(--muted)]">От 1 до 1440 минут</p>
                 </div>
                 <Input
                   type="number"
@@ -358,8 +328,8 @@ export function SettingsView() {
               </div>
               <div className="flex items-center justify-between gap-4">
                 <div>
-                  <p className="font-medium">Порт локального прокси</p>
-                  <p className="text-sm text-[var(--muted)]">От 1024 до 65000</p>
+                  <p className="font-medium text-[13px]">Порт локального прокси</p>
+                  <p className="text-[13px] text-[var(--muted)]">От 1024 до 65000</p>
                 </div>
                 <Input
                   type="number"
@@ -378,35 +348,31 @@ export function SettingsView() {
         {/* Advanced Tab */}
         <TabsContent value="advanced" className="space-y-6">
           <Card>
-            <h3 className="font-medium mb-4 flex items-center gap-2">
-              <Shield className="size-5" />
-              Диагностика
-            </h3>
-            <p className="text-sm text-[var(--muted)] mb-4">Версия, служба пула, доступность сервера подключения и последние события — чтобы понять «почему не работает» за один экран.</p>
-            <div className="flex flex-wrap gap-3">
+            <h3 className="engrave mb-4 text-[13px] font-medium text-[var(--text-2)]">Диагностика</h3>
+            <p className="mb-4 text-[13px] text-[var(--muted)]">Версия, служба пула, доступность сервера подключения и последние события — чтобы понять «почему не работает» за один экран.</p>
+            <div className="flex flex-wrap gap-2">
               <Button variant="outline" onClick={handleRefreshReport}>
-                <RefreshCw className="size-4 mr-2" />
+                <RefreshCw className="mr-2 size-4" strokeWidth={1.5} />
                 Обновить отчёт
               </Button>
               <Button variant="outline" onClick={handleCheckConnection}>
-                <Shield className="size-4 mr-2" />
                 Проверить связь
               </Button>
             </div>
 
             <div className="mt-6 space-y-2">
               {diagnostics.map((row) => (
-                <div key={row.label} className="flex items-center justify-between gap-4 text-sm">
-                  <span className="text-[var(--muted)] shrink-0">{row.label}</span>
-                  <span className="font-medium truncate">{row.value}</span>
+                <div key={row.label} className="flex items-center justify-between gap-4 text-[13px]">
+                  <span className="shrink-0 text-[var(--muted)]">{row.label}</span>
+                  <span className="mono truncate text-[var(--text-2)] tabular-nums">{row.value}</span>
                   {row.path && (
-                    <div className="flex items-center gap-1 shrink-0">
+                    <div className="flex shrink-0 items-center gap-1">
                       <Button variant="ghost" size="sm" onClick={() => openPath(row.path as string)}>
-                        <ExternalLink className="size-3 mr-1" />
+                        <ExternalLink className="mr-1 size-4" strokeWidth={1.5} />
                         Открыть
                       </Button>
                       <Button variant="ghost" size="sm" onClick={() => revealPath(row.path as string)}>
-                        <FolderOpen className="size-3 mr-1" />
+                        <FolderOpen className="mr-1 size-4" strokeWidth={1.5} />
                         Показать
                       </Button>
                     </div>
@@ -417,41 +383,33 @@ export function SettingsView() {
           </Card>
 
           <Card>
-            <h3 className="font-medium mb-4 flex items-center gap-2">
-              <HardDrive className="size-5" />
-              Файлы приложения
-            </h3>
-            <p className="text-sm text-[var(--muted)] mb-4">Настройки и конфигурация OpenCode лежат в папке данных. Их можно открыть напрямую.</p>
-            <div className="flex flex-wrap gap-3">
+            <h3 className="engrave mb-4 text-[13px] font-medium text-[var(--text-2)]">Файлы приложения</h3>
+            <p className="mb-4 text-[13px] text-[var(--muted)]">Настройки и конфигурация OpenCode лежат в папке данных. Их можно открыть напрямую.</p>
+            <div className="flex flex-wrap gap-2">
               <Button variant="outline" onClick={() => appInfo?.dataDir ? revealPath(appInfo.dataDir) : undefined}>
-                <Download className="size-4 mr-2" />
                 Папка данных
               </Button>
               <Button variant="outline" onClick={openConfigFile}>
-                <Upload className="size-4 mr-2" />
                 Конфиг OpenCode
               </Button>
             </div>
           </Card>
 
           <Card>
-            <h3 className="font-medium mb-4 flex items-center gap-2">
-              <Wrench className="size-5" />
-              Обслуживание
-            </h3>
-            <p className="text-sm text-[var(--muted)] mb-4">Сброс обнуляет сегодняшние счётчики и историю по дням — график на главной начнётся заново. Ключи и настройки не затрагиваются.</p>
+            <h3 className="engrave mb-4 text-[13px] font-medium text-[var(--text-2)]">Обслуживание</h3>
+            <p className="mb-4 text-[13px] text-[var(--muted)]">Сброс обнуляет сегодняшние счётчики и историю по дням — график на главной начнётся заново. Ключи и настройки не затрагиваются.</p>
             <Button variant="destructive" onClick={handleResetStats}>
-              <Trash2 className="size-4 mr-2" />
+              <Trash2 className="mr-2 size-4" strokeWidth={1.5} />
               Сбросить счётчики статистики
             </Button>
           </Card>
 
-          <Card className="border-[var(--danger)] bg-[var(--danger-bg)]">
-            <div className="flex items-start gap-3">
-              <AlertTriangle className="size-5 text-[var(--danger)] mt-0.5" />
+          <Card>
+            <div className="flex items-start gap-2">
+              <span className="led mt-1.5 size-2 shrink-0 rounded-full bg-[var(--danger)]" aria-hidden />
               <div>
-                <p className="font-medium text-[var(--danger)]">Опасная зона</p>
-                <p className="text-sm text-[var(--muted)] mt-1">Здесь находятся необратимые действия. Используйте с осторожностью.</p>
+                <p className="font-medium text-[13px]">Опасная зона</p>
+                <p className="mt-1 text-[13px] text-[var(--muted)]">Здесь находятся необратимые действия. Используйте с осторожностью.</p>
               </div>
             </div>
           </Card>

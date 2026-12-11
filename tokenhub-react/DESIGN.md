@@ -1,8 +1,14 @@
 # TokenHub — DESIGN.md
 
-Direction: **machined control panel**. The app is a physical instrument you happen to own: graphite
-plates, inset wells, real switches, one purple indicator light. Depth is functional — the surface
-tells you what is pressable, what is a container, and what is an input.
+Direction: **machined graphite instrument panel**. The app is a physical instrument you happen to
+own: graphite plates, inset wells, real switches, engraved legends, one purple indicator light.
+Depth is functional — the surface tells you what is pressable, what is a container, what is an input.
+
+- Product: a local routing console that keeps a pool of API keys alive for OpenCode, for one technical user on their own PC.
+- Character: precise, quiet, a little industrial.
+- World: a night-shift network rack — machined graphite, silk-screened legends, LEDs.
+- Moments: the token chart (the one rich, colourful thing) and the row of pool LEDs.
+- Signature: engraved legends (lit edge under the glyphs) + a knurled brand strip + a 3px LED on live things.
 
 ## 1. Materials
 
@@ -10,62 +16,62 @@ Three materials, three jobs. Never mix them on one surface.
 
 | Token | Job | Recipe |
 | --- | --- | --- |
-| `--mat-rail` | structural: sidebar, title bar | dark plate, `linear-gradient(180deg, #1b2029, #14181f)`, 1px top highlight `rgba(255,255,255,.05)`, hairline right border |
-| `--mat-panel` | container: cards, sheets | `linear-gradient(180deg, rgba(255,255,255,.035), rgba(255,255,255,0) 40%)` over `--card`, 1px `--border`, outer shadow `--shadow-1` |
-| `--mat-well` | input: fields, textareas, tracks, code | `linear-gradient(180deg, rgba(0,0,0,.35), rgba(0,0,0,.15))`, inset top shadow `inset 0 2px 4px rgba(0,0,0,.45)`, 1px inner highlight at the bottom |
+| `--rail-bg` (`.rail`) | structural: sidebar, title bar | graphite plate, vertical tone shift inside one neutral |
+| `.plate` | container: cards, popovers | top highlight gradient over `--card`, 1px `--border`, `--raise-shadow` (inset lit edge + one soft neutral drop) |
+| `.well` | input: fields, textareas, tracks, chart wells | darker fill, `inset 0 2px 5px rgba(0,0,0,.55)`, bottom inner highlight |
 
-Rules:
-- A raised element carries a **top highlight** and a **bottom shade**. A recessed element carries an
-  **inset top shadow** and a bottom highlight. This single pair is what makes a surface read as raised
-  or sunk — do not use a plain 1px border for either.
-- Light theme swaps the plate for aluminium: `#eef0f5` → `#e2e6ee`, highlight `rgba(255,255,255,.9)`,
-  shade `rgba(16,24,40,.10)`. Same recipes, inverted values.
-- Never stack a raised surface on a raised surface. A card inside a card becomes a well or a hairline
-  divider instead.
+- Raised = top highlight + bottom shade. Sunken = inset top shadow + bottom highlight.
+- Only interactive surfaces change on hover (`.plate-hover`). Containers never move.
+- Light theme is aluminium: same recipes, inverted values.
 
-## 2. The one accent
+## 2. Colour
 
-Purple (`--accent`) is an indicator light, not decoration. It appears on: the active nav item, the
-primary button, a live status dot, a focused control, a selected model. Nowhere else. No gradient
-text, no glow on idle elements, no second accent.
+One neutral ramp (graphite), three text roles (`--text`, `--text-2`, `--muted`), one accent.
+The accent marks only: the primary action, the selected item, the focus ring, the one figure that
+matters. No hue gradients, no glows, no coloured shadows, no coloured icon sets.
+Semantic green/red appear only on real state, as a text colour plus an `.led` dot — never as fills.
 
-Semantic colors stay flat and small: `--ok`, `--warn`, `--danger`, `--info` as 12px dots, badges and
-1px left rules — never as fills of large areas.
+## 3. Controls
 
-## 3. Controls behave physically
+- Press on pointer-down: 1px sink (`.press`), 90ms. Feedback starts at press, not release.
+- Primary button: solid accent, one inset highlight, no gradient, no coloured shadow.
+- Switch: sunken track (`.well`), knob with `.knob` (lit top, cast shadow), 200ms transform.
+- Inputs: `.well`; focus adds a 2px accent ring at low opacity, never a glow.
+- Selected row: `.row-active` — one surface step, a 2px accent bar, a hairline.
 
-- **Press on pointer-down**, not on release: `translateY(1px)` + inset shadow + 2% scale, `90ms`.
-- Primary button: raised plate, top highlight, accent fill, inner bottom shadow. Hover lifts 1px.
-- Switch: sunken 36×20 track, knob with top highlight and outer shadow, spring `bounce: 0, duration: .28`.
-- Inputs/selects/textarea: `--mat-well`, focus adds a 2px accent ring at 25% opacity — no glow.
-- Rows and cards: hover raises the shadow one step (`--shadow-1` → `--shadow-2`), never changes colour
-  except for the selected/active row.
+## 4. Type
 
-## 4. Motion (springs, not durations)
+System UI family, two weights (400/500, 600 rare). Sentence case everywhere except silk-screened
+instrument legends (`.engrave uppercase`, 10.5px, 0.06em tracking) used only for the sidebar's
+section headings. Numbers are `mono tabular-nums`, one format per screen.
 
-- Default: `type: 'spring', bounce: 0, duration: 0.3` for anything spatial; `0.18s ease-out` only for
-  colour/opacity.
-- Momentum interactions (drag-to-reorder, drawers) use `bounce: 0.2`.
-- Every animation must start from the current on-screen value and be interruptible.
-- Enter and exit along the same path; popovers scale from their trigger, not from their centre.
-- Honour `prefers-reduced-motion: reduce` → cross-fade only; `prefers-reduced-transparency: reduce` →
-  opaque materials, no `backdrop-filter`.
+## 5. Motion
 
-## 5. Layout & type
+- One curve (`--ease-out`), two durations: 120–150ms feedback, 200–240ms entry.
+- Never `transition-all`; name the properties. Never animate width/height/top/left.
+- One entrance per screen (the view fades in once). No per-item staggers, no `hover:scale`, no
+  looping pulses except the single live-status LED.
+- Springs only for momentum (drag-to-reorder in «Резервные ключи»): `bounce: 0.2`.
+- Honour `prefers-reduced-motion` (cross-fade only) and `prefers-reduced-transparency` (opaque).
 
-- 8px rhythm; card padding 16/20px; rails 1px hairlines; radius 10px controls, 14px panels, 999px pills.
-- System UI font. Display 22/600 with `-0.01em` tracking; body 13–14px/1.5; labels 11–12px uppercase
-  only for section headers in the rail, and only with `letter-spacing: .04em`.
-- Content max width 1280px, centred; the panel fills the window, never letterboxes.
-- Chrome (title bar, sidebar, toasts) is translucent (`backdrop-filter: blur(20px) saturate(160%)`)
-  with a scroll-edge fade instead of a hard divider where content passes under it.
+## 6. Layout
 
-## 6. Do not
+4px rhythm; sidebar rows 34px with 18px icons in one column; cards 12px radius, panels 14–20px,
+controls 8px; content capped at 1280px and centred; the shell fills the window.
+Chrome is translucent (`--chrome-bg`, no backdrop filter) with hairlines between regions.
 
-- No purple gradients across the page, no glow behind cards, no emoji in labels, no "New ✨" style
-  badges (new things get a plain accent dot or a `новое` badge).
-- No `127.0.0.1`, ports or raw keys anywhere in the UI.
-- No skeleton shimmer over the whole screen: one row of placeholders where data is missing is enough.
-- No animation without a cause: no fade-in on every card on every navigation, no looping pulses
-  except the single live-status dot.
-- Never leave a button that does nothing.
+## 7. Do not
+
+- No gradient text, glossy blobs, coloured glows, gradient tiles (the logo mark is flat accent).
+- No emoji in labels, no `New ✨` badges — new things get a quiet dot or mono text.
+- No `127.0.0.1`, ports or raw keys anywhere in the UI (`safeEndpoint()` masks addresses).
+- No skeleton shimmer over the whole screen; one row of placeholders where data is missing.
+- No dead buttons.
+
+## 8. Sources
+
+- `unslop` (Damir Sokolovsky, CC BY 4.0) — the audit and the pass order used for this redesign.
+- `emilkowalski/skills` (`apple-design`, `animate`, `emil-design-eng`, MIT) — motion, materials, press feedback.
+- `awesome-design-md` → `design-md/nintendo-2001/DESIGN.md` (MIT) — beveled metal plates, rationed warm
+  signal colour, silk-screened legends, sharp-over-round corners. Used as a principle reference, not a skin.
+- `docs/design/preview.html` — the earlier mock of all eight screens, kept for history.

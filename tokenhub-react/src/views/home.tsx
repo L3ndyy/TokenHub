@@ -2,30 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { clsx } from 'clsx';
 import { cn } from '@/lib/utils';
-import {
-  Play,
-  RotateCcw,
-  Terminal,
-  Settings,
-  TrendingUp,
-  DollarSign,
-  Activity,
-  Zap,
-  CheckCircle,
-  AlertCircle,
-  Clock,
-  Database,
-  Brain,
-  Wifi,
-  Zap as ZapIcon,
-} from 'lucide-react';
+import { Play, Zap, Activity, Clock } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Progress } from '@/components/ui/progress';
-import { Separator } from '@/components/ui/separator';
 import { useToast } from '@/components/ui/toaster';
 import {
   applyOpenCodeConfig,
@@ -44,8 +24,9 @@ const FREE_MODELS = [
   { id: 'deepseek-v4-flash:free', name: 'DeepSeek V4 Flash', desc: 'Полная модель для сложных задач и длинного кода' },
 ];
 
+/** One number format everywhere: space-separated thousands, at most one decimal. */
 function formatMillions(value: number): string {
-  return new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(value);
+  return new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 }).format(value);
 }
 
 function shortDay(date: string): string {
@@ -106,10 +87,10 @@ export function HomeView({ onNavigate }: { onNavigate?: (id: string) => void } =
   const tokensToday = (usage?.promptTokensToday ?? 0) + (usage?.completionTokensToday ?? 0);
 
   const STATS = [
-    { label: 'запросов за неделю', value: new Intl.NumberFormat('ru-RU').format(weekResponses), delta: deltaOf(week.map((d) => d.responses)), icon: Activity, color: 'text-[var(--accent)]' },
-    { label: 'токенов за неделю', value: `${formatMillions(weekTokens / 1_000_000)} млн`, delta: '—', icon: Database, color: 'text-[var(--info)]' },
-    { label: 'токенов за сегодня', value: `${formatMillions(tokensToday / 1_000_000)} млн`, delta: '—', icon: ZapIcon, color: 'text-[var(--warn)]' },
-    { label: 'запросов к пулу', value: new Intl.NumberFormat('ru-RU').format(usage?.poolRequests ?? 0), delta: '—', icon: DollarSign, color: 'text-[var(--ok)]' },
+    { label: 'Запросов за неделю', value: new Intl.NumberFormat('ru-RU').format(weekResponses), delta: deltaOf(week.map((d) => d.responses)) },
+    { label: 'Токенов за неделю', value: `${formatMillions(weekTokens / 1_000_000)} млн`, delta: '—' },
+    { label: 'Токенов сегодня', value: `${formatMillions(tokensToday / 1_000_000)} млн`, delta: '—' },
+    { label: 'Запросов к пулу', value: new Intl.NumberFormat('ru-RU').format(usage?.poolRequests ?? 0), delta: '—' },
   ];
 
   const selectedModel = (settings?.defaultModel ?? '').replace(/^tokenharbor\//, '');
@@ -164,9 +145,9 @@ export function HomeView({ onNavigate }: { onNavigate?: (id: string) => void } =
   };
 
   const QUICK_ACTIONS = [
-    { id: 'setup', label: 'Настроить всё', icon: Zap, variant: 'default' as const, description: 'Применит конфиг и проверит ключи', action: handleSetup },
-    { id: 'check', label: 'Проверить всё', icon: Activity, variant: 'outline' as const, description: 'Полная диагностика системы', action: handleCheckAll },
-    { id: 'journal', label: 'Журнал событий', icon: Clock, variant: 'outline' as const, description: 'История всех операций', action: handleEvents },
+    { id: 'setup', label: 'Настроить всё', icon: Zap, description: 'Применит конфиг и проверит ключи', action: handleSetup },
+    { id: 'check', label: 'Проверить всё', icon: Activity, description: 'Полная диагностика системы', action: handleCheckAll },
+    { id: 'journal', label: 'Журнал событий', icon: Clock, description: 'История всех операций', action: handleEvents },
   ];
 
   const selectModel = async (id: string, name: string) => {
@@ -183,14 +164,14 @@ export function HomeView({ onNavigate }: { onNavigate?: (id: string) => void } =
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold">Главная</h1>
-        <p className="text-[var(--muted)]">Состояние сервисов и быстрый запуск</p>
+        <h1 className="text-[22px] font-semibold engrave">Главная</h1>
+        <p className="text-[13px] text-[var(--muted)]">Состояние сервисов и быстрый запуск</p>
       </div>
 
       {error && (
-        <Card className="border-[var(--danger)] bg-[var(--danger-bg)]">
+        <Card className="border-[var(--danger-bd)] bg-[var(--danger-bg)]">
           <div className="flex items-center justify-between gap-4">
-            <p className="text-sm text-[var(--danger)]">Не удалось получить данные: {error}</p>
+            <p className="text-[13px] text-[var(--danger)]">Не удалось получить данные: {error}</p>
             <Button variant="outline" size="sm" onClick={reloadAll}>
               Повторить
             </Button>
@@ -199,171 +180,158 @@ export function HomeView({ onNavigate }: { onNavigate?: (id: string) => void } =
       )}
 
       {/* Hero status card */}
-      <Card className="relative overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-r from-purple-500/10 to-transparent" />
-        <div className="relative flex items-center justify-between gap-4">
-          <div className="flex-1">
-            <div className="flex items-center gap-3 mb-2">
-              <motion.div
-                animate={{ scale: [1, 1.1, 1] }}
-                transition={{ duration: 2, repeat: Infinity, ease: 'easeInOut' }}
-                className={clsx('w-3 h-3 rounded-full', running ? 'bg-[var(--ok)]' : 'bg-[var(--danger)]')}
+      <Card>
+        <div className="flex items-center justify-between gap-6">
+          <div className="min-w-0">
+            <div className="mb-1 flex items-center gap-2">
+              <motion.span
+                animate={running ? { opacity: [1, 0.5, 1] } : { opacity: 1 }}
+                transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
+                className={cn('led size-2 rounded-full', running ? 'bg-[var(--ok)]' : 'bg-[var(--danger)]')}
+                aria-hidden
               />
-              <h2 className="text-xl font-semibold">{loading ? 'Проверяю…' : running ? 'Всё работает' : 'Остановлено'}</h2>
+              <h2 className="text-base font-medium">{loading ? 'Проверяю…' : running ? 'Всё работает' : 'Остановлено'}</h2>
             </div>
-            <p className="text-[var(--text-2)]">
+            <p className="text-[13px] text-[var(--text-2)]">
               {loading
                 ? 'Загрузка…'
                 : `OpenCode ${app?.opencodeRunning ? 'запущен' : 'остановлен'}, подключение ${running ? 'активно' : 'не активно'}, ${availableKeys} из ${totalKeys} ключей доступно`}
             </p>
           </div>
-          <div className="flex items-center gap-3 shrink-0">
-            <Button variant="default" size="lg" onClick={handleOpenOpenCode}>
-              <Play className="size-4 mr-2" />
-              Открыть OpenCode
-            </Button>
-          </div>
+          <Button variant="default" onClick={handleOpenOpenCode} className="shrink-0">
+            <Play className="mr-2 size-4" strokeWidth={1.5} />
+            Открыть OpenCode
+          </Button>
         </div>
       </Card>
 
       {/* Quick Actions */}
       <Card>
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="font-medium">Быстрые действия</h3>
-          <Badge variant="secondary">если не знаете, с чего начать</Badge>
-        </div>
+        <h3 className="engrave mb-4 text-[13px] font-medium text-[var(--text-2)]">Быстрые действия</h3>
         <div className="grid gap-3 sm:grid-cols-3">
           {QUICK_ACTIONS.map((action) => (
-            <motion.button
+            <button
               key={action.id}
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.98 }}
+              type="button"
               onClick={action.action}
-              className={clsx(
-                'relative p-4 rounded-xl border transition-all elev',
-                'text-left group',
-                action.variant === 'default'
-                  ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--accent)]'
-                  : 'bg-[var(--card)] border-[var(--border)] hover:bg-[var(--card-hover)]'
+              className={cn(
+                'flex flex-col items-start gap-2 rounded-lg p-4 text-left',
+                'border border-[var(--hairline)] bg-[var(--card)]',
+                'transition-colors duration-[120ms] ease-out hover:bg-[var(--card-hover)] active:translate-y-px'
               )}
             >
-              <action.icon className="size-5 mb-2" />
-              <span className="font-medium block mb-1">{action.label}</span>
-              <p className="text-sm text-[var(--muted)]">{action.description}</p>
-              <span className="absolute bottom-3 right-3 opacity-0 group-hover:opacity-100 transition-opacity text-[var(--muted)]">
-                →
-              </span>
-            </motion.button>
+              <action.icon className="size-[18px] text-[var(--text-2)]" strokeWidth={1.5} />
+              <span className="font-medium">{action.label}</span>
+              <p className="text-[13px] text-[var(--muted)]">{action.description}</p>
+            </button>
           ))}
         </div>
       </Card>
 
       {/* Stats row */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {STATS.map((stat, i) => (
-          <motion.div
-            key={stat.label}
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: i * 0.1, duration: 0.4 }}
-            className={clsx('p-4 rounded-xl bg-[var(--card)] border border-[var(--border)] elev')}
-          >
-            <div className="flex items-center justify-between mb-2">
-              <stat.icon className={clsx('size-5', stat.color)} />
-              <Badge variant="outline" className="text-xs">{stat.delta || '—'}</Badge>
-            </div>
-            <p className="text-2xl font-bold tabular-nums">{stat.value}</p>
-            <p className="text-xs text-[var(--muted)] mt-1">{stat.label}</p>
-          </motion.div>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {STATS.map((stat) => (
+          <div key={stat.label} className="rounded-xl border border-[var(--hairline)] bg-[var(--card)] p-4">
+            <p className="text-xs text-[var(--muted)]">{stat.label}</p>
+            <p className="mono mt-1 text-xl font-medium tabular-nums">{stat.value}</p>
+            <p className="mono mt-1 text-xs text-[var(--muted)] tabular-nums">{stat.delta}</p>
+          </div>
         ))}
       </div>
 
       {/* Charts and models */}
-      <div className="grid gap-6 lg:grid-cols-[1fr_340px] xl:grid-cols-[1fr_380px] items-start">
+      <div className="grid items-start gap-6 lg:grid-cols-[1fr_320px]">
         <Card>
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="font-medium">Динамика токенов за неделю</h3>
-            <span className="text-xs text-[var(--muted)]">макс. {formatMillions(maxValue)} млн в день</span>
+          <div className="mb-6 flex items-baseline justify-between gap-4">
+            <h3 className="engrave text-[13px] font-medium text-[var(--text-2)]">Динамика токенов за неделю</h3>
+            <span className="mono text-xs text-[var(--muted)]">макс. {formatMillions(maxValue)} млн в день</span>
           </div>
           {chart.length > 0 ? (
-            <div className="h-48 flex items-end gap-2">
-              {chart.map((d, i) => (
-                <motion.div
-                  key={d.date}
-                  initial={{ height: 0 }}
-                  animate={{ height: (d.value / maxValue) * 100 + '%' }}
-                  transition={{ delay: i * 0.05, duration: 0.5, ease: [0.23, 1, 0.32, 1] }}
-                  className="flex-1 flex flex-col items-center gap-1"
-                  style={{ maxHeight: '100%' }}
-                >
-                  <div
-                    className="w-full rounded-t bg-gradient-to-t from-[var(--accent)] to-[var(--accent-hover)]"
-                    style={{ height: `${(d.value / maxValue) * 100}%` }}
-                  />
-                  <span className="text-xs text-[var(--muted)]">{d.day}</span>
-                  <span className="text-xs font-medium text-[var(--text)]">{formatMillions(d.value)}М</span>
-                </motion.div>
-              ))}
+            <div className="relative h-48">
+              <div className="absolute inset-0 flex flex-col justify-between" aria-hidden>
+                {[0, 1, 2, 3].map((line) => (
+                  <span key={line} className="block h-px w-full bg-[var(--hairline)]" />
+                ))}
+              </div>
+              <div className="relative flex h-full items-end gap-3">
+                {chart.map((d, i) => {
+                  const latest = i === chart.length - 1;
+                  return (
+                    <div key={d.date} className="flex h-full flex-1 flex-col items-center gap-2">
+                      <span className="mono text-xs text-[var(--muted)] tabular-nums">{formatMillions(d.value)}</span>
+                      <div className="flex w-full flex-1 items-end">
+                        <div
+                          className={cn(
+                            'w-full rounded-t',
+                            latest ? 'bg-[var(--accent)]' : 'bg-[var(--border-strong)]',
+                            'transition-opacity duration-[120ms] ease-out hover:opacity-80'
+                          )}
+                          style={{ height: `${(d.value / maxValue) * 100}%` }}
+                        />
+                      </div>
+                      <span className="mono text-xs text-[var(--muted)]">{d.day}</span>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           ) : (
-            <div className="h-48 flex flex-col items-center justify-center text-[var(--muted)]">
-              <Database className="size-12 mb-3 opacity-50" />
-              <p>{loading ? 'Загрузка…' : 'Пока нет данных о токенах'}</p>
+            <div className="flex h-48 items-center justify-center">
+              <p className="text-[13px] text-[var(--muted)]">{loading ? 'Загрузка…' : 'Пока нет данных о токенах'}</p>
             </div>
           )}
         </Card>
 
         <Card className="lg:sticky lg:top-20">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="font-medium">Модели Token Hub</h3>
-            <Badge variant="secondary">включены в тариф</Badge>
+          <div className="mb-4 flex items-baseline justify-between gap-4">
+            <h3 className="engrave text-[13px] font-medium text-[var(--text-2)]">Модели Token Hub</h3>
+            <span className="mono text-xs text-[var(--muted)]">включены в тариф</span>
           </div>
-          <div className="space-y-3">
+          <div className="space-y-2">
             {FREE_MODELS.map((model) => {
               const selected = selectedModel === model.id;
               return (
-                <motion.button
+                <button
                   key={model.id}
-                  whileHover={{ x: 4 }}
-                  whileTap={{ scale: 0.98 }}
+                  type="button"
                   onClick={() => !selected && selectModel(model.id, model.name)}
-                  className={clsx(
-                    'w-full p-3 rounded-xl border transition-all text-left',
+                  className={cn(
+                    'flex w-full items-start gap-3 rounded-lg border p-3 text-left',
+                    'transition-colors duration-[120ms] ease-out active:translate-y-px',
                     selected
-                      ? 'bg-[var(--accent-soft)] border-[var(--accent)]'
-                      : 'bg-[var(--card)] border-[var(--border)] hover:bg-[var(--card-hover)]'
+                      ? 'row-active border-[var(--border-strong)]'
+                      : 'border-[var(--hairline)] bg-[var(--card)] hover:bg-[var(--card-hover)]'
                   )}
                 >
-                  <div className="flex items-start gap-3">
-                    <div className={clsx(
-                      'w-10 h-10 rounded-lg flex items-center justify-center font-bold text-lg flex-shrink-0',
-                      selected
-                        ? 'bg-[var(--accent)] text-white'
-                        : 'bg-[var(--bg-subtle)] text-[var(--text-2)]'
-                    )}>
-                      D
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <p className="font-medium">{model.name}</p>
-                        {selected && <Badge variant="default" className="text-[10px] px-1.5 py-0">выбрана</Badge>}
-                      </div>
-                      <p className="text-sm text-[var(--muted)] mt-0.5">{model.desc}</p>
-                    </div>
-                    {!selected && (
-                      <span className="mt-1 shrink-0 text-xs font-medium text-[var(--accent)] px-2.5 py-1.5 rounded-md bg-[var(--accent-soft)]">Выбрать</span>
+                  <span
+                    className={cn(
+                      'flex size-8 shrink-0 items-center justify-center rounded-md text-xs font-medium',
+                      selected ? 'bg-[var(--accent)] text-white' : 'bg-[var(--bg-subtle)] text-[var(--text-2)]'
                     )}
-                  </div>
-                </motion.button>
+                  >
+                    D
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-2">
+                      <span className="font-medium">{model.name}</span>
+                      {selected && <span className="led size-1.5 rounded-full bg-[var(--accent)]" aria-hidden />}
+                    </span>
+                    <span className="mt-0.5 block text-[13px] text-[var(--muted)]">{model.desc}</span>
+                  </span>
+                  {!selected && <span className="shrink-0 text-xs text-[var(--muted)]">Выбрать</span>}
+                </button>
               );
             })}
           </div>
-          <p className="text-xs text-[var(--muted)] mt-4 text-center">
+          <p className="mt-4 text-xs text-[var(--muted)]">
             Ключ доступа и срок подписки — в разделе{' '}
-            <button type="button" onClick={() => onNavigate?.('profile')} className="text-[var(--accent)] underline">
+            <button
+              type="button"
+              onClick={() => onNavigate?.('profile')}
+              className="text-[var(--text-2)] underline hover:text-[var(--text)]"
+            >
               Профиль
             </button>
-            .
           </p>
         </Card>
       </div>

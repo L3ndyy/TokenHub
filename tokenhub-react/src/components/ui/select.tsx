@@ -74,7 +74,7 @@ export const SelectItem = forwardRef<
     className={cn(
       'relative flex w-full cursor-default select-none items-center rounded-sm py-1.5 pl-8 pr-2 text-sm outline-none',
       'data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
-      'data-[highlighted]:outline-none data-[highlighted]:bg-[var(--accent-soft)] data-[highlighted]:text-[var(--accent)]',
+      'data-[highlighted]:outline-none data-[highlighted]:bg-[var(--card-hover)] data-[highlighted]:text-[var(--text)]',
       className
     )}
     {...props}

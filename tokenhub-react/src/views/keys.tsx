@@ -1,16 +1,13 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { motion, Reorder } from 'framer-motion';
-import { clsx } from 'clsx';
+import { Reorder } from 'framer-motion';
 import { cn } from '@/lib/utils';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Progress } from '@/components/ui/progress';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Plus, Search, Filter, MoreHorizontal, RotateCcw, Trash2, Edit, AlertTriangle, CheckCircle, Clock, X } from 'lucide-react';
+import { Plus, Search, MoreHorizontal, RotateCcw, Trash2, Edit, Clock, CheckCircle } from 'lucide-react';
 import { useToast } from '@/components/ui/toaster';
 import {
   addKey,
@@ -32,10 +29,10 @@ import { useKeys, useSettings } from '@/lib/hooks';
 
 type KeyState = 'active' | 'paused' | 'error';
 
-const STATUS_CONFIG: Record<KeyState, { label: string; icon: typeof CheckCircle; color: string; bg: string; badge: 'success' | 'warning' | 'danger' }> = {
-  active: { label: 'Работает', icon: CheckCircle, color: 'text-[var(--ok)]', bg: 'bg-[var(--ok-bg)]', badge: 'success' },
-  paused: { label: 'Пауза', icon: Clock, color: 'text-[var(--warn)]', bg: 'bg-[var(--warn-bg)]', badge: 'warning' },
-  error: { label: 'Ошибка', icon: AlertTriangle, color: 'text-[var(--danger)]', bg: 'bg-[var(--danger-bg)]', badge: 'danger' },
+const STATUS_CONFIG: Record<KeyState, { label: string; dot: string }> = {
+  active: { label: 'Работает', dot: 'bg-[var(--ok)]' },
+  paused: { label: 'Пауза', dot: 'bg-[var(--warn)]' },
+  error: { label: 'Ошибка', dot: 'bg-[var(--danger)]' },
 };
 
 function keyState(key: KeyStatus): KeyState {
@@ -240,35 +237,36 @@ export function KeysView() {
 
     return (
       <>
-        <div className="flex-1 min-w-0">
+        <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             {editing ? (
-              <Input value={editLabel} onChange={(e) => setEditLabel(e.target.value)} className="h-8 max-w-[220px]" />
+              <Input value={editLabel} onChange={(e) => setEditLabel(e.target.value)} className="h-8 max-w-56" />
             ) : (
-              <p className="font-medium truncate">{key.label}</p>
+              <p className="truncate font-medium">{key.label}</p>
             )}
-            <span className={cn('px-2 py-0.5 rounded-full text-xs font-medium', config.badge)}>
+            <span className="inline-flex items-center gap-1.5 text-xs text-[var(--text-2)]">
+              <span className={cn('led size-1.5 rounded-full', config.dot)} aria-hidden />
               {config.label}
             </span>
-            {key.primary && <Badge variant="outline" className="text-xs">главный</Badge>}
-            {key.managed && <Badge variant="secondary" className="text-xs">из панели</Badge>}
+            {key.primary && <span className="mono text-xs text-[var(--muted)]">главный</span>}
+            {key.managed && <span className="mono text-xs text-[var(--muted)]">из панели</span>}
           </div>
-          <div className="flex items-center gap-3 mt-1 text-sm text-[var(--text-2)] flex-wrap">
-            <code className="font-mono">{key.masked}</code>
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--muted)]">
+            <code className="mono text-[var(--text-2)]">{key.masked}</code>
             <span>{key.lastStatus}</span>
-            <span>запросов {new Intl.NumberFormat('ru-RU').format(key.requests)}</span>
-            <span>ошибок {new Intl.NumberFormat('ru-RU').format(key.failures)}</span>
-            {key.avgMs > 0 && <span>ср. {key.avgMs} мс</span>}
-            {until && <Badge variant="warning" className="text-xs">{until}</Badge>}
-            {key.invalid && <Badge variant="danger" className="text-xs">недействителен</Badge>}
+            <span className="mono tabular-nums">запросов {new Intl.NumberFormat('ru-RU').format(key.requests)}</span>
+            <span className="mono tabular-nums">ошибок {new Intl.NumberFormat('ru-RU').format(key.failures)}</span>
+            {key.avgMs > 0 && <span className="mono tabular-nums">ср. {key.avgMs} мс</span>}
+            {until && <span className="mono">{until}</span>}
+            {key.invalid && <span className="text-[var(--danger)]">недействителен</span>}
           </div>
           {editing && (
-            <div className="mt-2 flex gap-2">
+            <div className="mt-3 flex gap-2">
               <Input
                 value={editKey}
                 onChange={(e) => setEditKey(e.target.value)}
                 placeholder="Новый ключ (необязательно)"
-                className="h-8 flex-1 max-w-[320px]"
+                className="h-8 max-w-80 flex-1"
               />
               <Button size="sm" onClick={() => handleSaveEdit(key.id)}>Сохранить</Button>
               <Button size="sm" variant="ghost" onClick={() => setEditingId(null)}>Отмена</Button>
@@ -276,18 +274,18 @@ export function KeysView() {
           )}
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex shrink-0 items-center gap-2">
           <Button variant="ghost" size="icon" onClick={() => (editing ? setEditingId(null) : startEdit(key))} aria-label="Изменить">
-            <Edit className="size-4" />
+            <Edit className="size-4" strokeWidth={1.5} />
           </Button>
           <Button variant="ghost" size="icon" onClick={() => handleToggle(key.id)} aria-label={key.enabled ? 'Выключить' : 'Включить'}>
-            {key.enabled ? <Clock className="size-4" /> : <CheckCircle className="size-4" />}
+            {key.enabled ? <Clock className="size-4" strokeWidth={1.5} /> : <CheckCircle className="size-4" strokeWidth={1.5} />}
           </Button>
           <Button variant="ghost" size="icon" onClick={() => handleCheck(key.id)} aria-label="Проверить ключ">
-            <RotateCcw className="size-4" />
+            <RotateCcw className="size-4" strokeWidth={1.5} />
           </Button>
           <Button variant="ghost" size="icon" onClick={() => handleRemove(key)} aria-label="Удалить">
-            <Trash2 className="size-4 text-[var(--danger)]" />
+            <Trash2 className="size-4" strokeWidth={1.5} />
           </Button>
         </div>
       </>
@@ -297,20 +295,21 @@ export function KeysView() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold">Резервные ключи</h1>
-          <p className="text-[var(--muted)]">Пул с автопереключением</p>
+          <h1 className="text-[22px] font-semibold engrave">Резервные ключи</h1>
+          <p className="text-[13px] text-[var(--muted)]">Пул с автопереключением</p>
         </div>
-        <Badge variant={total > 0 && working === total ? 'success' : 'warning'}>
-          {loading ? 'Загрузка…' : total === 0 ? 'нет ключей' : `${working} из ${total} работают`}
-        </Badge>
+        <span className="inline-flex shrink-0 items-center gap-2 text-xs text-[var(--text-2)]">
+          <span className={cn('led size-1.5 rounded-full', total > 0 && working === total ? 'bg-[var(--ok)]' : 'bg-[var(--warn)]')} aria-hidden />
+          {loading ? 'загрузка…' : total === 0 ? 'нет ключей' : `${working} из ${total} работают`}
+        </span>
       </div>
 
       {error && (
-        <Card className="border-[var(--danger)] bg-[var(--danger-bg)]">
+        <Card className="border-[var(--danger-bd)] bg-[var(--danger-bg)]">
           <div className="flex items-center justify-between gap-4">
-            <p className="text-sm text-[var(--danger)]">Не удалось получить данные: {error}</p>
+            <p className="text-[13px] text-[var(--danger)]">Не удалось получить данные: {error}</p>
             <Button variant="outline" size="sm" onClick={reload}>Повторить</Button>
           </div>
         </Card>
@@ -318,66 +317,69 @@ export function KeysView() {
 
       {/* Pool Status */}
       <Card>
-        <div className="flex items-center justify-between mb-4">
+        <div className="mb-4 flex items-center justify-between gap-4">
           <div>
-            <h3 className="font-medium">Локальное подключение</h3>
-            <p className="text-sm text-[var(--muted)]">
+            <h3 className="engrave text-[13px] font-medium text-[var(--text-2)]">Локальное подключение</h3>
+            <p className="text-[13px] text-[var(--muted)]">
               {settings?.relayConfigured ? 'маршрут настроен' : 'маршрут не настроен'}
               {' · '}
               {settings?.panelBlocked ? 'панель ограничила доступ' : 'доступ активен'}
             </p>
           </div>
-          <Badge variant={working > 0 ? 'success' : 'warning'}>{working > 0 ? 'работает' : 'нет доступных'}</Badge>
+          <span className="inline-flex shrink-0 items-center gap-2 text-xs text-[var(--text-2)]">
+            <span className={cn('led size-1.5 rounded-full', working > 0 ? 'bg-[var(--ok)]' : 'bg-[var(--warn)]')} aria-hidden />
+            {working > 0 ? 'работает' : 'нет доступных'}
+          </span>
         </div>
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap gap-2">
           <Button onClick={handleApply}>
-            <CheckCircle className="size-4 mr-2" />
+            <CheckCircle className="mr-2 size-4" strokeWidth={1.5} />
             Применить в OpenCode
           </Button>
           <Button variant="outline" onClick={handleCheckAll} loading={busy} disabled={busy}>
-            <RotateCcw className={clsx('size-4 mr-2', busy && 'animate-spin')} />
+            <RotateCcw className={cn('mr-2 size-4', busy && 'animate-spin')} strokeWidth={1.5} />
             Проверить все
           </Button>
           <Button variant="ghost" onClick={handleResetCooldowns} aria-label="Сбросить паузы">
-            <MoreHorizontal className="size-4" />
+            <MoreHorizontal className="size-4" strokeWidth={1.5} />
           </Button>
         </div>
       </Card>
 
       {/* Failover toggle */}
       <Card>
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-4">
           <div>
-            <h3 className="font-medium">Автопереключение</h3>
-            <p className="text-sm text-[var(--muted)]">Запрос уйдёт на следующий ключ, если этот исчерпан</p>
+            <h3 className="engrave text-[13px] font-medium text-[var(--text-2)]">Автопереключение</h3>
+            <p className="text-[13px] text-[var(--muted)]">Запрос уйдёт на следующий ключ, если этот исчерпан</p>
           </div>
-          <label className="relative inline-flex items-center cursor-pointer">
+          <label className="relative inline-flex shrink-0 cursor-pointer items-center">
             <input
               type="checkbox"
               checked={failover}
               onChange={(e) => handleFailover(e.target.checked)}
-              className="sr-only peer"
+              className="peer sr-only"
             />
-            <div className="w-11 h-6 bg-[var(--border)] peer-focus:ring-[var(--accent)] peer-focus:ring-2 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[var(--accent)]"></div>
+            <div className="peer h-6 w-11 rounded-full bg-[var(--border)] after:absolute after:start-[2px] after:top-[2px] after:h-5 after:w-5 after:rounded-full after:border after:border-[var(--border-strong)] after:bg-[var(--text)] after:content-[''] after:transition-transform peer-checked:bg-[var(--accent)] peer-checked:after:translate-x-full peer-focus:ring-2 peer-focus:ring-[var(--accent)] rtl:peer-checked:after:-translate-x-full"></div>
           </label>
         </div>
       </Card>
 
       {/* Search and sort */}
-      <Card className="p-0">
-        <div className="p-4 border-b border-[var(--border)]">
-          <div className="flex flex-wrap gap-3">
-            <div className="relative flex-1 min-w-[200px]">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-[var(--muted)]" />
+      <Card padding="none">
+        <div className="border-b border-[var(--hairline)] p-4">
+          <div className="flex flex-wrap gap-2">
+            <div className="relative min-w-48 flex-1">
+              <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--muted)]" strokeWidth={1.5} />
               <Input
-                placeholder="Поиск по названию, статусу или маске..."
+                placeholder="Поиск по названию, статусу или маске"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="pl-10"
               />
             </div>
             <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as 'all' | KeyState)}>
-              <SelectTrigger className="w-[150px]">
+              <SelectTrigger className="w-40">
                 <SelectValue placeholder="Статус" />
               </SelectTrigger>
               <SelectContent>
@@ -388,7 +390,7 @@ export function KeysView() {
               </SelectContent>
             </Select>
             <Select value={sort} onValueChange={setSort}>
-              <SelectTrigger className="w-[180px]">
+              <SelectTrigger className="w-44">
                 <SelectValue placeholder="Сортировка" />
               </SelectTrigger>
               <SelectContent>
@@ -398,7 +400,7 @@ export function KeysView() {
               </SelectContent>
             </Select>
             <Select value={strategy} onValueChange={handleStrategy}>
-              <SelectTrigger className="w-[210px]">
+              <SelectTrigger className="w-52">
                 <SelectValue placeholder="Порядок пула" />
               </SelectTrigger>
               <SelectContent>
@@ -411,12 +413,12 @@ export function KeysView() {
         </div>
 
         {/* Add key form */}
-        <div className="p-4 border-b border-[var(--border)] flex flex-wrap gap-3">
+        <div className="flex flex-wrap gap-2 border-b border-[var(--hairline)] p-4">
           <Input
             placeholder="Название (необязательно)"
             value={newLabel}
             onChange={(e) => setNewLabel(e.target.value)}
-            className="max-w-[220px]"
+            className="max-w-56"
           />
           <Input
             placeholder="Вставьте новый ключ доступа"
@@ -425,15 +427,15 @@ export function KeysView() {
             className="flex-1"
           />
           <Button onClick={handleAddKey}>
-            <Plus className="size-4 mr-2" />
+            <Plus className="mr-2 size-4" strokeWidth={1.5} />
             Добавить
           </Button>
         </div>
 
         {/* Keys list */}
         {loading && items.length === 0 ? (
-          <div className="p-12 text-center text-[var(--muted)]">
-            <p>Загрузка…</p>
+          <div className="p-8 text-center">
+            <p className="text-[13px] text-[var(--muted)]">Загрузка…</p>
           </div>
         ) : canReorder && filteredKeys.length > 0 ? (
           <Reorder.Group
@@ -441,46 +443,42 @@ export function KeysView() {
             axis="y"
             values={filteredKeys}
             onReorder={handleReorder}
-            className="divide-y divide-[var(--border)]"
+            className="divide-y divide-[var(--hairline)]"
           >
             {filteredKeys.map((key, i) => (
               <Reorder.Item
                 as="div"
                 key={key.id}
                 value={key}
-                className="p-4 flex items-center gap-4 hover:bg-[var(--card-hover)] transition-colors bg-[var(--card)] cursor-grab active:cursor-grabbing"
+                className="flex cursor-grab items-center gap-4 bg-[var(--card)] p-4 transition-colors duration-[120ms] ease-out hover:bg-[var(--card-hover)] active:cursor-grabbing"
               >
                 {renderRow(key, i)}
               </Reorder.Item>
             ))}
           </Reorder.Group>
         ) : (
-          <div className="divide-y divide-[var(--border)]">
+          <div className="divide-y divide-[var(--hairline)]">
             {filteredKeys.map((key, i) => (
-              <motion.div
+              <div
                 key={key.id}
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: i * 0.05 }}
-                className="p-4 flex items-center gap-4 hover:bg-[var(--card-hover)] transition-colors"
+                className="flex items-center gap-4 p-4 transition-colors duration-[120ms] ease-out hover:bg-[var(--card-hover)]"
               >
                 {renderRow(key, i)}
-              </motion.div>
+              </div>
             ))}
 
             {filteredKeys.length === 0 && (
-              <div className="p-12 text-center text-[var(--muted)]">
-                <Search className="size-12 mx-auto mb-4 opacity-50" />
-                <p>{items.length === 0 ? 'Пока нет ключей — добавьте первый выше.' : 'Ключи не найдены'}</p>
+              <div className="p-8 text-center">
+                <p className="text-[13px] text-[var(--muted)]">{items.length === 0 ? 'Пока нет ключей' : 'Ключи не найдены'}</p>
               </div>
             )}
           </div>
         )}
       </Card>
 
-      <p className="text-xs text-[var(--muted)] text-center">
-        Строки сортируются по приоритету. Первый ключ — главный.
-        {canReorder ? ' Перетащите для изменения порядка.' : ' Очистите поиск и фильтры, чтобы менять порядок.'}
+      <p className="text-xs text-[var(--muted)]">
+        Строки сортируются по приоритету, первый ключ — главный.
+        {canReorder ? ' Перетащите, чтобы изменить порядок.' : ' Очистите поиск и фильтры, чтобы менять порядок.'}
       </p>
     </div>
   );

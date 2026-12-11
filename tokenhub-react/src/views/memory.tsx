@@ -1,27 +1,24 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
-import { clsx } from 'clsx';
 import { cn } from '@/lib/utils';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Search, Plus, FileText, FolderOpen, Trash2, Sparkles, Brain, X } from 'lucide-react';
+import { Search, Plus, FileText, FolderOpen, Trash2, X } from 'lucide-react';
 import { useToast } from '@/components/ui/toaster';
 import { clearMemory, deleteMemory, memoryStats, openMemoryFile, revealPath, saveMemory, type MemoryNote } from '@/lib/api';
 import { useAppInfo, useLoader, useMemory } from '@/lib/hooks';
 
 type NoteKind = 'note' | 'fact' | 'decision' | 'lesson' | 'snippet';
 
-const KIND_CONFIG: Record<NoteKind, { label: string; icon: typeof Brain; color: string; bg: string; badge: 'info' | 'default' | 'warning' | 'secondary' }> = {
-  fact: { label: 'факт', icon: Brain, color: 'text-[var(--info)]', bg: 'bg-[var(--info-bg)]', badge: 'info' },
-  decision: { label: 'решение', icon: Sparkles, color: 'text-[var(--accent)]', bg: 'bg-[var(--accent-soft)]', badge: 'default' },
-  lesson: { label: 'урок', icon: FileText, color: 'text-[var(--warn)]', bg: 'bg-[var(--warn-bg)]', badge: 'warning' },
-  note: { label: 'заметка', icon: Brain, color: 'text-[var(--muted)]', bg: 'bg-[var(--bg-subtle)]', badge: 'secondary' },
-  snippet: { label: 'сниппет', icon: FileText, color: 'text-[var(--muted)]', bg: 'bg-[var(--bg-subtle)]', badge: 'secondary' },
+const KIND_CONFIG: Record<NoteKind, { label: string }> = {
+  fact: { label: 'факт' },
+  decision: { label: 'решение' },
+  lesson: { label: 'урок' },
+  note: { label: 'заметка' },
+  snippet: { label: 'сниппет' },
 };
 
 const KIND_OPTIONS: { value: NoteKind; label: string }[] = [
@@ -132,18 +129,20 @@ export function MemoryView() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold">Память</h1>
-          <p className="text-[var(--muted)]">Что ассистент уже знает о ваших проектах</p>
+          <h1 className="text-[22px] font-semibold engrave">Память</h1>
+          <p className="text-[13px] text-[var(--muted)]">Что ассистент уже знает о ваших проектах</p>
         </div>
-        <Badge variant="success">{stats ? `${stats.total} заметок` : 'Загрузка…'}</Badge>
+        <span className="mono shrink-0 text-xs text-[var(--muted)] tabular-nums">
+          {stats ? `${stats.total} заметок` : 'загрузка…'}
+        </span>
       </div>
 
       {error && (
-        <Card className="border-[var(--danger)] bg-[var(--danger-bg)]">
+        <Card className="border-[var(--danger-bd)] bg-[var(--danger-bg)]">
           <div className="flex items-center justify-between gap-4">
-            <p className="text-sm text-[var(--danger)]">Не удалось получить данные: {error}</p>
+            <p className="text-[13px] text-[var(--danger)]">Не удалось получить данные: {error}</p>
             <Button variant="outline" size="sm" onClick={reload}>Повторить</Button>
           </div>
         </Card>
@@ -151,14 +150,17 @@ export function MemoryView() {
 
       {/* Memory status */}
       <Card>
-        <div className="flex items-center justify-between mb-4">
+        <div className="mb-4 flex items-center justify-between gap-4">
           <div>
-            <h3 className="font-medium">Долговременная память</h3>
-            <p className="text-sm text-[var(--muted)]">
-              {stats ? `${stats.projects} проектов · ${stats.total} заметок · ${sizeLabel(stats.sizeKb)}` : 'Загрузка…'}
+            <h3 className="engrave text-[13px] font-medium text-[var(--text-2)]">Долговременная память</h3>
+            <p className="mono text-[13px] text-[var(--muted)] tabular-nums">
+              {stats ? `${stats.projects} проектов · ${stats.total} заметок · ${sizeLabel(stats.sizeKb)}` : 'загрузка…'}
             </p>
           </div>
-          <Badge variant={statsState.error ? 'warning' : 'success'}>{statsState.error ? 'недоступно' : 'работает'}</Badge>
+          <span className="inline-flex shrink-0 items-center gap-2 text-xs text-[var(--text-2)]">
+            <span className={cn('led size-1.5 rounded-full', statsState.error ? 'bg-[var(--warn)]' : 'bg-[var(--ok)]')} aria-hidden />
+            {statsState.error ? 'недоступно' : 'работает'}
+          </span>
         </div>
 
         <div className="mb-4 space-y-3">
@@ -167,11 +169,11 @@ export function MemoryView() {
             onChange={(e) => setNewNote(e.target.value)}
             placeholder="Что запомнить? Например: «в этом проекте API на FastAPI»"
             rows={3}
-            className="w-full rounded-lg border bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] placeholder:text-[var(--muted)] border-[var(--border)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)] focus:border-transparent resize-y min-h-[80px] max-h-[160px]"
+            className="mono max-h-40 min-h-20 w-full resize-y rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-[13px] text-[var(--text)] placeholder:text-[var(--muted)] focus:border-transparent focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
           />
           <div className="flex flex-wrap gap-3">
             <Select value={newKind} onValueChange={(v) => setNewKind(v as NoteKind)}>
-              <SelectTrigger className="w-[170px]">
+              <SelectTrigger className="w-44">
                 <SelectValue placeholder="Тип" />
               </SelectTrigger>
               <SelectContent>
@@ -184,26 +186,26 @@ export function MemoryView() {
               placeholder="Теги через запятую"
               value={newTags}
               onChange={(e) => setNewTags(e.target.value)}
-              className="flex-1 min-w-[200px]"
+              className="min-w-48 flex-1"
             />
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap gap-2">
           <Button onClick={handleSave} loading={saving} disabled={saving || !newNote.trim()}>
-            <Plus className="size-4 mr-2" />
+            <Plus className="mr-2 size-4" strokeWidth={1.5} />
             Сохранить
           </Button>
           <Button variant="outline" onClick={handleOpenFile}>
-            <FileText className="size-4 mr-2" />
+            <FileText className="mr-2 size-4" strokeWidth={1.5} />
             Открыть файл
           </Button>
           <Button variant="outline" onClick={handleOpenFolder}>
-            <FolderOpen className="size-4 mr-2" />
+            <FolderOpen className="mr-2 size-4" strokeWidth={1.5} />
             Открыть папку
           </Button>
           <Button variant="ghost" onClick={handleClear}>
-            <Trash2 className="size-4 mr-2" />
+            <Trash2 className="mr-2 size-4" strokeWidth={1.5} />
             Очистить
           </Button>
         </div>
@@ -211,79 +213,66 @@ export function MemoryView() {
 
       {/* Notes list */}
       <Card>
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="font-medium">Заметки</h3>
-          <Badge variant="secondary">сначала новые</Badge>
+        <div className="mb-4 flex items-baseline justify-between gap-4">
+          <h3 className="engrave text-[13px] font-medium text-[var(--text-2)]">Заметки</h3>
+          <span className="text-xs text-[var(--muted)]">сначала новые</span>
         </div>
 
         <div className="relative mb-4">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-[var(--muted)]" />
+          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--muted)]" strokeWidth={1.5} />
           <Input
             placeholder="Поиск по заметкам"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            className="pl-10 max-w-xs"
+            className="max-w-xs pl-10"
           />
         </div>
 
         <div className="space-y-2">
-          {list.map((note, i) => {
+          {list.map((note) => {
             const config = KIND_CONFIG[kindOf(note)];
             return (
-              <motion.div
+              <div
                 key={note.id}
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: i * 0.03 }}
-                className="flex items-start gap-3 p-3 rounded-lg hover:bg-[var(--card-hover)] transition-colors"
+                className="flex items-start gap-3 rounded-lg p-3 transition-colors duration-[120ms] ease-out hover:bg-[var(--card-hover)]"
               >
-                <Badge variant={config.badge} className="flex-shrink-0 mt-0.5">
-                  {config.icon && <config.icon className="size-3 mr-1" />}
+                <span className="mt-1 inline-flex shrink-0 items-center gap-1.5 text-xs text-[var(--muted)]">
+                  <span className="size-1.5 rounded-full bg-[var(--border-strong)]" aria-hidden />
                   {config.label}
-                </Badge>
-                <div className="flex-1 min-w-0">
+                </span>
+                <div className="min-w-0 flex-1">
                   <p className="font-medium">{note.text}</p>
-                  <div className="flex items-center gap-2 flex-wrap mt-1 text-sm text-[var(--muted)]">
+                  <div className="mono mt-1 flex flex-wrap items-center gap-2 text-xs text-[var(--muted)]">
                     <span>{note.scope || 'без проекта'}</span>
                     <span>·</span>
-                    <span>{dateLabel(note.at)}</span>
+                    <span className="tabular-nums">{dateLabel(note.at)}</span>
                     {note.tags.map((tag) => (
-                      <Badge key={tag} variant="outline" className="text-xs">{tag}</Badge>
+                      <span key={tag}>{tag}</span>
                     ))}
                   </div>
                 </div>
                 <Button variant="ghost" size="icon" onClick={() => handleDelete(note)} aria-label="Удалить">
-                  <X className="size-4" />
+                  <X className="size-4" strokeWidth={1.5} />
                 </Button>
-              </motion.div>
+              </div>
             );
           })}
 
           {!loading && list.length === 0 && (
-            <div className="p-8 text-center text-[var(--muted)]">
-              {query ? (
-                <>
-                  <Search className="size-12 mx-auto mb-4 opacity-50" />
-                  <p>Ничего не найдено</p>
-                </>
-              ) : (
-                <>
-                  <Brain className="size-12 mx-auto mb-4 opacity-50" />
-                  <p>Пока пусто — память наполнится сама.</p>
-                </>
-              )}
+            <div className="py-8 text-center">
+              <p className="text-[13px] text-[var(--muted)]">{query ? 'Ничего не найдено' : 'Пока пусто — память наполнится сама'}</p>
             </div>
           )}
 
           {loading && list.length === 0 && (
-            <div className="p-8 text-center text-[var(--muted)]">
-              <p>Загрузка…</p>
+            <div className="py-8 text-center">
+              <p className="text-[13px] text-[var(--muted)]">Загрузка…</p>
             </div>
           )}
         </div>
       </Card>
 
-      <p className="text-sm text-[var(--muted)] text-center">
+      <p className="text-[13px] text-[var(--muted)]">
         Ассистент сам вызывает поиск и сохранение через MCP. Здесь видно всё, что он записал.
       </p>
     </div>
