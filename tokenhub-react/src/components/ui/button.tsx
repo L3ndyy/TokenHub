@@ -15,11 +15,11 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     const baseStyles = 'inline-flex items-center justify-center font-medium transition-all duration-200 ease-out rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)] disabled:opacity-50 disabled:pointer-events-none press select-none';
 
     const variants = {
-      default: 'text-white [background-image:linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,0)_46%)] bg-[var(--accent)] hover:bg-[var(--accent-hover)] [box-shadow:inset_0_1px_0_rgba(255,255,255,.28),0_1px_1px_rgba(0,0,0,.45),0_8px_20px_-8px_var(--accent-ring)] hover:[box-shadow:inset_0_1px_0_rgba(255,255,255,.3),0_2px_3px_rgba(0,0,0,.45),0_12px_26px_-8px_var(--accent-ring)]',
+      default: 'text-white bg-[var(--accent)] hover:bg-[var(--accent-hover)] [box-shadow:inset_0_1px_0_rgba(255,255,255,.18),0_1px_1px_rgba(0,0,0,.4)]',
       outline: 'border border-[var(--border)] bg-[var(--card)] [background-image:var(--plate-bg)] [box-shadow:var(--raise-shadow)] hover:border-[var(--border-strong)] hover:[box-shadow:var(--raise-shadow-hover)]',
       ghost: 'bg-transparent text-[var(--text-2)] hover:bg-[var(--card-hover)] hover:text-[var(--text)]',
       secondary: 'bg-[var(--card)] border border-[var(--border)] [background-image:var(--plate-bg)] [box-shadow:var(--raise-shadow)] hover:[box-shadow:var(--raise-shadow-hover)]',
-      destructive: 'text-white [background-image:linear-gradient(180deg,rgba(255,255,255,.2),rgba(255,255,255,0)_46%)] bg-[var(--danger)] [box-shadow:inset_0_1px_0_rgba(255,255,255,.25),0_1px_1px_rgba(0,0,0,.45)] hover:brightness-105',
+      destructive: 'text-white bg-[var(--danger)] [box-shadow:inset_0_1px_0_rgba(255,255,255,.16),0_1px_1px_rgba(0,0,0,.4)] hover:brightness-105',
     };
 
     const sizes = {

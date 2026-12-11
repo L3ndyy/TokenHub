@@ -102,12 +102,12 @@ export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, title, 
           onClick={onMenuClick}
           className={clsx(
             'p-2 rounded-lg text-[var(--text-2)] hover:bg-[var(--card-hover)] hover:text-[var(--text)]',
-            'transition-colors btn-active',
+            'transition-colors duration-150 btn-active',
             'lg:hidden'
           )}
           aria-label="Меню"
         >
-          <Menu className="size-5" />
+          <Menu className="size-[18px]" strokeWidth={1.5} />
         </button>
 
         <div className="hidden sm:block flex-1 self-stretch" data-tauri-drag-region />
@@ -121,15 +121,15 @@ export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, title, 
             onClick={(e) => { e.stopPropagation(); setOpenMenu(openMenu === 'theme' ? null : 'theme'); }}
             className={clsx(
               'p-2 rounded-lg text-[var(--text-2)] hover:bg-[var(--card-hover)] hover:text-[var(--text)]',
-              'transition-colors btn-active'
+              'transition-colors duration-150 btn-active'
             )}
             aria-label={`Тема: ${theme === 'system' ? 'Система' : theme === 'dark' ? 'Тёмная' : 'Светлая'}`}
             aria-expanded={openMenu === 'theme'}
           >
             {resolvedTheme === 'dark' ? (
-              <Moon className="size-5" />
+              <Moon className="size-[18px]" strokeWidth={1.5} />
             ) : (
-              <Sun className="size-5" />
+              <Sun className="size-[18px]" strokeWidth={1.5} />
             )}
           </button>
           <AnimatePresence>
@@ -140,7 +140,7 @@ export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, title, 
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.95, y: 4 }}
                 onClick={(e) => e.stopPropagation()}
-                className="absolute right-0 top-full mt-2 w-40 bg-[var(--card)] border border-[var(--border)] rounded-lg shadow-lg py-1 z-50"
+                className="absolute right-0 top-full mt-2 w-40 plate rounded-lg py-1 z-50"
                 transition={{ duration: 0.15, ease: [0.23, 1, 0.32, 1] }}
               >
                 {(['light', 'dark', 'system'] as const).map((t) => (
@@ -170,12 +170,12 @@ export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, title, 
             onClick={(e) => { e.stopPropagation(); setOpenMenu(openMenu === 'messages' ? null : 'messages'); }}
             className={clsx(
               'relative p-2 rounded-lg text-[var(--text-2)] hover:bg-[var(--card-hover)] hover:text-[var(--text)]',
-              'transition-colors btn-active'
+              'transition-colors duration-150 btn-active'
             )}
             aria-label="Уведомления"
             aria-expanded={openMenu === 'messages'}
           >
-            <Bell className="size-5" />
+            <Bell className="size-[18px]" strokeWidth={1.5} />
             {messages.length > 0 && (
               <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--accent)] text-[10px] font-medium px-1 text-[var(--text)]">
                 {messages.length > 9 ? '9+' : messages.length}
@@ -190,7 +190,7 @@ export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, title, 
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.95, y: 4 }}
                 onClick={(e) => e.stopPropagation()}
-                className="absolute right-0 top-full mt-2 w-80 bg-[var(--card)] border border-[var(--border)] rounded-lg shadow-lg py-2 z-50 max-h-96 overflow-y-auto"
+                className="absolute right-0 top-full mt-2 w-80 plate rounded-lg py-2 z-50 max-h-96 overflow-y-auto"
                 transition={{ duration: 0.15, ease: [0.23, 1, 0.32, 1] }}
               >
                 <p className="px-3 pb-2 text-xs font-medium text-[var(--muted)]">Сообщения панели</p>
@@ -218,8 +218,8 @@ export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, title, 
             className="flex items-center gap-2 p-1.5 rounded-lg hover:bg-[var(--card-hover)] transition-colors"
             aria-expanded={openMenu === 'profile'}
           >
-            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-purple-500 to-purple-700 flex items-center justify-center">
-              <span className="text-white font-bold text-sm">{initialsOf(label)}</span>
+            <div className="w-8 h-8 rounded-lg bg-[var(--accent)] flex items-center justify-center">
+              <span className="text-white font-semibold text-xs tracking-wide">{initialsOf(label)}</span>
             </div>
             <div className="hidden md:block text-left">
               <p className="text-sm font-medium">{label}</p>
@@ -235,7 +235,7 @@ export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, title, 
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.95, y: 4 }}
                 onClick={(e) => e.stopPropagation()}
-                className="absolute right-0 top-full mt-2 w-48 bg-[var(--card)] border border-[var(--border)] rounded-lg shadow-lg py-1 z-50"
+                className="absolute right-0 top-full mt-2 w-48 plate rounded-lg py-1 z-50"
                 transition={{ duration: 0.15, ease: [0.23, 1, 0.32, 1] }}
               >
                 <button onClick={goProfile} className="w-full flex items-center gap-3 px-3 py-2 text-sm text-[var(--text-2)] hover:bg-[var(--card-hover)] hover:text-[var(--text)] transition-colors">

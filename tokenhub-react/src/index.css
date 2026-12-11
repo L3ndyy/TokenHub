@@ -157,7 +157,9 @@ a:hover { text-decoration: underline; }
   box-shadow: var(--raise-shadow-hover);
 }
 
-/* ---------------------------- materials (skeuomorphic) --------------------------- */
+/* ------------------- materials (instrument panel, one neutral ramp) -------------------
+   Depth is a lit top edge plus a dark bottom shade — never a coloured glow, never a
+   hue gradient. Colour is reserved for state and for the one chart that matters. */
 
 /* Raised container: a plate with a lit top edge and a dark bottom shade. */
 .plate {
@@ -166,6 +168,7 @@ a:hover { text-decoration: underline; }
   border: 1px solid var(--border);
   box-shadow: var(--raise-shadow);
 }
+/* Only interactive surfaces raise on hover; a plain container must not move. */
 .plate-hover:hover {
   box-shadow: var(--raise-shadow-hover);
 }
@@ -180,7 +183,7 @@ a:hover { text-decoration: underline; }
   background-color: #eef0f6;
 }
 
-/* Structural rail: sidebar and title bar. */
+/* Structural rail: sidebar and title bar (a tone shift inside one neutral only). */
 .rail {
   background-image: var(--rail-bg);
 }
@@ -197,15 +200,52 @@ a:hover { text-decoration: underline; }
   background: var(--chrome-bg);
 }
 
-/* Engraved section header in the rail. */
-.emboss {
-  color: var(--muted);
+/* Engraved legend: a lit edge under the glyphs. Colour comes from the utility class,
+   so this must never set one or it would override card titles. */
+.engrave {
   text-shadow: 0 1px 0 var(--plate-top);
+}
+
+/* Signature: machined knurling on the brand strip. One neutral, very low contrast. */
+.knurl {
+  background-image: repeating-linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.035) 0,
+    rgba(255, 255, 255, 0.035) 1px,
+    transparent 1px,
+    transparent 4px
+  );
+}
+[data-theme="light"] .knurl {
+  background-image: repeating-linear-gradient(
+    90deg,
+    rgba(16, 24, 40, 0.05) 0,
+    rgba(16, 24, 40, 0.05) 1px,
+    transparent 1px,
+    transparent 4px
+  );
+}
+
+/* Live indicator: a small dot. No glow, no halo, no pulse around it. */
+.led {
+  border-radius: 9999px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+
+/* Selected row: one surface step, a hairline, and a 2px accent bar. */
+.row-active {
+  background-color: var(--card-hover);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+/* Hairline grid behind a chart. */
+.gridline {
+  border-top: 1px solid var(--hairline);
 }
 
 /* Tactile press: sinks 1px on pointer-down (feedback starts at press, not release). */
 .press:active {
-  transform: translateY(1px) scale(0.99);
+  transform: translateY(1px) scale(0.995);
   box-shadow: var(--well-shadow);
   transition-duration: 90ms;
 }
@@ -213,11 +253,6 @@ a:hover { text-decoration: underline; }
 /* Physical knob: lit on top, cast shadow underneath. */
 .knob {
   box-shadow: var(--knob-shadow);
-}
-
-/* The single indicator light: only for live/active elements. */
-.lit {
-  box-shadow: 0 0 0 1px var(--accent-ring), 0 6px 18px -6px var(--accent-ring);
 }
 
 /* Fade where content passes under the floating chrome. */

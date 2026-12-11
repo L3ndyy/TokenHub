@@ -24,7 +24,7 @@ export const Switch = forwardRef<HTMLButtonElement, SwitchProps>(
           'relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-200 well',
           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)]',
           'disabled:opacity-50 disabled:pointer-events-none',
-          checked && 'bg-[var(--accent)] [box-shadow:inset_0_1px_2px_rgba(0,0,0,.35),0_0_0_1px_var(--accent-ring)]',
+          checked && 'bg-[var(--accent)] [box-shadow:inset_0_1px_2px_rgba(0,0,0,.35)]',
           className
         )}
         {...props}

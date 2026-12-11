@@ -1,14 +1,11 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
-import { clsx } from 'clsx';
 import { cn } from '@/lib/utils';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
-import { Play, RotateCcw, Terminal, Settings, FolderOpen, ExternalLink, Clock, FileArchive, Download } from 'lucide-react';
+import { Play, RotateCcw, Terminal, Settings, FolderOpen, Download } from 'lucide-react';
 import { useToast } from '@/components/ui/toaster';
 import {
   applyOpenCodeConfig,
@@ -70,11 +67,11 @@ export function LaunchView() {
   };
 
   const QUICK_ACTIONS = [
-    { id: 'opencode', label: 'OpenCode', desc: 'Агент в терминале и приложении', icon: Play, color: 'from-purple-500 to-purple-700', action: () => run('OpenCode запущен', openOpenCode) },
-    { id: 'restart', label: 'Перезапустить', desc: 'Подхватить новый конфиг', icon: RotateCcw, color: 'from-blue-500 to-blue-700', action: () => run('OpenCode перезапущен', restartOpenCode) },
-    { id: 'terminal', label: 'Терминал', desc: 'В папке данных TokenHub', icon: Terminal, color: 'from-green-500 to-green-700', action: () => run('Терминал открыт', () => openTerminal(dataDir)) },
-    { id: 'config', label: 'Конфиг OpenCode', desc: 'opencode.json', icon: Settings, color: 'from-orange-500 to-orange-700', action: () => run('Открываю конфиг', openConfigFile) },
-    { id: 'apply', label: 'Применить настройки', desc: 'Записать маршрут в OpenCode', icon: Download, color: 'from-teal-500 to-teal-700', action: () => run('Настройки применены', applyOpenCodeConfig) },
+    { id: 'opencode', label: 'OpenCode', desc: 'Агент в терминале и приложении', icon: Play, action: () => run('OpenCode запущен', openOpenCode) },
+    { id: 'restart', label: 'Перезапустить', desc: 'Подхватить новый конфиг', icon: RotateCcw, action: () => run('OpenCode перезапущен', restartOpenCode) },
+    { id: 'terminal', label: 'Терминал', desc: 'В папке данных TokenHub', icon: Terminal, action: () => run('Терминал открыт', () => openTerminal(dataDir)) },
+    { id: 'config', label: 'Конфиг OpenCode', desc: 'opencode.json', icon: Settings, action: () => run('Открываю конфиг', openConfigFile) },
+    { id: 'apply', label: 'Применить настройки', desc: 'Записать маршрут в OpenCode', icon: Download, action: () => run('Настройки применены', applyOpenCodeConfig) },
   ];
 
   const RECENT_PROJECTS = [
@@ -86,14 +83,14 @@ export function LaunchView() {
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h1 className="text-2xl font-semibold">Быстрый запуск</h1>
-        <p className="text-[var(--muted)]">Один клик — и всё открыто</p>
+        <h1 className="text-[22px] font-semibold engrave">Быстрый запуск</h1>
+        <p className="text-[13px] text-[var(--muted)]">Открытие OpenCode, терминала и файлов</p>
       </div>
 
       {info.error && (
-        <Card className="border-[var(--danger)] bg-[var(--danger-bg)]">
+        <Card className="border-[var(--danger-bd)] bg-[var(--danger-bg)]">
           <div className="flex items-center justify-between gap-4">
-            <p className="text-sm text-[var(--danger)]">Не удалось получить данные: {info.error}</p>
+            <p className="text-[13px] text-[var(--danger)]">Не удалось получить данные: {info.error}</p>
             <Button variant="outline" size="sm" onClick={info.reload}>Повторить</Button>
           </div>
         </Card>
@@ -101,106 +98,95 @@ export function LaunchView() {
 
       {/* OpenCode status */}
       <Card>
-        <div className="flex items-center justify-between mb-4">
+        <div className="mb-4 flex items-center justify-between gap-4">
           <div>
-            <h3 className="font-medium">OpenCode</h3>
-            <p className="text-sm text-[var(--muted)]">
+            <h3 className="engrave text-[13px] font-medium text-[var(--text-2)]">OpenCode</h3>
+            <p className="text-[13px] text-[var(--muted)]">
               {status?.running ? 'запущен' : 'не запущен'} · маршрут {safeEndpoint(status?.baseUrl)}
             </p>
           </div>
-          <Badge variant={status?.running ? 'success' : 'warning'}>{status?.running ? 'работает' : 'остановлен'}</Badge>
+          <span className="inline-flex shrink-0 items-center gap-2 text-xs text-[var(--text-2)]">
+            <span className={cn('led size-1.5 rounded-full', status?.running ? 'bg-[var(--ok)]' : 'bg-[var(--muted)]')} aria-hidden />
+            {status?.running ? 'работает' : 'остановлен'}
+          </span>
         </div>
-        <div className="space-y-2 text-sm">
+        <div className="space-y-2 text-[13px]">
           <div className="flex items-center justify-between gap-4">
             <span className="text-[var(--muted)]">Путь к OpenCode</span>
-            <span className="font-medium truncate">{status?.exePath ?? 'не найден'}</span>
+            <span className="mono truncate text-[var(--text-2)]">{status?.exePath ?? 'не найден'}</span>
           </div>
           <div className="flex items-center justify-between gap-4">
             <span className="text-[var(--muted)]">Файл конфигурации</span>
-            <span className="font-medium truncate">{status?.configPath ?? '—'}</span>
+            <span className="mono truncate text-[var(--text-2)]">{status?.configPath ?? '—'}</span>
           </div>
           <div className="flex items-center justify-between gap-4">
             <span className="text-[var(--muted)]">Токен</span>
-            <span className="font-medium">{status?.tokenSet ? 'установлен' : 'не задан'}</span>
+            <span className="text-[var(--text-2)]">{status?.tokenSet ? 'установлен' : 'не задан'}</span>
           </div>
         </div>
       </Card>
 
       {/* Quick actions tiles */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {QUICK_ACTIONS.map((action) => (
-          <motion.button
+          <button
             key={action.id}
-            whileHover={{ y: -4, scale: 1.02 }}
-            whileTap={{ scale: 0.98 }}
+            type="button"
             onClick={action.action}
             className={cn(
-              'relative p-5 rounded-xl border transition-all text-left group',
-              'bg-[var(--card)] border-[var(--border)] hover:bg-[var(--card-hover)] hover:border-[var(--border-strong)]'
+              'flex flex-col items-start gap-3 rounded-lg border border-[var(--hairline)] bg-[var(--card)] p-4 text-left',
+              'transition-colors duration-[120ms] ease-out hover:border-[var(--border-strong)] hover:bg-[var(--card-hover)] active:translate-y-px'
             )}
-            style={{ background: `linear-gradient(135deg, ${action.color.split(' ')[1]}20, ${action.color.split(' ')[3]}20)` }}
           >
-            <div
-              className="w-12 h-12 rounded-lg flex items-center justify-center flex-shrink-0"
-              style={{ background: action.color }}
-            >
-              <action.icon className="size-6 text-white" />
-            </div>
-            <div className="mt-4">
-              <p className="font-medium">{action.label}</p>
-              <p className="text-sm text-[var(--muted)] mt-1">{action.desc}</p>
-            </div>
-            <span className="absolute bottom-4 right-4 opacity-0 group-hover:opacity-100 transition-opacity text-[var(--muted)]">
-              <ExternalLink className="size-4" />
+            <span className="flex size-9 items-center justify-center rounded bg-[var(--bg-subtle)]">
+              <action.icon className="size-[18px] text-[var(--text-2)]" strokeWidth={1.5} />
             </span>
-          </motion.button>
+            <span>
+              <span className="block font-medium">{action.label}</span>
+              <span className="mt-0.5 block text-[13px] text-[var(--muted)]">{action.desc}</span>
+            </span>
+          </button>
         ))}
       </div>
 
       {/* Real paths */}
       <Card>
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="font-medium">Файлы и папки</h3>
+        <div className="mb-4 flex items-baseline justify-between gap-4">
+          <h3 className="engrave text-[13px] font-medium text-[var(--text-2)]">Файлы и папки</h3>
           <span className="text-xs text-[var(--muted)]">реальные пути на компьютере</span>
         </div>
 
-        <div className="space-y-3">
-          {RECENT_PROJECTS.map((project, i) => (
-            <motion.div
+        <div className="space-y-2">
+          {RECENT_PROJECTS.map((project) => (
+            <div
               key={project.path || project.name}
-              initial={{ opacity: 0, x: -20 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: i * 0.05 }}
-              className="flex items-center justify-between p-3 rounded-lg hover:bg-[var(--card-hover)] transition-colors border border-[var(--border)]"
+              className="flex items-center justify-between gap-4 rounded-lg border border-[var(--hairline)] p-3 transition-colors duration-[120ms] ease-out hover:bg-[var(--card-hover)]"
             >
-              <div className="flex items-center gap-4 min-w-0">
-                <div className="w-10 h-10 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border)] flex items-center justify-center">
-                  <FolderOpen className="size-5 text-[var(--accent)]" />
-                </div>
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="flex size-9 items-center justify-center rounded bg-[var(--bg-subtle)]">
+                  <FolderOpen className="size-[18px] text-[var(--text-2)]" strokeWidth={1.5} />
+                </span>
                 <div className="min-w-0">
-                  <p className="font-medium truncate max-w-[300px]">{project.name}</p>
-                  <p className="text-sm text-[var(--muted)] flex items-center gap-2">
-                    <span className="truncate">{project.kind}</span>
-                  </p>
+                  <p className="truncate font-medium">{project.name}</p>
+                  <p className="truncate text-[13px] text-[var(--muted)]">{project.kind}</p>
                 </div>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex shrink-0 items-center gap-2">
                 <Button variant="ghost" size="sm" onClick={() => run('Открываю папку', () => revealPath(project.path))} disabled={!project.path}>
-                  <FolderOpen className="size-3 mr-1" />
+                  <FolderOpen className="mr-1 size-4" strokeWidth={1.5} />
                   Открыть папку
                 </Button>
                 <Button variant="ghost" size="sm" onClick={() => run('Терминал открыт', () => openTerminal(project.path))} disabled={!project.path}>
-                  <Terminal className="size-3 mr-1" />
+                  <Terminal className="mr-1 size-4" strokeWidth={1.5} />
                   Терминал здесь
                 </Button>
               </div>
-            </motion.div>
+            </div>
           ))}
 
           {RECENT_PROJECTS.length === 0 && (
-            <div className="p-8 text-center text-[var(--muted)]">
-              <FolderOpen className="size-12 mx-auto mb-4 opacity-50" />
-              <p>{info.loading ? 'Загрузка…' : 'Пути недоступны'}</p>
+            <div className="py-8 text-center">
+              <p className="text-[13px] text-[var(--muted)]">{info.loading ? 'Загрузка…' : 'Пути недоступны'}</p>
             </div>
           )}
         </div>
@@ -208,30 +194,25 @@ export function LaunchView() {
 
       {/* Import skill */}
       <Card>
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="font-medium flex items-center gap-2">
-            <FileArchive className="size-5" />
-            Импортировать скилл из папки
-          </h3>
-        </div>
-        <div className="flex flex-wrap gap-3">
+        <h3 className="engrave mb-4 text-[13px] font-medium text-[var(--text-2)]">Импортировать скилл из папки</h3>
+        <div className="flex flex-wrap gap-2">
           <Input
             placeholder="Путь к папке со скиллом"
             value={importPath}
             onChange={(e) => setImportPath(e.target.value)}
-            className="flex-1 min-w-[240px]"
+            className="min-w-60 flex-1"
           />
           <Button onClick={handleImport} loading={busy} disabled={busy}>
-            <Download className="size-4 mr-2" />
+            <Download className="mr-2 size-4" strokeWidth={1.5} />
             Импортировать
           </Button>
         </div>
-        <p className="text-sm text-[var(--muted)] mt-3">
+        <p className="mt-3 text-[13px] text-[var(--muted)]">
           Укажите папку с файлом SKILL.md — TokenHub скопирует файлы и не попросит перезапуска.
         </p>
       </Card>
 
-      <p className="text-xs text-[var(--muted)] text-center">
+      <p className="text-xs text-[var(--muted)]">
         Папка запоминается, когда вы запускаете в ней агента или терминал.
       </p>
     </div>

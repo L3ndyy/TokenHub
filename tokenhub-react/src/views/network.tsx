@@ -1,13 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { clsx } from 'clsx';
 import { cn } from '@/lib/utils';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Wifi, WifiOff, CheckCircle, XCircle, AlertTriangle, RotateCcw, Shield, ExternalLink } from 'lucide-react';
+import { Wifi, WifiOff, RotateCcw } from 'lucide-react';
 import { useToast } from '@/components/ui/toaster';
 import { checkProxy, startProxy, stopProxy, updateSettings, type CheckResult, type SettingsView } from '@/lib/api';
 import { useProxyStatus, useSettings } from '@/lib/hooks';
@@ -20,10 +17,16 @@ function sanitize(value: string): string {
     .replace(/localhost:\d+/g, 'локальный адрес');
 }
 
-function statusVariant(status: string): 'success' | 'warning' | 'danger' {
-  if (status === 'ok') return 'success';
-  if (status === 'warn') return 'warning';
-  return 'danger';
+function statusDot(status: string): string {
+  if (status === 'ok') return 'bg-[var(--ok)]';
+  if (status === 'warn') return 'bg-[var(--warn)]';
+  return 'bg-[var(--danger)]';
+}
+
+function statusWord(status: string): string {
+  if (status === 'ok') return 'в порядке';
+  if (status === 'warn') return 'внимание';
+  return 'ошибка';
 }
 
 export function NetworkView() {
@@ -48,7 +51,7 @@ export function NetworkView() {
 
   const runChecks = async (focus?: string) => {
     setChecking(true);
-    addToast({ title: 'Запускаю проверки...', type: 'info' });
+    addToast({ title: 'Запускаю проверки', type: 'info' });
     try {
       const next = await checkProxy();
       setResults(next);
@@ -94,48 +97,57 @@ export function NetworkView() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold">Подключение</h1>
-          <p className="text-[var(--muted)]">Маршрут запросов</p>
+          <h1 className="text-[22px] font-semibold engrave">Подключение</h1>
+          <p className="text-[13px] text-[var(--muted)]">Маршрут запросов</p>
         </div>
-        <Badge variant={running ? 'success' : 'warning'}>{running ? 'включено' : 'выключено'}</Badge>
+        <span className="inline-flex shrink-0 items-center gap-2 text-xs text-[var(--text-2)]">
+          <span className={cn('led size-1.5 rounded-full', running ? 'bg-[var(--ok)]' : 'bg-[var(--muted)]')} aria-hidden />
+          {running ? 'включено' : 'выключено'}
+        </span>
       </div>
 
       {/* Connection status */}
       <Card>
-        <div className="flex items-center justify-between mb-4">
+        <div className="mb-4 flex items-center justify-between gap-4">
           <div>
-            <h3 className="font-medium">{usePool ? 'Защищённый маршрут' : 'Прямое подключение'}</h3>
-            <p className="text-sm text-[var(--muted)]">
+            <h3 className="engrave text-[13px] font-medium text-[var(--text-2)]">{usePool ? 'Защищённый маршрут' : 'Прямое подключение'}</h3>
+            <p className="text-[13px] text-[var(--muted)]">
               {usePool ? 'выбирается автоматически' : 'запросы идут напрямую'}
             </p>
           </div>
-          <Badge variant={usePool ? 'success' : 'warning'}>{usePool ? 'работает' : 'напрямую'}</Badge>
+          <span className="inline-flex shrink-0 items-center gap-2 text-xs text-[var(--text-2)]">
+            <span className={cn('led size-1.5 rounded-full', usePool ? 'bg-[var(--ok)]' : 'bg-[var(--muted)]')} aria-hidden />
+            {usePool ? 'работает' : 'напрямую'}
+          </span>
         </div>
 
-        <p className="text-sm text-[var(--text-2)] mb-4">
+        <p className="mb-4 text-[13px] text-[var(--text-2)]">
           Адрес и секрет зашиты в приложение и лежат на компьютере в зашифрованном виде.
           Посмотреть или скопировать их нельзя — и не нужно.
         </p>
 
-        <p className="text-sm text-[var(--text-2)] mb-4">
-          Ключи: {availableKeys} из {totalKeys} доступны.
-        </p>
+        <div className="mb-6 space-y-2 text-[13px]">
+          <div className="flex items-center justify-between gap-4">
+            <span className="text-[var(--muted)]">Работающих ключей</span>
+            <span className="mono tabular-nums text-[var(--text-2)]">{availableKeys} из {totalKeys}</span>
+          </div>
+        </div>
 
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap gap-2">
           <Button onClick={() => runChecks()} disabled={checking}>
-            <Wifi className={clsx('size-4 mr-2', checking && 'animate-pulse')} />
+            <Wifi className="mr-2 size-4" strokeWidth={1.5} />
             Проверить подключение
           </Button>
           {usePool ? (
             <Button variant="outline" onClick={() => toggleProxy(false)}>
-              <WifiOff className="size-4 mr-2" />
+              <WifiOff className="mr-2 size-4" strokeWidth={1.5} />
               Вернуть напрямую
             </Button>
           ) : (
             <Button variant="outline" onClick={() => toggleProxy(true)}>
-              <Wifi className="size-4 mr-2" />
+              <Wifi className="mr-2 size-4" strokeWidth={1.5} />
               Включить маршрут
             </Button>
           )}
@@ -144,17 +156,15 @@ export function NetworkView() {
 
       {/* Checks */}
       <Card>
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="font-medium">Проверки</h3>
-          {lastCheck && (
-            <span className="text-sm text-[var(--muted)]">последний запуск {lastCheck}</span>
-          )}
+        <div className="mb-4 flex items-baseline justify-between gap-4">
+          <h3 className="engrave text-[13px] font-medium text-[var(--text-2)]">Проверки</h3>
+          {lastCheck && <span className="mono text-xs text-[var(--muted)]">последний запуск {lastCheck}</span>}
         </div>
 
-        <div className="flex flex-wrap gap-3 mb-4">
+        <div className="mb-6 flex flex-wrap gap-2">
           <Button onClick={() => runChecks('Подключение')} disabled={checking}>
-            <RotateCcw className={clsx('size-4 mr-2', checking && 'animate-spin')} />
-            {checking ? 'Проверяю...' : 'Подключение'}
+            <RotateCcw className={cn('mr-2 size-4', checking && 'animate-spin')} strokeWidth={1.5} />
+            Подключение
           </Button>
           <Button variant="outline" onClick={() => runChecks('Модели')} disabled={checking}>
             Модели
@@ -164,60 +174,39 @@ export function NetworkView() {
           </Button>
         </div>
 
-        <div className="space-y-3">
-          {results && results.map((check, i) => (
-            <motion.div
+        <div className="space-y-2">
+          {results && results.map((check) => (
+            <div
               key={check.name}
-              initial={{ opacity: 0, x: -20 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: i * 0.1 }}
-              className={cn(
-                'flex items-center gap-4 p-4 rounded-lg border transition-colors',
-                check.status === 'ok'
-                  ? 'bg-[var(--ok-bg)] border-[var(--ok-bd)]'
-                  : check.status === 'warn'
-                  ? 'bg-[var(--warn-bg)] border-[var(--warn-bd)]'
-                  : 'bg-[var(--danger-bg)] border-[var(--danger-bd)]'
-              )}
+              className="flex items-start gap-3 rounded-lg border border-[var(--hairline)] p-4"
             >
-              {check.status === 'ok' && <CheckCircle className="size-5 flex-shrink-0 text-[var(--ok)]" />}
-              {check.status === 'warn' && <AlertTriangle className="size-5 flex-shrink-0 text-[var(--warn)]" />}
-              {check.status === 'error' && <XCircle className="size-5 flex-shrink-0 text-[var(--danger)]" />}
-
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2">
-                  <p className="font-medium">{check.name}</p>
-                  <Badge variant={statusVariant(check.status)}>
-                    {check.status === 'ok' ? '✓' : check.status === 'warn' ? '⚠' : '✕'}
-                  </Badge>
+              <span className={cn('led mt-1.5 size-2 shrink-0 rounded-full', statusDot(check.status))} aria-hidden />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-baseline gap-2">
+                  <p className="font-medium text-[13px]">{check.name}</p>
+                  <span className="text-xs text-[var(--muted)]">{statusWord(check.status)}</span>
                 </div>
-                <p className="text-sm text-[var(--text-2)] mt-1">{sanitize(check.detail)}</p>
-                <p className="text-xs text-[var(--muted)] mt-0.5">{check.ms} мс</p>
+                <p className="mt-1 text-[13px] text-[var(--text-2)]">{sanitize(check.detail)}</p>
+                <p className="mono mt-1 text-xs text-[var(--muted)] tabular-nums">{check.ms} мс</p>
               </div>
-            </motion.div>
+            </div>
           ))}
 
           {!results && (
-            <div className="p-8 text-center text-[var(--muted)]">
-              <Shield className="size-12 mx-auto mb-4 opacity-50" />
-              <p>{checking ? 'Идёт проверка…' : 'Проверки ещё не запускались'}</p>
+            <div className="py-8 text-center">
+              <p className="text-[13px] text-[var(--muted)]">{checking ? 'Идёт проверка…' : 'Проверки ещё не запускались'}</p>
             </div>
           )}
         </div>
       </Card>
 
       {/* Info */}
-      <Card className="border-[var(--accent)] bg-[var(--accent-soft)]">
-        <div className="flex items-start gap-3">
-          <Shield className="size-5 text-[var(--accent)] mt-0.5" />
-          <div>
-            <p className="font-medium">Ничего настраивать не нужно</p>
-            <p className="text-sm text-[var(--muted)] mt-1">
-              Приложение само выбирает маршрут и незаметно переключает ключи.
-              Адрес по-прежнему нигде не показан.
-            </p>
-          </div>
-        </div>
+      <Card>
+        <p className="font-medium text-[13px]">Ничего настраивать не нужно</p>
+        <p className="mt-1 text-[13px] text-[var(--muted)]">
+          Приложение само выбирает маршрут и незаметно переключает ключи.
+          Адрес по-прежнему нигде не показан.
+        </p>
       </Card>
     </div>
   );

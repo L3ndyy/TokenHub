@@ -1,16 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
-import { clsx } from 'clsx';
 import { cn } from '@/lib/utils';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import { Input } from '@/components/ui/input';
-import { Separator } from '@/components/ui/separator';
-import { Calendar, User, AlertTriangle, Shield, RefreshCw, LogOut, Key, CheckCircle } from 'lucide-react';
+import { Calendar, Key, Shield, RefreshCw, LogOut } from 'lucide-react';
 import { useToast } from '@/components/ui/toaster';
 import { openPath, panelActivate, panelForget, type PanelMessage } from '@/lib/api';
 import { useAppInfo, usePanel } from '@/lib/hooks';
@@ -31,12 +27,12 @@ function dateLabel(value: string | null): string | null {
   return new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }).format(date);
 }
 
-function severityVariant(severity: string): 'danger' | 'warning' | 'info' | 'secondary' {
+function severityDot(severity: string): string {
   const value = (severity || '').toLowerCase();
-  if (value === 'error' || value === 'critical') return 'danger';
-  if (value === 'warning' || value === 'warn') return 'warning';
-  if (value === 'info') return 'info';
-  return 'secondary';
+  if (value === 'error' || value === 'critical') return 'bg-[var(--danger)]';
+  if (value === 'warning' || value === 'warn') return 'bg-[var(--warn)]';
+  if (value === 'info') return 'bg-[var(--info)]';
+  return 'bg-[var(--muted)]';
 }
 
 export function ProfileView() {
@@ -65,6 +61,7 @@ export function ProfileView() {
 
   const sinceText = dateLabel(since);
   const expiryText = leftDays === null ? 'срок не ограничен' : leftDays > 0 ? `осталось ${leftDays} дн.` : 'срок истёк';
+  const active = !!(app?.accessKeySet || panel?.accessKeySet);
 
   const error = panelState.error || info.error;
   const reloadAll = () => {
@@ -97,7 +94,7 @@ export function ProfileView() {
 
   const handleActivate = async () => {
     if (!accessKey.trim()) {
-      setActivateError('Введите ключ доступа.');
+      setActivateError('Введите ключ доступа');
       return;
     }
     setActivating(true);
@@ -109,7 +106,7 @@ export function ProfileView() {
         addToast({ title: 'Аккаунт активирован', description: result.label || undefined, type: 'success' });
         reloadAll();
       } else {
-        setActivateError(result.error || 'Не удалось активировать ключ.');
+        setActivateError(result.error || 'Не удалось активировать ключ');
       }
     } catch (err) {
       setActivateError((err as Error).message);
@@ -136,83 +133,77 @@ export function ProfileView() {
   return (
     <div className="space-y-6">
       {error && (
-        <Card className="border-[var(--danger)] bg-[var(--danger-bg)]">
+        <Card className="border-[var(--danger-bd)] bg-[var(--danger-bg)]">
           <div className="flex items-center justify-between gap-4">
-            <p className="text-sm text-[var(--danger)]">Не удалось получить данные: {error}</p>
+            <p className="text-[13px] text-[var(--danger)]">Не удалось получить данные: {error}</p>
             <Button variant="outline" size="sm" onClick={reloadAll}>Повторить</Button>
           </div>
         </Card>
       )}
 
       {/* Profile Hero */}
-      <Card className="relative overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-r from-purple-500/10 to-transparent" />
-        <div className="relative flex items-start gap-6">
-          <div className="relative flex-shrink-0">
-            <div className="w-20 h-20 rounded-full bg-gradient-to-br from-purple-500 to-purple-700 flex items-center justify-center">
-              <span className="text-3xl font-bold text-white">{initialsOf(label)}</span>
+      <Card>
+        <div className="flex items-start gap-6">
+          <div className="relative shrink-0">
+            <div className="flex size-20 items-center justify-center rounded-full bg-[var(--accent)]">
+              <span className="text-3xl font-medium text-white">{initialsOf(label)}</span>
             </div>
-            <motion.div
-              animate={{ y: [0, -4, 0] }}
-              transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut' }}
-              className={cn(
-                'absolute -bottom-2 -right-2 w-5 h-5 rounded-full border-3 border-[var(--bg)] flex items-center justify-center',
-                app?.accessKeySet || panel?.accessKeySet ? 'bg-[var(--ok)]' : 'bg-[var(--warn)]'
-              )}
-            >
-              <CheckCircle className="size-3 text-white" />
-            </motion.div>
+            <span
+              className={cn('led absolute -bottom-1 -right-1 size-3 rounded-full border-2 border-[var(--card)]', active ? 'bg-[var(--ok)]' : 'bg-[var(--warn)]')}
+              aria-hidden
+            />
           </div>
           <div className="flex-1 pt-1">
-            <div className="flex items-center gap-3 mb-2">
-              <h2 className="text-2xl font-semibold">{label}</h2>
-              <Badge variant={app?.accessKeySet || panel?.accessKeySet ? 'success' : 'warning'}>
-                {app?.accessKeySet || panel?.accessKeySet ? 'активен' : 'не активирован'}
-              </Badge>
+            <div className="mb-2 flex items-center gap-3">
+              <h2 className="text-[22px] font-semibold">{label}</h2>
+              <span className="inline-flex items-center gap-2 text-xs text-[var(--text-2)]">
+                <span className={cn('led size-1.5 rounded-full', active ? 'bg-[var(--ok)]' : 'bg-[var(--warn)]')} aria-hidden />
+                {active ? 'активен' : 'не активирован'}
+              </span>
             </div>
-            <p className="text-sm text-[var(--muted)]">{sinceText ? `с ${sinceText}` : 'дата активации неизвестна'}</p>
+            <p className="text-[13px] text-[var(--muted)]">{sinceText ? `с ${sinceText}` : 'дата активации неизвестна'}</p>
           </div>
         </div>
 
         <div className="mt-6 space-y-4">
           <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <span className="text-sm text-[var(--muted)]">Срок доступа</span>
-              <span className="text-sm font-medium tabular-nums">
+            <div className="mb-2 flex items-center justify-between gap-4">
+              <span className="text-[13px] text-[var(--muted)]">Срок доступа</span>
+              <span className="mono text-[13px] tabular-nums text-[var(--text-2)]">
                 {totalDays !== null ? `${elapsedDays} из ${totalDays} дней` : expiryText}
               </span>
             </div>
             {totalDays !== null && <Progress value={elapsedDays ?? 0} max={totalDays} />}
-            <p className="text-xs text-[var(--muted)] mt-1">{expiryText}</p>
+            <p className="mt-1 text-xs text-[var(--muted)]">{expiryText}</p>
           </div>
 
           <div className="flex flex-wrap gap-6">
             <div>
-              <p className="text-sm text-[var(--muted)]">Скиллов в панели</p>
-              <p className="text-lg font-semibold tabular-nums">{panel?.skills.length ?? 0}</p>
+              <p className="text-[13px] text-[var(--muted)]">Скиллов в панели</p>
+              <p className="mono text-lg font-medium tabular-nums">{panel?.skills.length ?? 0}</p>
             </div>
             <div>
-              <p className="text-sm text-[var(--muted)]">Сообщений</p>
-              <p className="text-lg font-semibold tabular-nums">{panel?.messages.length ?? 0}</p>
+              <p className="text-[13px] text-[var(--muted)]">Сообщений</p>
+              <p className="mono text-lg font-medium tabular-nums">{panel?.messages.length ?? 0}</p>
             </div>
             <div>
-              <p className="text-sm text-[var(--muted)]">План</p>
-              <p className="text-lg font-semibold">{panel?.plan.enabled ? 'активен' : '—'}</p>
+              <p className="text-[13px] text-[var(--muted)]">План</p>
+              <p className="text-lg font-medium">{panel?.plan.enabled ? 'активен' : '—'}</p>
             </div>
           </div>
         </div>
 
-        <div className="mt-6 flex flex-wrap gap-3">
-          <Button onClick={openBot} className="flex-1 sm:flex-none">
-            <Calendar className="size-4 mr-2" />
+        <div className="mt-6 flex flex-wrap gap-2">
+          <Button onClick={openBot}>
+            <Calendar className="mr-2 size-4" strokeWidth={1.5} />
             Продлить
           </Button>
-          <Button variant="outline" onClick={openBot} className="flex-1 sm:flex-none">
-            <Key className="size-4 mr-2" />
+          <Button variant="outline" onClick={openBot}>
+            <Key className="mr-2 size-4" strokeWidth={1.5} />
             Сменить ключ
           </Button>
-          <Button variant="outline" onClick={openBot} className="flex-1 sm:flex-none">
-            <Shield className="size-4 mr-2" />
+          <Button variant="outline" onClick={openBot}>
+            <Shield className="mr-2 size-4" strokeWidth={1.5} />
             Поддержка
           </Button>
         </div>
@@ -220,48 +211,48 @@ export function ProfileView() {
 
       {/* Access key activation */}
       <Card>
-        <h3 className="font-medium mb-4 flex items-center gap-2">
-          <Key className="size-5" />
-          Ключ доступа
-        </h3>
-        <div className="flex flex-wrap gap-3">
+        <h3 className="engrave mb-4 text-[13px] font-medium text-[var(--text-2)]">Ключ доступа</h3>
+        <div className="flex flex-wrap gap-2">
           <Input
             placeholder="Вставьте ключ доступа из панели"
             value={accessKey}
             onChange={(e) => setAccessKey(e.target.value)}
-            className="flex-1 min-w-[240px]"
+            className="min-w-60 flex-1"
             type="password"
           />
           <Button onClick={handleActivate} loading={activating} disabled={activating}>
             Активировать
           </Button>
           <Button variant="outline" onClick={handleForget}>
-            <LogOut className="size-4 mr-2" />
+            <LogOut className="mr-2 size-4" strokeWidth={1.5} />
             Выйти из аккаунта
           </Button>
         </div>
-        {activateError && <p className="text-sm text-[var(--danger)] mt-3">{activateError}</p>}
-        {!activateError && (app?.accessKeySet || panel?.accessKeySet) && (
-          <p className="text-sm text-[var(--ok)] mt-3">Ключ активен: {label}</p>
+        {activateError && <p className="mt-3 text-[13px] text-[var(--danger)]">{activateError}</p>}
+        {!activateError && active && (
+          <p className="mt-3 inline-flex items-center gap-2 text-[13px] text-[var(--text-2)]">
+            <span className="led size-1.5 rounded-full bg-[var(--ok)]" aria-hidden />
+            Ключ активен: {label}
+          </p>
         )}
       </Card>
 
       {/* App info and features */}
       <div className="grid gap-4 sm:grid-cols-2">
         <Card>
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="font-medium">Приложение</h3>
-            <Badge variant="secondary">v{app?.version ?? '—'}</Badge>
+          <div className="mb-4 flex items-baseline justify-between gap-4">
+            <h3 className="engrave text-[13px] font-medium text-[var(--text-2)]">Приложение</h3>
+            <span className="mono text-xs text-[var(--muted)]">v{app?.version ?? '—'}</span>
           </div>
-          <div className="space-y-2">
-            <div className="flex items-center justify-between text-sm">
+          <div className="space-y-2 text-[13px]">
+            <div className="flex items-center justify-between gap-4">
               <span className="text-[var(--muted)]">Версия</span>
-              <span className="font-medium">{app?.version ?? '—'}</span>
+              <span className="mono tabular-nums text-[var(--text-2)]">{app?.version ?? '—'}</span>
             </div>
-            <div className="flex items-center justify-between text-sm">
+            <div className="flex items-center justify-between gap-4">
               <span className="text-[var(--muted)]">Обновлений</span>
-              <Button variant="ghost" size="sm" className="h-7 px-3" onClick={handleCheckUpdate}>
-                <RefreshCw className="size-3 mr-1" />
+              <Button variant="ghost" size="sm" onClick={handleCheckUpdate}>
+                <RefreshCw className="mr-1 size-4" strokeWidth={1.5} />
                 Проверить
               </Button>
             </div>
@@ -269,53 +260,45 @@ export function ProfileView() {
         </Card>
 
         <Card>
-          <h3 className="font-medium mb-4">Что входит</h3>
-          <ul className="space-y-2 text-sm text-[var(--text-2)]">
-            <li className="flex items-center gap-2"><Key className="size-4 text-[var(--accent)]" /> Ключи из панели и переключение</li>
-            <li className="flex items-center gap-2"><AlertTriangle className="size-4 text-[var(--accent)]" /> Каталог скиллов и обновления</li>
-            <li className="flex items-center gap-2"><AlertTriangle className="size-4 text-[var(--accent)]" /> Память ассистента между сессиями</li>
-            <li className="flex items-center gap-2"><AlertTriangle className="size-4 text-[var(--accent)]" /> Оплата и продление в Telegram</li>
+          <h3 className="engrave mb-4 text-[13px] font-medium text-[var(--text-2)]">Что входит</h3>
+          <ul className="space-y-2 text-[13px] text-[var(--text-2)]">
+            <li>Ключи из панели и переключение</li>
+            <li>Каталог скиллов и обновления</li>
+            <li>Память ассистента между сессиями</li>
+            <li>Оплата и продление в Telegram</li>
           </ul>
         </Card>
       </div>
 
       {/* Panel messages */}
       <Card>
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="font-medium">Сообщения панели</h3>
-          <Badge variant="secondary">{panel?.messages.length ?? 0}</Badge>
+        <div className="mb-4 flex items-baseline justify-between gap-4">
+          <h3 className="engrave text-[13px] font-medium text-[var(--text-2)]">Сообщения панели</h3>
+          <span className="mono text-xs text-[var(--muted)] tabular-nums">{panel?.messages.length ?? 0}</span>
         </div>
-        <div className="space-y-3">
+        <div className="space-y-2">
           {(panel?.messages ?? []).map((message: PanelMessage) => (
-            <div key={message.id} className="flex items-start gap-3 p-3 rounded-lg border border-[var(--border)]">
-              <Badge variant={severityVariant(message.severity)} className="flex-shrink-0 mt-0.5">
-                {message.severity || 'info'}
-              </Badge>
-              <div className="flex-1 min-w-0">
-                <p className="font-medium">{message.title}</p>
-                <p className="text-sm text-[var(--muted)] mt-0.5">{message.body}</p>
-                {message.createdAt && <p className="text-xs text-[var(--muted)] mt-1">{dateLabel(message.createdAt)}</p>}
+            <div key={message.id} className="flex items-start gap-3 rounded-lg border border-[var(--hairline)] p-3">
+              <span className={cn('led mt-1.5 size-2 shrink-0 rounded-full', severityDot(message.severity))} aria-hidden />
+              <div className="min-w-0 flex-1">
+                <p className="font-medium text-[13px]">{message.title}</p>
+                <p className="mt-0.5 text-[13px] text-[var(--muted)]">{message.body}</p>
+                {message.createdAt && <p className="mono mt-1 text-xs text-[var(--muted)]">{dateLabel(message.createdAt)}</p>}
               </div>
             </div>
           ))}
           {(panel?.messages.length ?? 0) === 0 && (
-            <div className="p-8 text-center text-[var(--muted)]">
-              <Shield className="size-12 mx-auto mb-4 opacity-50" />
-              <p>{panelState.loading ? 'Загрузка…' : 'Сообщений пока нет'}</p>
+            <div className="py-8 text-center">
+              <p className="text-[13px] text-[var(--muted)]">{panelState.loading ? 'Загрузка…' : 'Сообщений пока нет'}</p>
             </div>
           )}
         </div>
       </Card>
 
       {/* Key info */}
-      <Card className="border-[var(--accent)] bg-[var(--accent-soft)]">
-        <div className="flex items-center gap-3">
-          <Shield className="size-5 text-[var(--accent)]" />
-          <div>
-            <p className="font-medium">Ключ доступа скрыт</p>
-            <p className="text-sm text-[var(--muted)]">Посмотреть или скопировать его нельзя — только заменить на новый через «Сменить ключ».</p>
-          </div>
-        </div>
+      <Card>
+        <p className="font-medium text-[13px]">Ключ доступа скрыт</p>
+        <p className="mt-1 text-[13px] text-[var(--muted)]">Посмотреть или скопировать его нельзя — только заменить на новый через «Сменить ключ».</p>
       </Card>
     </div>
   );
