@@ -1,0 +1,69 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import { AnimatePresence } from 'framer-motion';
+import { AppLayout } from '@/components/layout/app-layout';
+import { HomeView } from '@/views/home';
+import { ProfileView } from '@/views/profile';
+import { KeysView } from '@/views/keys';
+import { SkillsView } from '@/views/skills';
+import { MemoryView } from '@/views/memory';
+import { NetworkView } from '@/views/network';
+import { LaunchView } from '@/views/launch';
+import { SettingsView } from '@/views/settings';
+import { ToastProvider } from '@/components/ui/toaster';
+
+const VIEWS = {
+  home: HomeView,
+  profile: ProfileView,
+  keys: KeysView,
+  skills: SkillsView,
+  memory: MemoryView,
+  network: NetworkView,
+  launch: LaunchView,
+  settings: SettingsView,
+} as const;
+
+type ViewId = keyof typeof VIEWS;
+
+export function App() {
+  const [currentView, setCurrentView] = useState<ViewId>('home');
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+    const saved = localStorage.getItem('currentView');
+    if (saved && saved in VIEWS) {
+      setCurrentView(saved as ViewId);
+    }
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem('currentView', currentView);
+  }, [currentView]);
+
+  if (!mounted) {
+    return (
+      <div className="min-h-screen bg-[var(--bg)] flex items-center justify-center">
+        <div className="w-10 h-10 border-3 border-[var(--accent)] border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  const ViewComponent = VIEWS[currentView];
+
+  return (
+    <ToastProvider>
+      <AnimatePresence mode="wait">
+        <div
+          key={currentView}
+          className="min-h-screen animate-fade-in"
+        >
+          <AppLayout currentView={currentView} onNavigate={(id: string) => setCurrentView(id as ViewId)}>
+            <ViewComponent />
+          </AppLayout>
+        </div>
+      </AnimatePresence>
+    </ToastProvider>
+  );
+}
