@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "TokenHub",
-  "version": "1.13.8",
-  "identifier": "com.tokenhub.app",
+  "productName": "TokenHub Preview",
+  "version": "1.13.9",
+  "identifier": "com.tokenhub.preview",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",

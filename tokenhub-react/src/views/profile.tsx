@@ -100,12 +100,12 @@ export function ProfileView() {
         <Card>
           <div className="flex items-center justify-between mb-4">
             <h3 className="font-medium">Приложение</h3>
-            <Badge variant="secondary">v1.13.8</Badge>
+            <Badge variant="secondary">v1.13.9</Badge>
           </div>
           <div className="space-y-2">
             <div className="flex items-center justify-between text-sm">
               <span className="text-[var(--muted)]">Версия</span>
-              <span className="font-medium">1.13.8</span>
+              <span className="font-medium">1.13.9</span>
             </div>
             <div className="flex items-center justify-between text-sm">
               <span className="text-[var(--muted)]">Обновлений</span>
