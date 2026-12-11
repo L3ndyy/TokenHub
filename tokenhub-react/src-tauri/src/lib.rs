@@ -6,6 +6,7 @@ pub mod panel;
 pub mod proxy;
 pub mod settings;
 pub mod skills;
+pub mod updates;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, RwLock};

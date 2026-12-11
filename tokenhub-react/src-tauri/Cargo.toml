@@ -1,6 +1,6 @@
 [package]
 name = "tokenhub"
-version = "1.13.8"
+version = "1.13.9"
 description = "Token Hub — proxy keys for OpenCode"
 authors = ["L3ndyy"]
 edition = "2021"

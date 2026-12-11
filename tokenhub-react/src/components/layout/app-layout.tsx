@@ -93,8 +93,8 @@ export function AppLayout({ children, currentView, onNavigate }: AppLayoutProps)
       {/* Main content */}
       <main
         className={clsx(
-          'min-h-screen transition-all duration-300 ease-out',
-          sidebarCollapsed ? 'lg:ml-16' : 'lg:ml-64',
+          'min-h-screen transition-[margin] duration-300 ease-out',
+          sidebarCollapsed ? 'md:ml-16' : 'md:ml-64',
           'pt-14'
         )}
       >
@@ -107,16 +107,11 @@ export function AppLayout({ children, currentView, onNavigate }: AppLayoutProps)
           onNavigate={onNavigate}
         />
 
-        <div
-          className={clsx(
-            'p-6 transition-all duration-300',
-            sidebarCollapsed ? 'lg:ml-0' : 'lg:ml-0'
-          )}
-        >
+        <div className="p-6 transition-[padding] duration-300">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.3, ease: [0.23, 1, 0.32, 1] }}
+            transition={{ duration: 0.24, ease: [0.23, 1, 0.32, 1] }}
             className="max-w-7xl mx-auto"
           >
             {children}

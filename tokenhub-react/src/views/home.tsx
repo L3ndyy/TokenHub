@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { cn } from '@/lib/utils';
 import { Play, Zap, Activity, Clock } from 'lucide-react';
@@ -14,15 +14,12 @@ import {
   getEvents,
   getUsage,
   openOpenCode,
-  updateSettings,
-  type SettingsView,
 } from '@/lib/api';
-import { useAppInfo, useLoader, useProxyStatus, useSettings } from '@/lib/hooks';
+import { useAppInfo, useLoader, useProxyStatus } from '@/lib/hooks';
 
-const FREE_MODELS = [
-  { id: 'deepseek-v4.1-flash:free', name: 'DeepSeek V4.1 Flash', desc: 'Быстрая и дешёвая — хороша для кода и повседневных задач' },
-  { id: 'deepseek-v4-flash:free', name: 'DeepSeek V4 Flash', desc: 'Полная модель для сложных задач и длинного кода' },
-];
+/** Reference price for the «Экономия» estimate only: $0.55 per 1M tokens at 95 ₽ per dollar. */
+const REFERENCE_USD_PER_MILLION = 0.55;
+const RUB_PER_USD = 95;
 
 /** One number format everywhere: space-separated thousands, at most one decimal. */
 function formatMillions(value: number): string {
@@ -45,17 +42,49 @@ function deltaOf(values: number[]): string {
   return `${percent >= 0 ? '+' : ''}${percent}% к вчера`;
 }
 
-export function HomeView({ onNavigate }: { onNavigate?: (id: string) => void } = {}) {
+/** Counts a stat number up to its value once, in 600 ms, ease-out, no bounce. */
+function CountUp({ value, decimals = 0 }: { value: number; decimals?: number }) {
+  const [display, setDisplay] = useState(value);
+  const fromRef = useRef(value);
+  const format = useMemo(
+    () => new Intl.NumberFormat('ru-RU', { maximumFractionDigits: decimals }),
+    [decimals]
+  );
+
+  useEffect(() => {
+    const reduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const from = fromRef.current;
+    if (reduced || from === value) {
+      fromRef.current = value;
+      setDisplay(value);
+      return;
+    }
+    const duration = 600;
+    const start = performance.now();
+    let frame = 0;
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - t, 3); // ease-out
+      const next = from + (value - from) * eased;
+      fromRef.current = next;
+      setDisplay(next);
+      if (t < 1) frame = requestAnimationFrame(tick);
+      else fromRef.current = value;
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [value]);
+
+  return <>{format.format(display)}</>;
+}
+
+export function HomeView(_props: { onNavigate?: (id: string) => void }) {
   const { addToast } = useToast();
   const proxyState = useProxyStatus();
   const info = useAppInfo();
   const usageState = useLoader({ key: 'usage', loader: getUsage, ttl: 5000 });
-  const settingsState = useSettings();
-
-  const [settings, setSettings] = useState<SettingsView | null>(null);
-  useEffect(() => {
-    if (settingsState.data) setSettings(settingsState.data);
-  }, [settingsState.data]);
 
   const proxy = proxyState.data;
   const usage = usageState.data;
@@ -86,14 +115,17 @@ export function HomeView({ onNavigate }: { onNavigate?: (id: string) => void } =
   const weekTokens = week.reduce((sum, day) => sum + day.promptTokens + day.completionTokens, 0);
   const tokensToday = (usage?.promptTokensToday ?? 0) + (usage?.completionTokensToday ?? 0);
 
-  const STATS = [
-    { label: 'Запросов за неделю', value: new Intl.NumberFormat('ru-RU').format(weekResponses), delta: deltaOf(week.map((d) => d.responses)) },
-    { label: 'Токенов за неделю', value: `${formatMillions(weekTokens / 1_000_000)} млн`, delta: '—' },
-    { label: 'Токенов сегодня', value: `${formatMillions(tokensToday / 1_000_000)} млн`, delta: '—' },
-    { label: 'Запросов к пулу', value: new Intl.NumberFormat('ru-RU').format(usage?.poolRequests ?? 0), delta: '—' },
-  ];
+  // Honest estimate: this week's real tokens, priced at the reference rate above.
+  const economyRub = (weekTokens / 1_000_000) * REFERENCE_USD_PER_MILLION * RUB_PER_USD;
+  const economyHint = `оценка по ${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(REFERENCE_USD_PER_MILLION)} $ за 1 млн токенов`;
 
-  const selectedModel = (settings?.defaultModel ?? '').replace(/^tokenharbor\//, '');
+  const STATS = [
+    { label: 'Запросов за неделю', value: weekResponses, decimals: 0, suffix: '', delta: deltaOf(week.map((d) => d.responses)) },
+    { label: 'Токенов за неделю', value: weekTokens / 1_000_000, decimals: 1, suffix: ' млн', delta: '—' },
+    { label: 'Токенов сегодня', value: tokensToday / 1_000_000, decimals: 1, suffix: ' млн', delta: '—' },
+    { label: 'Запросов к пулу', value: usage?.poolRequests ?? 0, decimals: 0, suffix: '', delta: '—' },
+    { label: 'Экономия', value: economyRub, decimals: 0, suffix: ' ₽', delta: economyHint },
+  ];
 
   const handleOpenOpenCode = async () => {
     try {
@@ -149,17 +181,6 @@ export function HomeView({ onNavigate }: { onNavigate?: (id: string) => void } =
     { id: 'check', label: 'Проверить всё', icon: Activity, description: 'Полная диагностика системы', action: handleCheckAll },
     { id: 'journal', label: 'Журнал событий', icon: Clock, description: 'История всех операций', action: handleEvents },
   ];
-
-  const selectModel = async (id: string, name: string) => {
-    try {
-      const next = await updateSettings({ DefaultModel: `tokenharbor/${id}` });
-      setSettings(next);
-      await applyOpenCodeConfig();
-      addToast({ title: `Модель: ${name}`, type: 'success' });
-    } catch (err) {
-      addToast({ title: 'Не удалось сменить модель', description: (err as Error).message, type: 'error' });
-    }
-  };
 
   return (
     <div className="space-y-6">
@@ -229,112 +250,60 @@ export function HomeView({ onNavigate }: { onNavigate?: (id: string) => void } =
       </Card>
 
       {/* Stats row */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         {STATS.map((stat) => (
           <div key={stat.label} className="rounded-xl border border-[var(--hairline)] bg-[var(--card)] p-4">
             <p className="text-xs text-[var(--muted)]">{stat.label}</p>
-            <p className="mono mt-1 text-xl font-medium tabular-nums">{stat.value}</p>
+            <p className="mono mt-1 text-xl font-medium tabular-nums">
+              <CountUp value={stat.value} decimals={stat.decimals} />
+              {stat.suffix}
+            </p>
             <p className="mono mt-1 text-xs text-[var(--muted)] tabular-nums">{stat.delta}</p>
           </div>
         ))}
       </div>
 
-      {/* Charts and models */}
-      <div className="grid items-start gap-6 lg:grid-cols-[1fr_320px]">
-        <Card>
-          <div className="mb-6 flex items-baseline justify-between gap-4">
-            <h3 className="engrave text-[13px] font-medium text-[var(--text-2)]">Динамика токенов за неделю</h3>
-            <span className="mono text-xs text-[var(--muted)]">макс. {formatMillions(maxValue)} млн в день</span>
-          </div>
-          {chart.length > 0 ? (
-            <div className="relative h-48">
-              <div className="absolute inset-0 flex flex-col justify-between" aria-hidden>
-                {[0, 1, 2, 3].map((line) => (
-                  <span key={line} className="block h-px w-full bg-[var(--hairline)]" />
-                ))}
-              </div>
-              <div className="relative flex h-full items-end gap-3">
-                {chart.map((d, i) => {
-                  const latest = i === chart.length - 1;
-                  return (
-                    <div key={d.date} className="flex h-full flex-1 flex-col items-center gap-2">
-                      <span className="mono text-xs text-[var(--muted)] tabular-nums">{formatMillions(d.value)}</span>
-                      <div className="flex w-full flex-1 items-end">
-                        <div
-                          className={cn(
-                            'w-full rounded-t',
-                            latest ? 'bg-[var(--accent)]' : 'bg-[var(--border-strong)]',
-                            'transition-opacity duration-[120ms] ease-out hover:opacity-80'
-                          )}
-                          style={{ height: `${(d.value / maxValue) * 100}%` }}
-                        />
-                      </div>
-                      <span className="mono text-xs text-[var(--muted)]">{d.day}</span>
+      {/* Token chart */}
+      <Card>
+        <div className="mb-6 flex items-baseline justify-between gap-4">
+          <h3 className="engrave text-[13px] font-medium text-[var(--text-2)]">Динамика токенов за неделю</h3>
+          <span className="mono text-xs text-[var(--muted)]">макс. {formatMillions(maxValue)} млн в день</span>
+        </div>
+        {chart.length > 0 ? (
+          <div className="relative h-48">
+            <div className="absolute inset-0 flex flex-col justify-between" aria-hidden>
+              {[0, 1, 2, 3].map((line) => (
+                <span key={line} className="block h-px w-full bg-[var(--hairline)]" />
+              ))}
+            </div>
+            <div className="relative flex h-full items-end gap-3">
+              {chart.map((d, i) => {
+                const latest = i === chart.length - 1;
+                return (
+                  <div key={d.date} className="flex h-full flex-1 flex-col items-center gap-2">
+                    <span className="mono text-xs text-[var(--muted)] tabular-nums">{formatMillions(d.value)}</span>
+                    <div className="flex w-full flex-1 items-end">
+                      <div
+                        className={cn(
+                          'w-full rounded-t',
+                          latest ? 'bg-[var(--accent)]' : 'bg-[var(--border-strong)]',
+                          'transition-opacity duration-[120ms] ease-out hover:opacity-80'
+                        )}
+                        style={{ height: `${(d.value / maxValue) * 100}%` }}
+                      />
                     </div>
-                  );
-                })}
-              </div>
+                    <span className="mono text-xs text-[var(--muted)]">{d.day}</span>
+                  </div>
+                );
+              })}
             </div>
-          ) : (
-            <div className="flex h-48 items-center justify-center">
-              <p className="text-[13px] text-[var(--muted)]">{loading ? 'Загрузка…' : 'Пока нет данных о токенах'}</p>
-            </div>
-          )}
-        </Card>
-
-        <Card className="lg:sticky lg:top-20">
-          <div className="mb-4 flex items-baseline justify-between gap-4">
-            <h3 className="engrave text-[13px] font-medium text-[var(--text-2)]">Модели Token Hub</h3>
-            <span className="mono text-xs text-[var(--muted)]">включены в тариф</span>
           </div>
-          <div className="space-y-2">
-            {FREE_MODELS.map((model) => {
-              const selected = selectedModel === model.id;
-              return (
-                <button
-                  key={model.id}
-                  type="button"
-                  onClick={() => !selected && selectModel(model.id, model.name)}
-                  className={cn(
-                    'flex w-full items-start gap-3 rounded-lg border p-3 text-left',
-                    'transition-colors duration-[120ms] ease-out active:translate-y-px',
-                    selected
-                      ? 'row-active border-[var(--border-strong)]'
-                      : 'border-[var(--hairline)] bg-[var(--card)] hover:bg-[var(--card-hover)]'
-                  )}
-                >
-                  <span
-                    className={cn(
-                      'flex size-8 shrink-0 items-center justify-center rounded-md text-xs font-medium',
-                      selected ? 'bg-[var(--accent)] text-white' : 'bg-[var(--bg-subtle)] text-[var(--text-2)]'
-                    )}
-                  >
-                    D
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-2">
-                      <span className="font-medium">{model.name}</span>
-                      {selected && <span className="led size-1.5 rounded-full bg-[var(--accent)]" aria-hidden />}
-                    </span>
-                    <span className="mt-0.5 block text-[13px] text-[var(--muted)]">{model.desc}</span>
-                  </span>
-                  {!selected && <span className="shrink-0 text-xs text-[var(--muted)]">Выбрать</span>}
-                </button>
-              );
-            })}
+        ) : (
+          <div className="flex h-48 items-center justify-center">
+            <p className="text-[13px] text-[var(--muted)]">{loading ? 'Загрузка…' : 'Пока нет данных о токенах'}</p>
           </div>
-          <p className="mt-4 text-xs text-[var(--muted)]">
-            Ключ доступа и срок подписки — в разделе{' '}
-            <button
-              type="button"
-              onClick={() => onNavigate?.('profile')}
-              className="text-[var(--text-2)] underline hover:text-[var(--text)]"
-            >
-              Профиль
-            </button>
-          </p>
-        </Card>
-      </div>
+        )}
+      </Card>
     </div>
   );
 }

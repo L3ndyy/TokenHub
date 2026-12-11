@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
 import { cn } from '@/lib/utils';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -8,10 +9,31 @@ import { Progress } from '@/components/ui/progress';
 import { Input } from '@/components/ui/input';
 import { Calendar, Key, Shield, RefreshCw, LogOut } from 'lucide-react';
 import { useToast } from '@/components/ui/toaster';
-import { openPath, panelActivate, panelForget, type PanelMessage } from '@/lib/api';
+import { openPath, panelActivate, panelForget, isTauri, type PanelMessage } from '@/lib/api';
 import { useAppInfo, usePanel } from '@/lib/hooks';
 
 const DAY_MS = 86_400_000;
+
+/** Updates are handled here: api.ts is owned by another task. */
+async function invokeLocal<T>(name: string): Promise<T> {
+  if (!isTauri()) throw new Error('Приложение запущено вне Tauri');
+  return await invoke<T>(name);
+}
+
+/** `check_updates` also returns tag, url, notes, publishedAt, assetName, assetUrl, assetSize. */
+interface UpdateInfo {
+  current: string;
+  latest: string;
+  newer: boolean;
+}
+
+type UpdateState =
+  | { kind: 'idle' }
+  | { kind: 'checking' }
+  | { kind: 'none' }
+  | { kind: 'available'; latest: string }
+  | { kind: 'installing'; latest: string }
+  | { kind: 'error'; message: string };
 
 function initialsOf(label: string): string {
   const parts = (label || '').trim().split(/\s+/).filter(Boolean);
@@ -43,9 +65,11 @@ export function ProfileView() {
   const [accessKey, setAccessKey] = useState('');
   const [activateError, setActivateError] = useState<string | null>(null);
   const [activating, setActivating] = useState(false);
+  const [update, setUpdate] = useState<UpdateState>({ kind: 'idle' });
 
   const panel = panelState.data;
   const app = info.data;
+  const appName = (app as unknown as { appName?: string } | null)?.appName ?? 'TokenHub Preview';
 
   const label = panel?.label?.trim() || 'Token Hub';
   const since = panel?.plan.createdAt ?? app?.accessSince ?? null;
@@ -126,8 +150,25 @@ export function ProfileView() {
     }
   };
 
-  const handleCheckUpdate = () => {
-    addToast({ title: `Текущая версия: ${app?.version ?? '—'}`, description: 'Обновления устанавливаются вместе с приложением', type: 'info' });
+  const handleCheckUpdates = async () => {
+    setUpdate({ kind: 'checking' });
+    try {
+      const result = await invokeLocal<UpdateInfo>('check_updates');
+      setUpdate(result.newer ? { kind: 'available', latest: result.latest } : { kind: 'none' });
+    } catch (err) {
+      setUpdate({ kind: 'error', message: (err as Error).message });
+    }
+  };
+
+  const handleInstall = async (latest: string) => {
+    setUpdate({ kind: 'installing', latest });
+    try {
+      const status = await invokeLocal<string>('install_update');
+      addToast({ title: status || `Обновление ${latest} загружается`, type: 'success' });
+    } catch (err) {
+      setUpdate({ kind: 'error', message: (err as Error).message });
+      addToast({ title: 'Не удалось установить обновление', description: (err as Error).message, type: 'error' });
+    }
   };
 
   return (
@@ -244,18 +285,46 @@ export function ProfileView() {
             <h3 className="engrave text-[13px] font-medium text-[var(--text-2)]">Приложение</h3>
             <span className="mono text-xs text-[var(--muted)]">v{app?.version ?? '—'}</span>
           </div>
-          <div className="space-y-2 text-[13px]">
+          <div className="space-y-3 text-[13px]">
             <div className="flex items-center justify-between gap-4">
               <span className="text-[var(--muted)]">Версия</span>
-              <span className="mono tabular-nums text-[var(--text-2)]">{app?.version ?? '—'}</span>
+              <span className="text-right">
+                <span className="block text-xs text-[var(--muted)]">{appName}</span>
+                <span className="mono tabular-nums text-[var(--text-2)]">{app?.version ?? '—'}</span>
+              </span>
             </div>
+
             <div className="flex items-center justify-between gap-4">
-              <span className="text-[var(--muted)]">Обновлений</span>
-              <Button variant="ghost" size="sm" onClick={handleCheckUpdate}>
-                <RefreshCw className="mr-1 size-4" strokeWidth={1.5} />
-                Проверить
+              <span className="text-[var(--muted)]">Обновления</span>
+              <Button variant="ghost" size="sm" onClick={handleCheckUpdates} disabled={update.kind === 'checking'}>
+                <RefreshCw className={cn('mr-1 size-4', update.kind === 'checking' && 'animate-spin')} strokeWidth={1.5} />
+                Проверить обновления
               </Button>
             </div>
+
+            {update.kind === 'none' && (
+              <p className="mono text-xs text-[var(--muted)]">обновлений нет</p>
+            )}
+
+            {update.kind === 'available' && (
+              <div className="flex items-center justify-between gap-4 rounded-lg border border-[var(--hairline)] p-3">
+                <div className="min-w-0">
+                  <p className="mono tabular-nums text-[var(--text-2)]">доступна {update.latest}</p>
+                  <p className="mt-0.5 text-xs text-[var(--muted)]">приложение закрывается, чтобы установить обновление</p>
+                </div>
+                <Button size="sm" className="shrink-0" onClick={() => handleInstall(update.latest)}>
+                  Обновить до {update.latest}
+                </Button>
+              </div>
+            )}
+
+            {update.kind === 'installing' && (
+              <p className="mono text-xs text-[var(--muted)] tabular-nums">загружаю обновление {update.latest}</p>
+            )}
+
+            {update.kind === 'error' && (
+              <p className="text-xs text-[var(--danger)]">{update.message}</p>
+            )}
           </div>
         </Card>
 

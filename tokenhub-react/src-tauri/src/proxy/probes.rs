@@ -210,8 +210,79 @@ pub async fn check_key(app: &SharedApp, id: &str) -> Result<String, String> {
     Ok(status_text)
 }
 
-pub async fn check_all(app: &SharedApp) -> Result<Vec<CheckResult>, String> {
-    let ids: Vec<String> = app.settings.read().unwrap().keys.iter().map(|k| k.id.clone()).collect();
+/// Round-trip time to the endpoints that matter, measured as an HTTP request (ICMP ping is
+/// blocked by most hosting). Outlook: any answer counts, even 401 — we measure the network.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LatencyResult {
+    pub name: String,
+    pub ms: u64,
+    pub ok: bool,
+}
+
+async fn measure(app: &SharedApp, name: &str, url: &str) -> LatencyResult {
+    let started = Instant::now();
+    let answer = app
+        .http
+        .get(url)
+        .timeout(Duration::from_secs(4))
+        .header("user-agent", "TokenHub")
+        .send()
+        .await;
+    LatencyResult {
+        name: name.to_string(),
+        ms: started.elapsed().as_millis() as u64,
+        ok: answer.is_ok(),
+    }
+}
+
+/// Tries the addresses in order and reports the first one that answered — the configured host
+/// is often blocked (workers.dev), so a single candidate would always look like a failure.
+async fn measure_first(app: &SharedApp, name: &str, urls: &[String]) -> LatencyResult {
+    let mut last = LatencyResult { name: name.to_string(), ms: 0, ok: false };
+    for url in urls {
+        let result = measure(app, name, url).await;
+        if result.ok {
+            return result;
+        }
+        last = result;
+    }
+    last
+}
+
+pub async fn latency(app: &SharedApp) -> Vec<LatencyResult> {
+    let settings = app.settings.read().unwrap().clone();
+    let cached = app.pool.read().unwrap().relay_base.clone();
+    let configured = settings.proxy_base.trim().trim_end_matches('/').to_string();
+
+    let mut relay_urls: Vec<String> = Vec::new();
+    if let Some(base) = cached {
+        relay_urls.push(format!("{base}/status"));
+    }
+    if !configured.is_empty() {
+        relay_urls.push(format!("{configured}/status"));
+    }
+    relay_urls.push(format!("{}/status", super::RELAY_ALT));
+    relay_urls.dedup();
+
+    let mut panel_urls: Vec<String> = crate::panel::base_urls(&settings);
+    if panel_urls.is_empty() {
+        panel_urls.push(crate::panel::DEFAULT_BASE_URL.to_string());
+    }
+
+    vec![
+        measure_first(app, "Подключение", &relay_urls).await,
+        measure_first(app, "Панель", &panel_urls).await,
+        measure_first(
+            app,
+            "Прямой апстрим",
+            &[format!("{}/v1/models", settings.upstream.trim_end_matches('/'))],
+        )
+        .await,
+    ]
+}
+
+pub async fn check_all(app: &SharedApp) -> Result<Vec<CheckResult>, String> {    let ids: Vec<String> = app.settings.read().unwrap().keys.iter().map(|k| k.id.clone()).collect();
     let mut results = Vec::new();
     for id in ids {
         let label = app

@@ -5,7 +5,28 @@ use crate::settings::AppSettings;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Output, Stdio};
+
+/// Windows: every helper process runs without a console window. Without this flag
+/// `tasklist` / `taskkill` / `explorer` flash a black console window for a frame,
+/// which is exactly the flicker that shows up when a screen switches.
+pub fn hidden(mut command: Command) -> Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    command
+}
+
+pub fn output_hidden(program: &str, args: &[&str]) -> std::io::Result<Output> {
+    hidden(Command::new(program)).args(args).output()
+}
+
+pub fn spawn_hidden(program: &str) -> std::io::Result<()> {
+    hidden(Command::new(program)).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map(|_| ())
+}
 
 pub fn config_path() -> Option<PathBuf> {
     let home = dirs::home_dir()?;
@@ -21,9 +42,7 @@ pub fn opencode_exe() -> Option<PathBuf> {
 }
 
 pub fn opencode_running() -> bool {
-    let output = Command::new("tasklist")
-        .args(["/FI", "IMAGENAME eq OpenCode.exe", "/NH"])
-        .output();
+    let output = output_hidden("tasklist", &["/FI", "IMAGENAME eq OpenCode.exe", "/NH"]);
     match output {
         Ok(output) => String::from_utf8_lossy(&output.stdout).to_lowercase().contains("opencode.exe"),
         Err(_) => false,
@@ -239,8 +258,11 @@ pub fn status(settings: &AppSettings, running: bool) -> OpenCodeStatus {
 pub fn start() -> Result<(), String> {
     let exe = opencode_exe().ok_or("OpenCode не найден на этом компьютере")?;
     let dir = exe.parent().map(|p| p.to_path_buf()).unwrap_or_default();
-    Command::new(&exe)
+    hidden(Command::new(&exe))
         .current_dir(dir)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
         .spawn()
         .map(|_| ())
         .map_err(|e| e.to_string())
@@ -248,7 +270,7 @@ pub fn start() -> Result<(), String> {
 
 pub fn restart() -> Result<(), String> {
     for image in ["OpenCode.exe", "opencode-cli.exe", "opencode-pty.exe"] {
-        let _ = Command::new("taskkill").args(["/IM", image, "/T", "/F"]).output();
+        let _ = output_hidden("taskkill", &["/IM", image, "/T", "/F"]);
     }
     std::thread::sleep(std::time::Duration::from_millis(1500));
     start()
@@ -258,7 +280,7 @@ pub fn open_path(path: &Path) -> Result<(), String> {
     if !path.exists() {
         return Err(format!("Не найдено: {}", path.display()));
     }
-    Command::new("explorer").arg(path).spawn().map(|_| ()).map_err(|e| e.to_string())
+    hidden(Command::new("explorer")).arg(path).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
 pub fn reveal(path: &Path) -> Result<(), String> {
@@ -268,11 +290,16 @@ pub fn reveal(path: &Path) -> Result<(), String> {
         }
         return Err(format!("Не найдено: {}", path.display()));
     }
-    Command::new("explorer").arg(format!("/select,{}", path.display())).spawn().map(|_| ()).map_err(|e| e.to_string())
+    hidden(Command::new("explorer"))
+        .arg(format!("/select,{}", path.display()))
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
 pub fn open_terminal(dir: &Path) -> Result<(), String> {
     std::fs::create_dir_all(dir).ok();
+    // The terminal must be visible, so this one is spawned normally on purpose.
     let wt = Command::new("wt.exe").args(["-d", &dir.to_string_lossy()]).spawn();
     match wt {
         Ok(_) => Ok(()),

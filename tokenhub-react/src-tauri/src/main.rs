@@ -72,6 +72,9 @@ fn main() {
             commands::get_usage,
             commands::reset_stats,
             commands::get_events,
+            commands::check_updates,
+            commands::install_update,
+            commands::check_latency,
             // Proxy
             commands::get_proxy_status,
             commands::start_proxy,
