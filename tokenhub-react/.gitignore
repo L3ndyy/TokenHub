@@ -1,0 +1,13 @@
+# Node
+node_modules/
+dist/
+
+# Rust / Tauri
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# Screenshots and local junk
+*.png
+!src-tauri/icons/*.png
+rustup-init.exe
+tmp.*
