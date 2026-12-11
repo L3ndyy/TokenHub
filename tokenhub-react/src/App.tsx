@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { AnimatePresence } from 'framer-motion';
 import { AppLayout } from '@/components/layout/app-layout';
 import { HomeView } from '@/views/home';
 import { ProfileView } from '@/views/profile';
@@ -65,16 +64,13 @@ export function App() {
 
   return (
     <ToastProvider>
-      <AnimatePresence mode="wait">
-        <div
-          key={currentView}
-          className="min-h-screen animate-fade-in"
-        >
-          <AppLayout currentView={currentView} onNavigate={(id: string) => setCurrentView(id as ViewId)}>
-            <ViewComponent onNavigate={(id: string) => setCurrentView(id as ViewId)} />
-          </AppLayout>
+      {/* The layout lives outside the keyed view: switching tabs must not remount the
+          sidebar or the header, or every switch re-runs their data fetches. */}
+      <AppLayout currentView={currentView} onNavigate={(id: string) => setCurrentView(id as ViewId)}>
+        <div key={currentView} className="animate-fade-in">
+          <ViewComponent onNavigate={(id: string) => setCurrentView(id as ViewId)} />
         </div>
-      </AnimatePresence>
+      </AppLayout>
     </ToastProvider>
   );
 }
