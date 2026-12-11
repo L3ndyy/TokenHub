@@ -38,6 +38,7 @@ pub fn update_settings(app: State<'_, SharedApp>, updates: Value) -> Result<Sett
 #[serde(rename_all = "camelCase")]
 pub struct AppInfo {
     pub version: String,
+    pub app_name: String,
     pub data_dir: String,
     pub config_path: Option<String>,
     pub memory_file: String,
@@ -55,6 +56,7 @@ pub async fn get_app_info(app: State<'_, SharedApp>) -> Result<AppInfo, String> 
     let settings = app.settings.read().unwrap();
     Ok(AppInfo {
         version: env!("CARGO_PKG_VERSION").to_string(),
+        app_name: "TokenHub Preview".to_string(),
         data_dir: app.dir.to_string_lossy().to_string(),
         config_path: opencode::config_path().map(|p| p.to_string_lossy().to_string()),
         memory_file: memory::file_path(&app.dir).to_string_lossy().to_string(),
@@ -65,6 +67,28 @@ pub async fn get_app_info(app: State<'_, SharedApp>) -> Result<AppInfo, String> 
         plan_expires_at: settings.access_seen_until.clone(),
         proxy_token_set: !settings.proxy_token.is_empty(),
     })
+}
+
+/* --------------------------------- updates --------------------------------- */
+
+#[tauri::command]
+pub async fn check_updates(app: State<'_, SharedApp>) -> Result<crate::updates::UpdateInfo, String> {
+    let handle = app.inner().clone();
+    crate::updates::check(&handle).await
+}
+
+#[tauri::command]
+pub async fn install_update(app: State<'_, SharedApp>) -> Result<String, String> {
+    let handle = app.inner().clone();
+    crate::updates::install(&handle).await
+}
+
+/* --------------------------------- latency --------------------------------- */
+
+#[tauri::command]
+pub async fn check_latency(app: State<'_, SharedApp>) -> Result<Vec<probes::LatencyResult>, String> {
+    let handle = app.inner().clone();
+    Ok(probes::latency(&handle).await)
 }
 
 /* ---------------------------------- proxy ---------------------------------- */

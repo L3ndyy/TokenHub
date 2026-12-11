@@ -3,7 +3,7 @@
 import { motion, AnimatePresence } from 'framer-motion';
 import { useEffect, useState } from 'react';
 import { clsx } from 'clsx';
-import { Menu, Sun, Moon, Monitor, Bell, ChevronDown, LogOut, User, Minus, Square, X } from 'lucide-react';
+import { PanelLeft, Sun, Moon, Monitor, Bell, ChevronDown, LogOut, User, Minus, Square, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useTheme } from '@/components/providers/theme-provider';
 import { useToast } from '@/components/ui/toaster';
@@ -25,10 +25,11 @@ async function winAction(action: WinAction) {
   }
 }
 
-function initialsOf(label: string): string {
+/** One letter for the avatar circle — «Никита — домашний ПК» → «Н». */
+function oneLetter(label: string): string {
   const parts = (label || '').trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'TH';
-  return parts.slice(0, 2).map((part) => part.charAt(0).toUpperCase()).join('');
+  if (parts.length === 0) return 'Т';
+  return parts[0].charAt(0).toUpperCase();
 }
 
 interface HeaderProps {
@@ -93,21 +94,18 @@ export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, title, 
       onDoubleClick={() => winAction('toggleMaximize')}
       className={clsx(
         'fixed top-0 right-0 h-14 chrome hairline-b',
-        'flex items-center justify-between px-4 z-30 transition-all duration-300',
-        sidebarCollapsed ? 'left-16' : 'left-64'
+        'flex items-center justify-between px-4 z-30 transition-[left] duration-300',
+        sidebarCollapsed ? 'md:left-16' : 'md:left-64'
       )}
     >
       <div className="flex items-center gap-4" data-tauri-drag-region>
         <button
-          onClick={onMenuClick}
-          className={clsx(
-            'p-2 rounded-lg text-[var(--text-2)] hover:bg-[var(--card-hover)] hover:text-[var(--text)]',
-            'transition-colors duration-150 btn-active',
-            'lg:hidden'
-          )}
-          aria-label="Меню"
+          onClick={onToggleSidebar}
+          className="p-2 rounded-lg text-[var(--text-2)] hover:bg-[var(--card-hover)] hover:text-[var(--text)] transition-colors duration-150 press"
+          aria-label={sidebarCollapsed ? 'Развернуть панель' : 'Свернуть панель'}
+          title={sidebarCollapsed ? 'Развернуть панель' : 'Свернуть панель'}
         >
-          <Menu className="size-[18px]" strokeWidth={1.5} />
+          <PanelLeft className="size-[18px]" strokeWidth={1.5} />
         </button>
 
         <div className="hidden sm:block flex-1 self-stretch" data-tauri-drag-region />
@@ -218,8 +216,8 @@ export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, title, 
             className="flex items-center gap-2 p-1.5 rounded-lg hover:bg-[var(--card-hover)] transition-colors"
             aria-expanded={openMenu === 'profile'}
           >
-            <div className="w-8 h-8 rounded-lg bg-[var(--accent)] flex items-center justify-center">
-              <span className="text-white font-semibold text-xs tracking-wide">{initialsOf(label)}</span>
+            <div className="w-8 h-8 rounded-full bg-[var(--accent)] flex items-center justify-center">
+              <span className="text-white font-semibold text-sm">{oneLetter(label)}</span>
             </div>
             <div className="hidden md:block text-left">
               <p className="text-sm font-medium">{label}</p>

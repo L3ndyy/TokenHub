@@ -1,13 +1,31 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
 import { cn } from '@/lib/utils';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Wifi, WifiOff, RotateCcw } from 'lucide-react';
 import { useToast } from '@/components/ui/toaster';
-import { checkProxy, startProxy, stopProxy, updateSettings, type CheckResult, type SettingsView } from '@/lib/api';
+import { checkProxy, startProxy, stopProxy, updateSettings, isTauri, type CheckResult, type SettingsView } from '@/lib/api';
 import { useProxyStatus, useSettings } from '@/lib/hooks';
+
+/** Latency is measured here: api.ts is owned by another task. */
+async function invokeLocal<T>(name: string): Promise<T> {
+  if (!isTauri()) throw new Error('Приложение запущено вне Tauri');
+  return await invoke<T>(name);
+}
+
+/** Names come from the backend: «Подключение», «Панель», «Прямой апстрим». */
+interface LatencyEntry {
+  name: string;
+  ms: number;
+  ok: boolean;
+}
+
+function formatMs(value: number): string {
+  return new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).format(value);
+}
 
 /** Nothing local ever reaches the screen — no address, no port. */
 function sanitize(value: string): string {
@@ -32,6 +50,7 @@ function statusWord(status: string): string {
 export function NetworkView() {
   const [checking, setChecking] = useState(false);
   const [results, setResults] = useState<CheckResult[] | null>(null);
+  const [latency, setLatency] = useState<LatencyEntry[] | null>(null);
   const [lastCheck, setLastCheck] = useState<string | null>(null);
   const [settings, setSettings] = useState<SettingsView | null>(null);
   const { addToast } = useToast();
@@ -53,8 +72,12 @@ export function NetworkView() {
     setChecking(true);
     addToast({ title: 'Запускаю проверки', type: 'info' });
     try {
-      const next = await checkProxy();
+      const [next, latencies] = await Promise.all([
+        checkProxy(),
+        invokeLocal<LatencyEntry[]>('check_latency').catch(() => null),
+      ]);
       setResults(next);
+      if (latencies) setLatency(latencies);
       setLastCheck(new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }));
       const failed = next.filter((r) => r.status === 'error').length;
       if (focus) {
@@ -159,6 +182,33 @@ export function NetworkView() {
         <div className="mb-4 flex items-baseline justify-between gap-4">
           <h3 className="engrave text-[13px] font-medium text-[var(--text-2)]">Проверки</h3>
           {lastCheck && <span className="mono text-xs text-[var(--muted)]">последний запуск {lastCheck}</span>}
+        </div>
+
+        <div className="mb-6">
+          <h4 className="engrave mb-2 text-[13px] font-medium text-[var(--text-2)]">Задержка</h4>
+          <div className="space-y-2">
+            {latency && latency.map((item) => (
+              <div
+                key={item.name}
+                className="flex items-center justify-between gap-4 rounded-lg border border-[var(--hairline)] px-3 py-2"
+              >
+                <span className="inline-flex items-center gap-2 text-[13px]">
+                  <span
+                    className={cn('led size-2 shrink-0 rounded-full', item.ok ? 'bg-[var(--ok)]' : 'bg-[var(--danger)]')}
+                    aria-hidden
+                  />
+                  {item.name}
+                </span>
+                <span className="mono text-[13px] tabular-nums text-[var(--text-2)]">{formatMs(item.ms)} мс</span>
+              </div>
+            ))}
+
+            {!latency && (
+              <p className="text-xs text-[var(--muted)]">
+                {checking ? 'Измеряю задержку…' : 'Задержка ещё не измерялась'}
+              </p>
+            )}
+          </div>
         </div>
 
         <div className="mb-6 flex flex-wrap gap-2">

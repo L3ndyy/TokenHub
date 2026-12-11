@@ -97,7 +97,7 @@ export function Sidebar({ currentView, onNavigate, collapsed }: {
         {/* Logo */}
         <div
           className={clsx(
-            'flex items-center justify-center h-16 hairline-b knurl',
+            'flex items-center justify-center h-14 hairline-b knurl',
             'transition-colors duration-150'
           )}
         >
