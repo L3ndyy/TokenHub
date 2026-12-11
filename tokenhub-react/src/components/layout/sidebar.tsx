@@ -215,7 +215,7 @@ export function Sidebar({ currentView, onNavigate, collapsed }: {
               className="space-y-2"
             >
               <div className="flex items-center justify-between text-xs text-[var(--muted)]">
-                <span>v1.13.8</span>
+                <span>v1.13.9</span>
                 <span className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[var(--ok-bg)] text-[var(--ok)] border border-[var(--ok-bd)]">
                   <span className="relative w-1.5 h-1.5 rounded-full bg-[var(--ok)]" />
                   подключено

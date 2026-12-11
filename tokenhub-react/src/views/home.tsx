@@ -115,7 +115,7 @@ export function HomeView() {
               whileTap={{ scale: 0.98 }}
               onClick={() => handleAction(action)}
               className={clsx(
-                'relative p-4 rounded-xl border transition-all',
+                'relative p-4 rounded-xl border transition-all elev',
                 'text-left group',
                 action.variant === 'default'
                   ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--accent)]'
@@ -141,7 +141,7 @@ export function HomeView() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: i * 0.1, duration: 0.4 }}
-            className={clsx('p-4 rounded-xl bg-[var(--card)] border border-[var(--border)]')}
+            className={clsx('p-4 rounded-xl bg-[var(--card)] border border-[var(--border)] elev')}
           >
             <div className="flex items-center justify-between mb-2">
               <stat.icon className={clsx('size-5', stat.color)} />
@@ -154,7 +154,7 @@ export function HomeView() {
       </div>
 
       {/* Charts and models */}
-      <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
+      <div className="grid gap-6 lg:grid-cols-[1fr_340px] xl:grid-cols-[1fr_380px] items-start">
         <Card>
           <div className="flex items-center justify-between mb-4">
             <h3 className="font-medium">Динамика токенов за 30 дней</h3>
@@ -209,12 +209,13 @@ export function HomeView() {
                     D
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="font-medium">{model.name}</p>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <p className="font-medium">{model.name}</p>
+                      {model.selected && <Badge variant="default" className="text-[10px] px-1.5 py-0">выбрана</Badge>}
+                    </div>
                     <p className="text-sm text-[var(--muted)] mt-0.5">{model.desc}</p>
                   </div>
-                  {model.selected ? (
-                    <Badge variant="default" className="mt-1">выбрана</Badge>
-                  ) : (
+                  {!model.selected && (
                     <span className="mt-1 shrink-0 text-xs font-medium text-[var(--accent)] px-2.5 py-1.5 rounded-md bg-[var(--accent-soft)]">Выбрать</span>
                   )}
                 </div>

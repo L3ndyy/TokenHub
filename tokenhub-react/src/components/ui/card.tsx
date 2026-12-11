@@ -14,9 +14,8 @@ export function Card({ children, className, padding = 'md' }: CardProps) {
   return (
     <div
       className={clsx(
-        'rounded-xl border bg-[var(--card)] border-[var(--border)]',
+        'rounded-xl border bg-[var(--card)] border-[var(--border)] elev',
         'transition-shadow duration-200',
-        'hover:shadow-[var(--shadow-2)]',
         padding === 'none' && 'p-0',
         padding === 'sm' && 'p-3',
         padding === 'md' && 'p-6',
