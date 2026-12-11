@@ -22,17 +22,20 @@ import {
   Wrench,
   FolderOpen,
 } from 'lucide-react';
+import { useToast } from '@/components/ui/toaster';
+import { getEvents } from '@/lib/api';
+import { useAppInfo, useKeys, useProxyStatus, useSkills } from '@/lib/hooks';
 
 const NAV_ITEMS: NavItem[] = [
   { id: 'home', label: 'Главная', icon: Home },
-  { id: 'skills', label: 'Скиллы', icon: Brain, badge: 3, badgeLabel: 'новых' },
+  { id: 'skills', label: 'Скиллы', icon: Brain },
   { id: 'profile', label: 'Профиль', icon: Database },
   { id: 'settings', label: 'Настройки', icon: Settings },
 ];
 
 const ADVANCED_ITEMS: NavItem[] = [
   { id: 'network', label: 'Подключение', icon: Wifi },
-  { id: 'keys', label: 'Резервные ключи', icon: Key, badge: 2, badgeLabel: 'с ошибкой' },
+  { id: 'keys', label: 'Резервные ключи', icon: Key },
   { id: 'memory', label: 'Память ассистента', icon: HardDrive },
   { id: 'launch', label: 'Быстрый запуск', icon: Zap },
 ];
@@ -44,15 +47,46 @@ export function Sidebar({ currentView, onNavigate, collapsed }: {
 }) {
   const [hovered, setHovered] = useState<string | null>(null);
   const [expandedGroups, setExpandedGroups] = useState({ main: true, advanced: true });
+  const { addToast } = useToast();
+
+  const skillsState = useSkills();
+  const keysState = useKeys();
+  const proxyState = useProxyStatus();
+  const infoState = useAppInfo();
+
+  const newSkills = (skillsState.data ?? []).filter((skill) => skill.isNew && !skill.installed).length;
+  const failingKeys = (keysState.data ?? []).filter((key) => key.invalid || key.failures > 0).length;
+  const connected = proxyState.data?.running ?? false;
+  const version = infoState.data?.version ?? '—';
+
+  const badges: Record<string, Partial<NavItem>> = {
+    skills: newSkills > 0 ? { badge: newSkills, badgeLabel: 'новых' } : {},
+    keys: failingKeys > 0 ? { badge: failingKeys, badgeLabel: 'с ошибкой' } : {},
+  };
+
+  const withBadge = (item: NavItem): NavItem => ({ ...item, ...badges[item.id] });
 
   const handleNavClick = (id: string) => {
     onNavigate(id);
   };
 
+  const handleNotifications = async () => {
+    try {
+      const events = await getEvents();
+      if (events.length === 0) {
+        addToast({ title: 'Уведомлений нет', type: 'info' });
+        return;
+      }
+      events.slice(0, 5).forEach((event) => addToast({ title: event.text, type: 'info' }));
+    } catch (err) {
+      addToast({ title: 'Не удалось получить уведомления', description: (err as Error).message, type: 'error' });
+    }
+  };
+
   return (
     <aside
       className={clsx(
-        'fixed left-0 top-0 h-screen bg-[var(--rail)] border-r border-[var(--border)]',
+        'fixed left-0 top-0 h-screen rail hairline-r',
         'transition-all duration-300 ease-out z-40',
         collapsed ? 'w-16' : 'w-64'
       )}
@@ -102,8 +136,8 @@ export function Sidebar({ currentView, onNavigate, collapsed }: {
                 <button
                   onClick={() => setExpandedGroups(g => ({ ...g, main: !g.main }))}
                   className={clsx(
-                    'w-full flex items-center justify-between px-3 py-2 text-xs font-medium',
-                    'text-[var(--muted)] hover:text-[var(--text)] transition-colors'
+                    'w-full flex items-center justify-between px-3 py-2 text-[11px] font-semibold emboss uppercase',
+                    'tracking-[0.06em] hover:text-[var(--text)] transition-colors'
                   )}
                   aria-expanded={expandedGroups.main}
                 >
@@ -129,7 +163,7 @@ export function Sidebar({ currentView, onNavigate, collapsed }: {
                   {NAV_ITEMS.map((item) => (
                     <NavItemComponent
                       key={item.id}
-                      item={item}
+                      item={withBadge(item)}
                       active={currentView === item.id}
                       collapsed={collapsed}
                       onClick={handleNavClick}
@@ -161,8 +195,8 @@ export function Sidebar({ currentView, onNavigate, collapsed }: {
                 <button
                   onClick={() => setExpandedGroups(g => ({ ...g, advanced: !g.advanced }))}
                   className={clsx(
-                    'w-full flex items-center justify-between px-3 py-2 text-xs font-medium',
-                    'text-[var(--muted)] hover:text-[var(--text)] transition-colors'
+                    'w-full flex items-center justify-between px-3 py-2 text-[11px] font-semibold emboss uppercase',
+                    'tracking-[0.06em] hover:text-[var(--text)] transition-colors'
                   )}
                   aria-expanded={expandedGroups.advanced}
                 >
@@ -188,7 +222,7 @@ export function Sidebar({ currentView, onNavigate, collapsed }: {
                   {ADVANCED_ITEMS.map((item) => (
                     <NavItemComponent
                       key={item.id}
-                      item={item}
+                      item={withBadge(item)}
                       active={currentView === item.id}
                       collapsed={collapsed}
                       onClick={handleNavClick}
@@ -215,14 +249,22 @@ export function Sidebar({ currentView, onNavigate, collapsed }: {
               className="space-y-2"
             >
               <div className="flex items-center justify-between text-xs text-[var(--muted)]">
-                <span>v1.13.9</span>
-                <span className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[var(--ok-bg)] text-[var(--ok)] border border-[var(--ok-bd)]">
-                  <span className="relative w-1.5 h-1.5 rounded-full bg-[var(--ok)]" />
-                  подключено
+                <span>v{version}</span>
+                <span className={clsx(
+                  'flex items-center gap-1.5 px-2 py-0.5 rounded-full border',
+                  connected
+                    ? 'bg-[var(--ok-bg)] text-[var(--ok)] border-[var(--ok-bd)]'
+                    : 'bg-[var(--danger-bg)] text-[var(--danger)] border-[var(--danger-bd)]'
+                )}>
+                  <span className={clsx('relative w-1.5 h-1.5 rounded-full', connected ? 'bg-[var(--ok)]' : 'bg-[var(--danger)]')} />
+                  {connected ? 'подключено' : 'не подключено'}
                 </span>
               </div>
               <div className="flex items-center gap-2 text-xs text-[var(--muted)]">
-                <button className="flex items-center gap-1.5 p-2 rounded-lg hover:bg-[var(--card-hover)] transition-colors w-full">
+                <button
+                  onClick={handleNotifications}
+                  className="flex items-center gap-1.5 p-2 rounded-lg hover:bg-[var(--card-hover)] transition-colors w-full"
+                >
                   <Bell className="size-4" />
                   <span>Уведомления</span>
                 </button>
@@ -231,9 +273,20 @@ export function Sidebar({ currentView, onNavigate, collapsed }: {
           )}
           {collapsed && (
             <div className="flex flex-col items-center gap-2">
-              <span className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[var(--ok-bg)] text-[var(--ok)] border border-[var(--ok-bd)]">
-                <span className="relative w-1.5 h-1.5 rounded-full bg-[var(--ok)]" />
-              </span>
+              <button
+                onClick={handleNotifications}
+                className="flex items-center gap-1.5 px-2 py-0.5 rounded-full hover:bg-[var(--card-hover)] transition-colors"
+                aria-label="Уведомления"
+              >
+                <span className={clsx(
+                  'flex items-center px-2 py-0.5 rounded-full border',
+                  connected
+                    ? 'bg-[var(--ok-bg)] text-[var(--ok)] border-[var(--ok-bd)]'
+                    : 'bg-[var(--danger-bg)] text-[var(--danger)] border-[var(--danger-bd)]'
+                )}>
+                  <span className={clsx('relative w-1.5 h-1.5 rounded-full', connected ? 'bg-[var(--ok)]' : 'bg-[var(--danger)]')} />
+                </span>
+              </button>
             </div>
           )}
         </div>
@@ -269,9 +322,9 @@ function NavItemComponent({ item, active, collapsed, onClick }: {
             'relative mx-auto flex items-center justify-center w-10 h-10 rounded-lg',
             'transition-all duration-200 ease-out',
             active
-              ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+              ? 'bg-[var(--accent-soft)] text-[var(--accent)] [box-shadow:inset_0_1px_0_rgba(255,255,255,.07),0_1px_3px_rgba(0,0,0,.45)] lit'
               : 'text-[var(--text-2)] hover:bg-[var(--card-hover)] hover:text-[var(--text)]',
-            'btn-active'
+            'press'
           )}
           aria-label={item.label}
           aria-current={active ? 'page' : undefined}
@@ -300,9 +353,9 @@ function NavItemComponent({ item, active, collapsed, onClick }: {
           'w-full flex items-center gap-3 px-3 py-2.5 rounded-lg',
           'transition-all duration-200 ease-out',
           active
-            ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+            ? 'bg-[var(--accent-soft)] text-[var(--accent)] [box-shadow:inset_0_1px_0_rgba(255,255,255,.07),0_1px_3px_rgba(0,0,0,.45)] lit'
             : 'text-[var(--text-2)] hover:bg-[var(--card-hover)] hover:text-[var(--text)]',
-          'btn-active'
+          'press'
         )}
         aria-current={active ? 'page' : undefined}
       >

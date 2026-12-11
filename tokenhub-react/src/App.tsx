@@ -12,6 +12,12 @@ import { NetworkView } from '@/views/network';
 import { LaunchView } from '@/views/launch';
 import { SettingsView } from '@/views/settings';
 import { ToastProvider } from '@/components/ui/toaster';
+import { applyAccent } from '@/lib/api';
+import { useSettings } from '@/lib/hooks';
+
+interface ViewProps {
+  onNavigate?: (id: string) => void;
+}
 
 const VIEWS = {
   home: HomeView,
@@ -22,13 +28,18 @@ const VIEWS = {
   network: NetworkView,
   launch: LaunchView,
   settings: SettingsView,
-} as const;
+} satisfies Record<string, React.ComponentType<ViewProps>>;
 
 type ViewId = keyof typeof VIEWS;
 
 export function App() {
   const [currentView, setCurrentView] = useState<ViewId>('home');
   const [mounted, setMounted] = useState(false);
+  const settingsState = useSettings();
+
+  useEffect(() => {
+    applyAccent(settingsState.data?.accent);
+  }, [settingsState.data]);
 
   useEffect(() => {
     setMounted(true);
@@ -60,7 +71,7 @@ export function App() {
           className="min-h-screen animate-fade-in"
         >
           <AppLayout currentView={currentView} onNavigate={(id: string) => setCurrentView(id as ViewId)}>
-            <ViewComponent />
+            <ViewComponent onNavigate={(id: string) => setCurrentView(id as ViewId)} />
           </AppLayout>
         </div>
       </AnimatePresence>

@@ -42,6 +42,19 @@
   --shadow-2: 0 10px 30px rgba(0,0,0,.35);
   --shadow-3: 0 28px 80px rgba(0,0,0,.5);
 
+  /* Skeuomorphic materials: every raised surface carries a top highlight and a bottom shade,
+     every sunken surface the opposite. */
+  --plate-top: rgba(255, 255, 255, 0.055);
+  --plate-bottom: rgba(0, 0, 0, 0.34);
+  --hairline: rgba(255, 255, 255, 0.07);
+  --rail-bg: linear-gradient(180deg, #1c222c 0%, #14181f 55%, #11141b 100%);
+  --plate-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0) 42%);
+  --raise-shadow: inset 0 1px 0 var(--plate-top), 0 1px 1px rgba(0, 0, 0, 0.5), 0 10px 24px rgba(0, 0, 0, 0.26);
+  --raise-shadow-hover: inset 0 1px 0 var(--plate-top), 0 2px 3px rgba(0, 0, 0, 0.5), 0 16px 34px rgba(0, 0, 0, 0.34);
+  --well-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.55), inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+  --knob-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 2px 5px rgba(0, 0, 0, 0.55);
+  --chrome-bg: rgba(18, 21, 28, 0.72);
+
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease: cubic-bezier(0.4, 0, 0.2, 1);
 
@@ -82,6 +95,18 @@
   --shadow-1: 0 1px 2px rgba(16,24,40,.06), 0 10px 24px rgba(16,24,40,.07);
   --shadow-2: 0 10px 30px rgba(16,24,40,.10);
   --shadow-3: 0 28px 80px rgba(16,24,40,.16);
+
+  /* Aluminium instead of graphite: same recipes, inverted values. */
+  --plate-top: rgba(255, 255, 255, 0.9);
+  --plate-bottom: rgba(16, 24, 40, 0.1);
+  --hairline: rgba(16, 24, 40, 0.07);
+  --rail-bg: linear-gradient(180deg, #f8f9fd 0%, #eff1f7 55%, #e9ecf4 100%);
+  --plate-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.9) 0%, rgba(255, 255, 255, 0) 42%);
+  --raise-shadow: inset 0 1px 0 var(--plate-top), 0 1px 1px rgba(16, 24, 40, 0.1), 0 8px 20px rgba(16, 24, 40, 0.07);
+  --raise-shadow-hover: inset 0 1px 0 var(--plate-top), 0 2px 4px rgba(16, 24, 40, 0.12), 0 14px 30px rgba(16, 24, 40, 0.1);
+  --well-shadow: inset 0 2px 4px rgba(16, 24, 40, 0.1), inset 0 -1px 0 rgba(255, 255, 255, 0.85);
+  --knob-shadow: inset 0 1px 0 #fff, 0 2px 4px rgba(16, 24, 40, 0.22);
+  --chrome-bg: rgba(255, 255, 255, 0.72);
 
   color-scheme: light;
 }
@@ -126,10 +151,86 @@ a:hover { text-decoration: underline; }
 }
 
 .elev {
-  box-shadow: var(--shadow-1);
+  box-shadow: var(--raise-shadow);
 }
 .elev:hover {
-  box-shadow: var(--shadow-2);
+  box-shadow: var(--raise-shadow-hover);
+}
+
+/* ---------------------------- materials (skeuomorphic) --------------------------- */
+
+/* Raised container: a plate with a lit top edge and a dark bottom shade. */
+.plate {
+  background-color: var(--card);
+  background-image: var(--plate-bg);
+  border: 1px solid var(--border);
+  box-shadow: var(--raise-shadow);
+}
+.plate-hover:hover {
+  box-shadow: var(--raise-shadow-hover);
+}
+
+/* Sunken input surface: dark at the top, lit at the bottom. */
+.well {
+  background-color: color-mix(in srgb, var(--card) 72%, #000 28%);
+  box-shadow: var(--well-shadow);
+  border: 1px solid color-mix(in srgb, var(--border) 80%, #000 20%);
+}
+[data-theme="light"] .well {
+  background-color: #eef0f6;
+}
+
+/* Structural rail: sidebar and title bar. */
+.rail {
+  background-image: var(--rail-bg);
+}
+.hairline-b {
+  border-bottom: 1px solid var(--hairline);
+}
+.hairline-r {
+  border-right: 1px solid var(--hairline);
+}
+
+/* Translucent chrome that content scrolls under. */
+.chrome {
+  background: var(--chrome-bg);
+  backdrop-filter: blur(20px) saturate(160%);
+}
+
+/* Engraved section header in the rail. */
+.emboss {
+  color: var(--muted);
+  text-shadow: 0 1px 0 var(--plate-top);
+}
+
+/* Tactile press: sinks 1px on pointer-down (feedback starts at press, not release). */
+.press:active {
+  transform: translateY(1px) scale(0.99);
+  box-shadow: var(--well-shadow);
+  transition-duration: 90ms;
+}
+
+/* Physical knob: lit on top, cast shadow underneath. */
+.knob {
+  box-shadow: var(--knob-shadow);
+}
+
+/* The single indicator light: only for live/active elements. */
+.lit {
+  box-shadow: 0 0 0 1px var(--accent-ring), 0 6px 18px -6px var(--accent-ring);
+}
+
+/* Fade where content passes under the floating chrome. */
+.scroll-edge-top {
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 14px);
+  mask-image: linear-gradient(180deg, transparent 0, #000 14px);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .chrome {
+    background: var(--bg-subtle);
+    backdrop-filter: none;
+  }
 }
 
 ::selection {

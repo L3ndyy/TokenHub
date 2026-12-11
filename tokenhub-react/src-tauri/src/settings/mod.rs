@@ -1,100 +1,354 @@
+//! Application settings — byte-compatible with the WPF app's `%APPDATA%\TokenHub\settings.json`
+//! (PascalCase object, secrets DPAPI-protected with the `enc:v1:` prefix).
+
+use crate::dpapi;
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, State};
-use crate::save_json;
-use std::sync::Mutex;
+use serde_json::Value;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+pub const SETTINGS_FILE: &str = "settings.json";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct ApiKeyEntry {
+    pub id: String,
+    pub provider: String,
+    pub key: String,
+    pub label: String,
+    pub enabled: bool,
+    pub panel_id: Option<String>,
+    pub panel_daily_limit: i32,
+    pub panel_models: String,
+    pub panel_expires_at: Option<String>,
+    pub invalid: bool,
+    pub blocked_models: Vec<String>,
+    pub exhausted_until_utc: Option<String>,
+    pub last_status: String,
+    pub last_check_utc: Option<String>,
+}
+
+impl Default for ApiKeyEntry {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            provider: "tokenharbor".into(),
+            key: String::new(),
+            label: String::new(),
+            enabled: true,
+            panel_id: None,
+            panel_daily_limit: 0,
+            panel_models: String::new(),
+            panel_expires_at: None,
+            invalid: false,
+            blocked_models: Vec::new(),
+            exhausted_until_utc: None,
+            last_status: "не проверен".into(),
+            last_check_utc: None,
+        }
+    }
+}
+
+impl ApiKeyEntry {
+    /// Managed keys come from the panel and are identified by PanelId.
+    pub fn managed(&self) -> bool {
+        self.panel_id.as_deref().map(|s| !s.is_empty()).unwrap_or(false)
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct ProjectProfile {
+    pub path: String,
+    pub model: String,
+}
+
+impl Default for ProjectProfile {
+    fn default() -> Self {
+        Self { path: String::new(), model: String::new() }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
 pub struct AppSettings {
-    pub version: String,
     pub theme: String,
     pub accent: String,
-    pub compact_mode: bool,
     pub autostart: bool,
-    pub start_minimized: bool,
+    pub proxy_base: String,
+    pub proxy_secret: String,
+    pub upstream: String,
+    pub access_key: String,
+    pub access_label: String,
+    pub access_since: Option<String>,
+    pub access_seen_until: Option<String>,
+    pub last_update_check_utc: Option<String>,
+    pub panel_blocked: bool,
+    pub keys: Vec<ApiKeyEntry>,
+    pub profiles: Vec<ProjectProfile>,
+    pub favorite_skills: Vec<String>,
+    pub compact_mode: bool,
+    pub use_pool: bool,
     pub auto_failover: bool,
+    pub cooldown_minutes: i32,
     pub key_strategy: String,
-    pub cooldown_minutes: u32,
-    pub free_only: bool,
-    pub default_model: String,
+    pub start_minimized: bool,
     pub notify_events: bool,
     pub notify_messages: bool,
     pub notify_updates: bool,
-    pub use_pool: bool,
-    pub local_port: u16,
-    pub proxy_base: String,
-    pub proxy_secret: String,
-    pub access_key: String,
-    pub access_label: String,
-    pub keys: Vec<String>,
+    pub notifications_sent: HashMap<String, String>,
+    pub first_run_done: bool,
+    pub intro_seen: bool,
+    pub proxy_token: String,
+    pub free_only: bool,
+    pub default_model: String,
+    pub keys_sort: String,
+    pub window_left: Option<f64>,
+    pub window_top: Option<f64>,
+    pub window_width: f64,
+    pub window_height: f64,
+    pub window_maximized: bool,
+    pub local_port: i32,
+    pub pool_reset_utc: Option<String>,
 }
 
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
-            version: "1.13.8".to_string(),
-            theme: "system".to_string(),
-            accent: "#8b5cf6".to_string(),
-            compact_mode: false,
+            theme: "system".into(),
+            accent: "#FF8B5CF6".into(),
             autostart: false,
-            start_minimized: false,
+            proxy_base: String::new(),
+            proxy_secret: String::new(),
+            upstream: "https://tokenharbor.ai".into(),
+            access_key: String::new(),
+            access_label: String::new(),
+            access_since: None,
+            access_seen_until: None,
+            last_update_check_utc: None,
+            panel_blocked: false,
+            keys: Vec::new(),
+            profiles: Vec::new(),
+            favorite_skills: Vec::new(),
+            compact_mode: false,
+            use_pool: false,
             auto_failover: true,
-            key_strategy: "ordered".to_string(),
             cooldown_minutes: 30,
-            free_only: true,
-            default_model: "deepseek-v4.1-flash:free".to_string(),
+            key_strategy: "ordered".into(),
+            start_minimized: false,
             notify_events: true,
             notify_messages: true,
             notify_updates: true,
-            use_pool: true,
+            notifications_sent: HashMap::new(),
+            first_run_done: false,
+            intro_seen: false,
+            proxy_token: String::new(),
+            free_only: true,
+            default_model: "tokenharbor/deepseek-v4.1-flash:free".into(),
+            keys_sort: "manual".into(),
+            window_left: None,
+            window_top: None,
+            window_width: 1040.0,
+            window_height: 660.0,
+            window_maximized: false,
             local_port: 8477,
-            proxy_base: "https://relay.postroenie.online".to_string(),
-            proxy_secret: String::new(),
-            access_key: String::new(),
-            access_label: String::new(),
-            keys: vec![],
+            pool_reset_utc: None,
         }
     }
 }
-
-const SETTINGS_FILE: &str = "settings.json";
 
 impl AppSettings {
-    pub fn load(_app_handle: &AppHandle) -> Self {
-        let path = crate::data_dir().join(SETTINGS_FILE);
-        if let Ok(content) = std::fs::read_to_string(&path) {
-            if let Ok(s) = serde_json::from_str::<AppSettings>(&content) {
-                return s;
-            }
-            if let Ok(list) = serde_json::from_str::<Vec<AppSettings>>(&content) {
-                if let Some(s) = list.into_iter().next() {
-                    return s;
+    pub fn load(path: &Path) -> Self {
+        let mut settings: AppSettings = std::fs::read_to_string(path)
+            .ok()
+            .and_then(|raw| serde_json::from_str(&raw).ok())
+            .unwrap_or_default();
+        settings.decrypt();
+        settings
+    }
+
+    /// DPAPI-protected fields: keeps the in-memory copy plain.
+    fn decrypt(&mut self) {
+        for (stored, target) in [
+            (self.proxy_base.clone(), &mut self.proxy_base),
+            (self.proxy_secret.clone(), &mut self.proxy_secret),
+            (self.access_key.clone(), &mut self.access_key),
+        ] {
+            // Unreadable ciphertext (another machine) blanks the field, like the WPF app.
+            *target = match dpapi::unprotect(&stored) {
+                Some(plain) => plain,
+                None => String::new(),
+            };
+        }
+        for key in &mut self.keys {
+            let stored = key.key.clone();
+            key.key = dpapi::unprotect(&stored).unwrap_or_default();
+        }
+    }
+
+    fn encrypted(mut self: AppSettings) -> AppSettings {
+        self.proxy_base = dpapi::protect(&self.proxy_base);
+        self.proxy_secret = dpapi::protect(&self.proxy_secret);
+        self.access_key = dpapi::protect(&self.access_key);
+        for key in &mut self.keys {
+            key.key = dpapi::protect(&key.key);
+        }
+        self
+    }
+
+    /// Atomic-ish save: temp file, then replace with a `.bak` of the previous good file.
+    pub fn save(&self, path: &Path) -> Result<(), String> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        }
+        let tmp = path.with_extension("json.tmp");
+        let text = serde_json::to_string_pretty(&self.clone().encrypted()).map_err(|e| e.to_string())?;
+        std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
+        if path.exists() {
+            let bak = path.with_extension("json.bak");
+            let _ = std::fs::copy(path, &bak);
+        }
+        std::fs::rename(&tmp, path).map_err(|e| e.to_string())
+    }
+
+    /// Runtime pool token, created on first use (`thk_pool_` + 24 hex, like WPF).
+    pub fn ensure_proxy_token(&mut self) {
+        if self.proxy_token.trim().is_empty() {
+            use rand::Rng;
+            let mut rng = rand::thread_rng();
+            let hex: String = (0..24).map(|_| format!("{:x}", rng.gen_range(0..16u8))).collect();
+            self.proxy_token = format!("thk_pool_{hex}");
+        }
+    }
+
+    pub fn pool_key(&self, id: &str) -> Option<&ApiKeyEntry> {
+        self.keys.iter().find(|k| k.id == id)
+    }
+
+    /// `tokenharbor` / `nvidia`, from the explicit field or the key prefix.
+    pub fn normalize_provider(provider: &str, key: &str) -> String {
+        let trimmed = provider.trim().to_lowercase();
+        if !trimmed.is_empty() {
+            return trimmed;
+        }
+        if key.trim_start().starts_with("nvapi-") {
+            "nvidia".into()
+        } else {
+            "tokenharbor".into()
+        }
+    }
+
+    /// Merge a partial update (PascalCase keys, as the UI sends them).
+    pub fn apply_patch(&mut self, patch: &Value) -> Result<(), String> {
+        let Value::Object(map) = patch else {
+            return Err("Ожидался объект настроек.".into());
+        };
+        let mut current = serde_json::to_value(&self.clone()).map_err(|e| e.to_string())?;
+        if let Value::Object(target) = &mut current {
+            for (name, value) in map {
+                // Secrets are encrypted in the same object; never accept them from the UI.
+                if matches!(name.as_str(), "ProxyBase" | "ProxySecret" | "AccessKey" | "Keys" | "ProxyToken") {
+                    continue;
                 }
+                target.insert(name.clone(), value.clone());
             }
         }
-        Self::default()
-    }
-
-    pub fn save(&self, _app_handle: &AppHandle) -> Result<(), String> {
-        save_json("settings.json", &[self.clone()])?;
+        let merged: AppSettings = serde_json::from_value(current).map_err(|e| e.to_string())?;
+        let secrets = (self.proxy_base.clone(), self.proxy_secret.clone(), self.access_key.clone(), self.keys.clone(), self.proxy_token.clone());
+        *self = merged;
+        self.proxy_base = secrets.0;
+        self.proxy_secret = secrets.1;
+        self.access_key = secrets.2;
+        self.keys = secrets.3;
+        self.proxy_token = secrets.4;
         Ok(())
     }
-}
 
-#[tauri::command]
-pub async fn get_settings(settings: State<'_, Mutex<AppSettings>>) -> Result<AppSettings, String> {
-    Ok(settings.lock().unwrap().clone())
-}
-
-#[tauri::command]
-pub async fn update_settings(
-    settings: State<'_, Mutex<AppSettings>>,
-    app_handle: tauri::AppHandle,
-    updates: serde_json::Value,
-) -> Result<AppSettings, String> {
-    let mut s = settings.lock().unwrap();
-    if let Ok(new_settings) = serde_json::from_value(updates) {
-        *s = new_settings;
+    pub fn direct_base_url(&self) -> String {
+        let base = self.proxy_base.trim().trim_end_matches('/');
+        if base.is_empty() {
+            return format!("{}/v1", self.upstream.trim_end_matches('/'));
+        }
+        format!("{base}/{}/v1", self.proxy_secret)
     }
-    s.save(&app_handle)?;
-    Ok(s.clone())
+
+    pub fn local_base_url(&self) -> String {
+        self.local_base_url_port(self.local_port as u16)
+    }
+
+    /// Local pool URL for the port actually in use (the preferred port may be taken).
+    pub fn local_base_url_port(&self, port: u16) -> String {
+        format!("http://127.0.0.1:{port}/v1")
+    }
+
+    pub fn active_base_url(&self) -> String {
+        if self.use_pool {
+            self.local_base_url()
+        } else {
+            self.direct_base_url()
+        }
+    }
+}
+
+/// UI-safe view of the settings: no secret material leaves the backend.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingsView {
+    pub theme: String,
+    pub accent: String,
+    pub compact_mode: bool,
+    pub autostart: bool,
+    pub start_minimized: bool,
+    pub use_pool: bool,
+    pub auto_failover: bool,
+    pub cooldown_minutes: i32,
+    pub key_strategy: String,
+    pub keys_sort: String,
+    pub free_only: bool,
+    pub default_model: String,
+    pub notify_events: bool,
+    pub notify_messages: bool,
+    pub notify_updates: bool,
+    pub local_port: i32,
+    pub access_label: String,
+    pub panel_blocked: bool,
+    pub proxy_token_set: bool,
+    pub relay_configured: bool,
+    pub access_key_set: bool,
+    pub active_base_url: String,
+    pub upstream: String,
+}
+
+impl From<&AppSettings> for SettingsView {
+    fn from(s: &AppSettings) -> Self {
+        Self {
+            theme: s.theme.clone(),
+            accent: s.accent.clone(),
+            compact_mode: s.compact_mode,
+            autostart: s.autostart,
+            start_minimized: s.start_minimized,
+            use_pool: s.use_pool,
+            auto_failover: s.auto_failover,
+            cooldown_minutes: s.cooldown_minutes,
+            key_strategy: s.key_strategy.clone(),
+            keys_sort: s.keys_sort.clone(),
+            free_only: s.free_only,
+            default_model: s.default_model.clone(),
+            notify_events: s.notify_events,
+            notify_messages: s.notify_messages,
+            notify_updates: s.notify_updates,
+            local_port: s.local_port,
+            access_label: s.access_label.clone(),
+            panel_blocked: s.panel_blocked,
+            proxy_token_set: !s.proxy_token.is_empty(),
+            relay_configured: !s.proxy_base.trim().is_empty() && !s.proxy_secret.trim().is_empty(),
+            access_key_set: !s.access_key.trim().is_empty(),
+            active_base_url: s.active_base_url(),
+            upstream: s.upstream.clone(),
+        }
+    }
+}
+
+pub fn settings_path(app_dir: &Path) -> PathBuf {
+    app_dir.join(SETTINGS_FILE)
 }

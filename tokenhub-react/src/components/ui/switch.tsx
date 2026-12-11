@@ -21,17 +21,18 @@ export const Switch = forwardRef<HTMLButtonElement, SwitchProps>(
         onClick={() => !disabled && onCheckedChange(!checked)}
         disabled={disabled}
         className={cn(
-          'relative inline-flex h-6 w-11 items-center rounded-full transition-colors',
+          'relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-200 well',
           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)]',
           'disabled:opacity-50 disabled:pointer-events-none',
-          checked ? 'bg-[var(--accent)]' : 'bg-[var(--border)]',
+          checked && 'bg-[var(--accent)] [box-shadow:inset_0_1px_2px_rgba(0,0,0,.35),0_0_0_1px_var(--accent-ring)]',
           className
         )}
         {...props}
       >
         <span
           className={cn(
-            'inline-block h-4 w-4 transform rounded-full bg-white shadow',
+            'inline-block h-4 w-4 transform rounded-full knob',
+            'bg-gradient-to-b from-white to-slate-200',
             'transition-transform duration-200 ease-out',
             checked ? 'translate-x-6' : 'translate-x-1'
           )}

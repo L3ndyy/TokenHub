@@ -1,0 +1,562 @@
+//! Every Tauri command the UI can call. One place, so the frontend has a single contract.
+
+use crate::memory::{self, MemoryNote, MemoryStats};
+use crate::opencode::{self, OpenCodeStatus};
+use crate::panel::{self, PanelSkill, PanelSnapshot};
+use crate::proxy::{self, probes, ProxyStatus};
+use crate::settings::{ApiKeyEntry, AppSettings, SettingsView};
+use crate::skills::{self, SkillEntry};
+use crate::SharedApp;
+use serde::Serialize;
+use serde_json::{json, Value};
+use tauri::State;
+
+fn persist(app: &SharedApp) {
+    let snapshot = app.settings.read().unwrap().clone();
+    let _ = snapshot.save(&app.dir);
+}
+
+/* --------------------------------- settings -------------------------------- */
+
+#[tauri::command]
+pub fn get_settings(app: State<'_, SharedApp>) -> SettingsView {
+    SettingsView::from(&*app.settings.read().unwrap())
+}
+
+#[tauri::command]
+pub fn update_settings(app: State<'_, SharedApp>, updates: Value) -> Result<SettingsView, String> {
+    {
+        let mut settings = app.settings.write().unwrap();
+        settings.apply_patch(&updates)?;
+        settings.ensure_proxy_token();
+    }
+    persist(&app);
+    Ok(SettingsView::from(&*app.settings.read().unwrap()))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppInfo {
+    pub version: String,
+    pub data_dir: String,
+    pub config_path: Option<String>,
+    pub memory_file: String,
+    pub opencode_running: bool,
+    pub access_label: String,
+    pub access_key_set: bool,
+    pub access_since: Option<String>,
+    pub plan_expires_at: Option<String>,
+    pub proxy_token_set: bool,
+}
+
+#[tauri::command]
+pub fn get_app_info(app: State<'_, SharedApp>) -> AppInfo {
+    let settings = app.settings.read().unwrap();
+    AppInfo {
+        version: env!("CARGO_PKG_VERSION").to_string(),
+        data_dir: app.dir.to_string_lossy().to_string(),
+        config_path: opencode::config_path().map(|p| p.to_string_lossy().to_string()),
+        memory_file: memory::file_path(&app.dir).to_string_lossy().to_string(),
+        opencode_running: opencode::opencode_running(),
+        access_label: settings.access_label.clone(),
+        access_key_set: !settings.access_key.trim().is_empty(),
+        access_since: settings.access_since.clone(),
+        plan_expires_at: settings.access_seen_until.clone(),
+        proxy_token_set: !settings.proxy_token.is_empty(),
+    }
+}
+
+/* ---------------------------------- proxy ---------------------------------- */
+
+#[tauri::command]
+pub fn get_proxy_status(app: State<'_, SharedApp>) -> ProxyStatus {
+    proxy::status_of(&app)
+}
+
+#[tauri::command]
+pub async fn start_proxy(app: State<'_, SharedApp>) -> Result<u16, String> {
+    let handle = app.inner().clone();
+    proxy::start(handle, None).await
+}
+
+#[tauri::command]
+pub fn stop_proxy(app: State<'_, SharedApp>) -> ProxyStatus {
+    proxy::stop(&app);
+    proxy::status_of(&app)
+}
+
+#[tauri::command]
+pub async fn check_proxy(app: State<'_, SharedApp>) -> Result<Vec<probes::CheckResult>, String> {
+    let handle = app.inner().clone();
+    Ok(vec![
+        probes::relay_health(&handle).await,
+        probes::models_via_relay(&handle).await,
+        probes::pool_models(&handle).await,
+        probes::direct_upstream(&handle).await,
+    ])
+}
+
+#[tauri::command]
+pub fn reset_cooldowns(app: State<'_, SharedApp>) -> ProxyStatus {
+    {
+        let mut settings = app.settings.write().unwrap();
+        proxy::pool::reset_cooldowns(&mut settings);
+    }
+    {
+        let mut pool = app.pool.write().unwrap();
+        pool.active_key_id = None;
+        pool.last_error.clear();
+        pool.notices.clear();
+    }
+    persist(&app);
+    proxy::status_of(&app)
+}
+
+/* ----------------------------------- keys ---------------------------------- */
+
+#[tauri::command]
+pub fn list_keys(app: State<'_, SharedApp>) -> Vec<proxy::KeyStatus> {
+    proxy::status_of(&app).keys
+}
+
+#[tauri::command]
+pub fn add_key(app: State<'_, SharedApp>, label: String, key: String, provider: Option<String>) -> Result<String, String> {
+    let key = key.trim().to_string();
+    if key.is_empty() {
+        return Err("Вставьте ключ доступа.".into());
+    }
+    let id = uuid::Uuid::new_v4().to_string().replace('-', "");
+    {
+        let mut settings = app.settings.write().unwrap();
+        settings.keys.push(ApiKeyEntry {
+            id: id.clone(),
+            provider: AppSettings::normalize_provider(provider.as_deref().unwrap_or(""), &key),
+            key,
+            label: if label.trim().is_empty() { "Ключ".into() } else { label.trim().to_string() },
+            enabled: true,
+            panel_id: None,
+            panel_daily_limit: 0,
+            panel_models: String::new(),
+            panel_expires_at: None,
+            invalid: false,
+            blocked_models: Vec::new(),
+            exhausted_until_utc: None,
+            last_status: "не проверен".into(),
+            last_check_utc: None,
+        });
+    }
+    persist(&app);
+    Ok(id)
+}
+
+#[tauri::command]
+pub fn update_key(app: State<'_, SharedApp>, id: String, label: Option<String>, key: Option<String>) -> Result<(), String> {
+    {
+        let mut settings = app.settings.write().unwrap();
+        let entry = settings.keys.iter_mut().find(|k| k.id == id).ok_or("Ключ не найден")?;
+        if let Some(label) = label {
+            entry.label = label;
+        }
+        if let Some(key) = key {
+            if !key.trim().is_empty() {
+                entry.key = key.trim().to_string();
+                entry.provider = AppSettings::normalize_provider("", &entry.key);
+                entry.invalid = false;
+                entry.exhausted_until_utc = None;
+                entry.blocked_models.clear();
+                entry.last_status = "не проверен".into();
+            }
+        }
+    }
+    persist(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn remove_key(app: State<'_, SharedApp>, id: String) -> Result<(), String> {
+    {
+        let mut settings = app.settings.write().unwrap();
+        settings.keys.retain(|k| k.id != id);
+    }
+    {
+        let mut pool = app.pool.write().unwrap();
+        if pool.active_key_id.as_deref() == Some(id.as_str()) {
+            pool.active_key_id = None;
+        }
+    }
+    persist(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn toggle_key(app: State<'_, SharedApp>, id: String) -> Result<bool, String> {
+    let enabled = {
+        let mut settings = app.settings.write().unwrap();
+        let entry = settings.keys.iter_mut().find(|k| k.id == id).ok_or("Ключ не найден")?;
+        entry.enabled = !entry.enabled;
+        entry.enabled
+    };
+    persist(&app);
+    Ok(enabled)
+}
+
+#[tauri::command]
+pub fn reorder_keys(app: State<'_, SharedApp>, ids: Vec<String>) -> Result<(), String> {
+    {
+        let mut settings = app.settings.write().unwrap();
+        let mut ordered: Vec<ApiKeyEntry> = Vec::with_capacity(settings.keys.len());
+        for id in &ids {
+            if let Some(entry) = settings.keys.iter().find(|k| &k.id == id) {
+                ordered.push(entry.clone());
+            }
+        }
+        for entry in &settings.keys {
+            if !ids.contains(&entry.id) {
+                ordered.push(entry.clone());
+            }
+        }
+        settings.keys = ordered;
+    }
+    persist(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn check_key(app: State<'_, SharedApp>, id: String) -> Result<String, String> {
+    let handle = app.inner().clone();
+    let result = probes::check_key(&handle, &id).await;
+    persist(&app);
+    result
+}
+
+#[tauri::command]
+pub async fn check_all_keys(app: State<'_, SharedApp>) -> Result<Vec<probes::CheckResult>, String> {
+    let handle = app.inner().clone();
+    let result = probes::check_all(&handle).await;
+    persist(&app);
+    result
+}
+
+#[tauri::command]
+pub fn set_failover(app: State<'_, SharedApp>, enabled: bool) -> Result<(), String> {
+    app.settings.write().unwrap().auto_failover = enabled;
+    persist(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_key_strategy(app: State<'_, SharedApp>, strategy: String) -> Result<(), String> {
+    let allowed = ["ordered", "roundRobin", "leastUsed"];
+    if !allowed.contains(&strategy.as_str()) {
+        return Err("Неизвестная стратегия.".into());
+    }
+    app.settings.write().unwrap().key_strategy = strategy;
+    persist(&app);
+    Ok(())
+}
+
+/* ---------------------------------- panel ---------------------------------- */
+
+#[tauri::command]
+pub fn get_panel(app: State<'_, SharedApp>) -> PanelSnapshot {
+    panel::current(&app)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActivateResult {
+    pub ok: bool,
+    pub label: String,
+    pub error: Option<String>,
+}
+
+#[tauri::command]
+pub async fn panel_activate(app: State<'_, SharedApp>, access_key: String) -> Result<ActivateResult, String> {
+    let handle = app.inner().clone();
+    match panel::activate(&handle, access_key.trim()).await {
+        Ok(label) => {
+            {
+                let mut settings = app.settings.write().unwrap();
+                settings.access_key = access_key.trim().to_string();
+                settings.access_label = label.clone();
+                settings.panel_blocked = false;
+                settings.access_since = Some(crate::now_iso());
+            }
+            persist(&app);
+            let snapshot = panel::sync(&handle).await;
+            Ok(ActivateResult {
+                ok: true,
+                label: if snapshot.label.is_empty() { label } else { snapshot.label },
+                error: None,
+            })
+        }
+        Err(error) => Ok(ActivateResult { ok: false, label: String::new(), error: Some(error) }),
+    }
+}
+
+#[tauri::command]
+pub async fn panel_sync(app: State<'_, SharedApp>) -> Result<PanelSnapshot, String> {
+    let handle = app.inner().clone();
+    let snapshot = panel::sync(&handle).await;
+    persist(&app);
+    Ok(snapshot)
+}
+
+#[tauri::command]
+pub async fn panel_heartbeat(app: State<'_, SharedApp>) -> Result<(), String> {
+    let handle = app.inner().clone();
+    panel::heartbeat(&handle).await;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn panel_forget(app: State<'_, SharedApp>) {
+    panel::forget(&app);
+}
+
+/* --------------------------------- opencode -------------------------------- */
+
+#[tauri::command]
+pub fn get_opencode_status(app: State<'_, SharedApp>) -> OpenCodeStatus {
+    let settings = app.settings.read().unwrap();
+    opencode::status(&settings)
+}
+
+#[tauri::command]
+pub fn apply_opencode_config(app: State<'_, SharedApp>) -> Result<String, String> {
+    let (base, api_key, model) = {
+        let mut settings = app.settings.write().unwrap();
+        if settings.proxy_token.is_empty() {
+            settings.ensure_proxy_token();
+        }
+        // Whatever port the pool actually listens on — the preferred one may be taken.
+        let running_port = app.pool.read().unwrap().running.then(|| app.pool.read().unwrap().port);
+        let base = match running_port {
+            Some(port) if settings.use_pool => settings.local_base_url_port(port),
+            _ => settings.active_base_url(),
+        };
+        let api_key = if settings.use_pool { settings.proxy_token.clone() } else { settings.access_key.clone() };
+        (base, api_key, settings.default_model.clone())
+    };
+    persist(&app);
+    let path = opencode::set_provider(&app.dir, &base, &api_key, &model)?;
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let guide = app.dir.join("memory-guide.md");
+    let _ = opencode::ensure_memory(&app.dir, &exe, &guide);
+    Ok(path.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+pub fn open_opencode() -> Result<(), String> {
+    opencode::start()
+}
+
+#[tauri::command]
+pub fn restart_opencode() -> Result<(), String> {
+    opencode::restart()
+}
+
+#[tauri::command]
+pub fn open_path(path: String) -> Result<(), String> {
+    opencode::open_path(std::path::Path::new(&path))
+}
+
+#[tauri::command]
+pub fn reveal_path(path: String) -> Result<(), String> {
+    opencode::reveal(std::path::Path::new(&path))
+}
+
+#[tauri::command]
+pub fn open_terminal(path: String) -> Result<(), String> {
+    opencode::open_terminal(std::path::Path::new(&path))
+}
+
+#[tauri::command]
+pub fn open_config_file(app: State<'_, SharedApp>) -> Result<(), String> {
+    let path = opencode::config_path().ok_or("Не найден профиль пользователя")?;
+    if !path.exists() {
+        let settings = app.settings.read().unwrap();
+        drop(settings);
+        apply_opencode_config(app)?;
+    }
+    opencode::reveal(&path)
+}
+
+/* ---------------------------------- skills --------------------------------- */
+
+#[tauri::command]
+pub fn list_skills(app: State<'_, SharedApp>) -> Vec<SkillEntry> {
+    let settings = app.settings.read().unwrap().clone();
+    let panel_skills: Vec<PanelSkill> = app.panel.read().unwrap().skills.clone();
+    skills::catalogue(&settings, &panel_skills)
+}
+
+#[tauri::command]
+pub fn install_skill(app: State<'_, SharedApp>, id: String) -> Result<String, String> {
+    let (title, body) = {
+        let panel = app.panel.read().unwrap();
+        match panel.skills.iter().find(|s| s.slug == id) {
+            Some(skill) => (skill.title.clone(), skill.body.clone()),
+            None => return Err("Скилл не найден в панели.".into()),
+        }
+    };
+    let file = skills::install(&id, &title, &body)?;
+    Ok(file.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+pub fn import_skill_folder(path: String) -> Result<usize, String> {
+    skills::import_folder(&std::path::PathBuf::from(path))
+}
+
+#[tauri::command]
+pub fn toggle_favorite_skill(app: State<'_, SharedApp>, id: String, on: bool) -> Result<(), String> {
+    {
+        let mut settings = app.settings.write().unwrap();
+        settings.favorite_skills.retain(|f| f != &id);
+        if on {
+            settings.favorite_skills.push(id);
+        }
+    }
+    persist(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn open_skills_folder() -> Result<(), String> {
+    skills::open_folder()
+}
+
+/* ---------------------------------- memory --------------------------------- */
+
+#[tauri::command]
+pub fn list_memory(app: State<'_, SharedApp>, query: Option<String>, scope: Option<String>, kind: Option<String>, limit: Option<usize>) -> Vec<MemoryNote> {
+    let dir = app.dir.clone();
+    match query {
+        Some(query) if !query.trim().is_empty() => memory::search(
+            &dir,
+            &query,
+            scope.as_deref().unwrap_or(""),
+            limit.unwrap_or(50),
+            kind.as_deref().unwrap_or(""),
+        ),
+        _ => {
+            let mut notes = memory::load(&dir);
+            notes.sort_by(|a, b| b.at.cmp(&a.at));
+            if let Some(kind) = kind {
+                if !kind.trim().is_empty() {
+                    notes.retain(|n| n.kind == kind);
+                }
+            }
+            notes.truncate(limit.unwrap_or(50));
+            notes
+        }
+    }
+}
+
+#[tauri::command]
+pub fn save_memory(app: State<'_, SharedApp>, text: String, kind: Option<String>, tags: Option<Vec<String>>, scope: Option<String>) -> Result<MemoryNote, String> {
+    let scope = scope.unwrap_or_else(|| app.dir.to_string_lossy().to_string());
+    memory::add(&app.dir, &text, kind.as_deref().unwrap_or("note"), &scope, &tags.unwrap_or_default())
+}
+
+#[tauri::command]
+pub fn delete_memory(app: State<'_, SharedApp>, id: String) -> Result<(), String> {
+    memory::remove(&app.dir, &id)
+}
+
+#[tauri::command]
+pub fn clear_memory(app: State<'_, SharedApp>) -> Result<(), String> {
+    memory::clear(&app.dir)
+}
+
+#[tauri::command]
+pub fn memory_stats(app: State<'_, SharedApp>) -> MemoryStats {
+    memory::stats(&app.dir)
+}
+
+#[tauri::command]
+pub fn open_memory_file(app: State<'_, SharedApp>) -> Result<(), String> {
+    opencode::reveal(&memory::file_path(&app.dir))
+}
+
+/* ---------------------------------- usage ---------------------------------- */
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UsageView {
+    pub date: String,
+    pub prompt_tokens_today: i64,
+    pub completion_tokens_today: i64,
+    pub responses_today: u64,
+    pub week: Vec<proxy::stats::UsageDay>,
+    pub total_prompt_tokens: i64,
+    pub total_completion_tokens: i64,
+    pub pool_requests: u64,
+    pub pool_failures: u64,
+    pub keys: usize,
+    pub enabled_keys: usize,
+    pub available_keys: usize,
+}
+
+#[tauri::command]
+pub fn get_usage(app: State<'_, SharedApp>) -> UsageView {
+    let settings = app.settings.read().unwrap().clone();
+    let pool = app.pool.write().unwrap();
+    let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+    let week: Vec<proxy::stats::UsageDay> = pool
+        .usage
+        .history
+        .iter()
+        .rev()
+        .take(7)
+        .cloned()
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
+    let pool_row = pool.stats.rows.get("@pool").cloned().unwrap_or_default();
+    UsageView {
+        date: today,
+        prompt_tokens_today: pool.usage.prompt_tokens,
+        completion_tokens_today: pool.usage.completion_tokens,
+        responses_today: pool.usage.responses,
+        week,
+        total_prompt_tokens: pool.usage.history.iter().map(|d| d.prompt_tokens).sum(),
+        total_completion_tokens: pool.usage.history.iter().map(|d| d.completion_tokens).sum(),
+        pool_requests: pool_row.requests,
+        pool_failures: pool_row.failures,
+        keys: settings.keys.len(),
+        enabled_keys: settings.keys.iter().filter(|k| k.enabled).count(),
+        available_keys: settings.keys.iter().filter(|k| proxy::pool::available(k)).count(),
+    }
+}
+
+#[tauri::command]
+pub fn reset_stats(app: State<'_, SharedApp>) {
+    {
+        let mut pool = app.pool.write().unwrap();
+        pool.stats.clear();
+        pool.usage.reset();
+        pool.requests = 0;
+        pool.failovers = 0;
+        pool.last_error.clear();
+        pool.notices.clear();
+        pool.stats.save(&app.dir);
+        pool.usage.save(&app.dir);
+    }
+}
+
+/* ---------------------------------- events --------------------------------- */
+
+#[tauri::command]
+pub fn get_events(app: State<'_, SharedApp>) -> Vec<Value> {
+    app.pool
+        .read()
+        .unwrap()
+        .notices
+        .iter()
+        .rev()
+        .map(|text| json!({ "text": text, "at": "" }))
+        .collect()
+}

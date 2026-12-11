@@ -1,168 +1,618 @@
-use std::sync::{Arc, Mutex};
-use tauri::{AppHandle, Manager, State};
-use serde::{Deserialize, Serialize};
-use reqwest::Client;
-use std::collections::HashMap;
-use tokio::sync::RwLock;
+//! Local OpenAI-compatible proxy: relay/direct routing, key pool with failover,
+//! usage accounting and the status/models endpoints the UI reads.
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct PoolKey {
+pub mod pool;
+pub mod probes;
+pub mod stats;
+
+use crate::settings::{AppSettings, ApiKeyEntry};
+use crate::SharedApp;
+use axum::body::Body;
+use axum::extract::{Request, State};
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::Router;
+use futures_util::StreamExt;
+use pool::Fault;
+use serde::Serialize;
+use serde_json::json;
+use std::time::{Duration, Instant};
+
+pub const DEFAULT_PORT: i32 = 8477;
+pub const RELAY_ALT: &str = "https://relay.postroenie.online";
+const FIRST_BYTE_TIMEOUT: Duration = Duration::from_secs(120);
+const STREAM_IDLE_TIMEOUT: Duration = Duration::from_secs(180);
+const JSON_CAP: usize = 4 * 1024 * 1024;
+
+/// Runtime pool state (counters + persisted stats/usage). Settings hold the key list itself.
+pub struct Pool {
+    pub running: bool,
+    pub port: u16,
+    pub requests: u64,
+    pub failovers: u64,
+    pub last_error: String,
+    pub active_key_id: Option<String>,
+    pub cursor: usize,
+    pub stats: stats::Stats,
+    pub usage: stats::Usage,
+    pub relay_base: Option<String>,
+    pub relay_checked: Option<Instant>,
+    pub notices: Vec<String>,
+}
+
+impl Pool {
+    pub fn load(dir: &std::path::Path, port: i32) -> Self {
+        Self {
+            running: false,
+            port: port as u16,
+            requests: 0,
+            failovers: 0,
+            last_error: String::new(),
+            active_key_id: None,
+            cursor: 0,
+            stats: stats::Stats::load(dir),
+            usage: stats::Usage::load(dir),
+            relay_base: None,
+            relay_checked: None,
+            notices: Vec::new(),
+        }
+    }
+
+    pub fn pool_stats(&mut self) -> &mut stats::StatRow {
+        self.stats.row("@pool")
+    }
+}
+
+pub struct ServerHandle {
+    pub port: u16,
+    pub shutdown: Option<tokio::sync::oneshot::Sender<()>>,
+}
+
+/* ---------------------------------- status --------------------------------- */
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeyStatus {
     pub id: String,
     pub label: String,
     pub masked: String,
+    pub provider: String,
     pub order: usize,
     pub primary: bool,
     pub enabled: bool,
     pub invalid: bool,
     pub available: bool,
+    pub managed: bool,
     pub blocked_models: Vec<String>,
     pub exhausted_until_utc: Option<String>,
     pub last_status: String,
+    pub last_check_utc: Option<String>,
     pub requests: u64,
     pub failures: u64,
     pub avg_ms: u64,
     pub last_ms: u64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ProxyStatus {
     pub running: bool,
     pub port: u16,
     pub use_pool: bool,
     pub auto_failover: bool,
     pub key_strategy: String,
-    pub cooldown_minutes: u32,
+    pub cooldown_minutes: i32,
+    pub free_only: bool,
     pub open_code_base_url: String,
-    pub active_key_id: String,
+    pub active_key_id: Option<String>,
     pub requests: u64,
     pub failovers: u64,
-    pub prompt_tokens: u64,
-    pub completion_tokens: u64,
-    pub prompt_tokens_today: u64,
-    pub completion_tokens_today: u64,
+    pub prompt_tokens: i64,
+    pub completion_tokens: i64,
+    pub prompt_tokens_today: i64,
+    pub completion_tokens_today: i64,
     pub usage_responses_today: u64,
     pub last_error: String,
-    pub keys: Vec<PoolKey>,
+    pub notices: Vec<String>,
+    pub keys: Vec<KeyStatus>,
 }
 
-#[derive(Debug, Clone)]
-pub struct ProxyState {
-    pub inner: Arc<RwLock<ProxyStatus>>,
-    pub app_handle: AppHandle,
+pub fn status_of(app: &SharedApp) -> ProxyStatus {
+    let settings = app.settings.read().unwrap();
+    let pool = app.pool.write().unwrap();
+    let keys = settings
+        .keys
+        .iter()
+        .enumerate()
+        .map(|(index, key)| {
+            let row = pool.stats.rows.get(&key.id).cloned().unwrap_or_default();
+            KeyStatus {
+                id: key.id.clone(),
+                label: key.label.clone(),
+                masked: crate::dpapi::mask(&key.key),
+                provider: AppSettings::normalize_provider(&key.provider, &key.key),
+                order: index,
+                primary: index == 0,
+                enabled: key.enabled,
+                invalid: key.invalid,
+                available: pool::available(key),
+                managed: key.managed(),
+                blocked_models: key.blocked_models.clone(),
+                exhausted_until_utc: key.exhausted_until_utc.clone(),
+                last_status: key.last_status.clone(),
+                last_check_utc: key.last_check_utc.clone(),
+                requests: row.requests,
+                failures: row.failures,
+                avg_ms: row.avg_ms(),
+                last_ms: row.last_ms,
+            }
+        })
+        .collect();
+    ProxyStatus {
+        running: pool.running,
+        port: pool.port,
+        use_pool: settings.use_pool,
+        auto_failover: settings.auto_failover,
+        key_strategy: settings.key_strategy.clone(),
+        cooldown_minutes: settings.cooldown_minutes,
+        free_only: settings.free_only,
+        open_code_base_url: if settings.use_pool && pool.running {
+            settings.local_base_url_port(pool.port)
+        } else {
+            settings.active_base_url()
+        },
+        active_key_id: pool.active_key_id.clone(),
+        requests: pool.requests,
+        failovers: pool.failovers,
+        prompt_tokens: pool.usage.prompt_tokens,
+        completion_tokens: pool.usage.completion_tokens,
+        prompt_tokens_today: pool.usage.prompt_tokens,
+        completion_tokens_today: pool.usage.completion_tokens,
+        usage_responses_today: pool.usage.responses,
+        last_error: pool.last_error.clone(),
+        notices: pool.notices.iter().rev().take(20).cloned().collect(),
+        keys,
+    }
 }
 
-impl ProxyState {
-    pub fn new(app_handle: AppHandle) -> Self {
-        Self {
-            inner: Arc::new(RwLock::new(ProxyStatus {
-                running: false,
-                port: 8477,
-                use_pool: true,
-                auto_failover: true,
-                key_strategy: "ordered".to_string(),
-                cooldown_minutes: 30,
-                open_code_base_url: "http://127.0.0.1:8477/v1".to_string(),
-                active_key_id: String::new(),
-                requests: 0,
-                failovers: 0,
-                prompt_tokens: 0,
-                completion_tokens: 0,
-                prompt_tokens_today: 0,
-                completion_tokens_today: 0,
-                usage_responses_today: 0,
-                last_error: String::new(),
-                keys: vec![],
-            })),
-            app_handle,
+pub const MODELS: [&str; 2] = ["deepseek-v4.1-flash:free", "deepseek-v4-flash:free"];
+
+fn models_json() -> serde_json::Value {
+    json!({
+        "object": "list",
+        "data": MODELS.iter().map(|id| json!({
+            "id": id, "object": "model", "created": 0, "owned_by": "tokenhub"
+        })).collect::<Vec<_>>()
+    })
+}
+
+/* ---------------------------------- server --------------------------------- */
+
+pub async fn start(app: SharedApp, fixed_port: Option<i32>) -> Result<u16, String> {
+    {
+        let pool = app.pool.read().unwrap();
+        if pool.running {
+            return Ok(pool.port);
         }
     }
+    let preferred = fixed_port.filter(|p| *p > 0).unwrap_or_else(|| {
+        let port = app.settings.read().unwrap().local_port;
+        if (1024..65000).contains(&port) { port } else { DEFAULT_PORT }
+    });
+    let attempts = if fixed_port.is_some() { 1 } else { 10 };
+    let router = Router::new().fallback(handle).with_state(app.clone());
 
-    pub async fn get_status(&self) -> ProxyStatus {
-        self.inner.read().await.clone()
+    for offset in 0..attempts {
+        let port = (preferred + offset) as u16;
+        let listener = match tokio::net::TcpListener::bind(("127.0.0.1", port)).await {
+            Ok(listener) => listener,
+            Err(_) => continue,
+        };
+        let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+        let server = router.clone();
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, server)
+                .with_graceful_shutdown(async {
+                    let _ = rx.await;
+                })
+                .await;
+        });
+        app.server.lock().unwrap().replace(ServerHandle { port, shutdown: Some(tx) });
+        {
+            let mut pool = app.pool.write().unwrap();
+            pool.running = true;
+            pool.port = port;
+            pool.last_error.clear();
+        }
+        if fixed_port.is_none() {
+            // The port is only pinned when the preference was invalid; a busy port falls back
+            // to the next free one without rewriting the user's setting.
+            let current = app.settings.read().unwrap().local_port;
+            if !(1024..65000).contains(&current) {
+                let mut settings = app.settings.write().unwrap();
+                settings.local_port = port as i32;
+                let _ = settings.save(&app.dir);
+            }
+        }
+        return Ok(port);
+    }
+    Err(format!("Не удалось занять порт {preferred}…{}", preferred + attempts - 1))
+}
+
+pub fn stop(app: &SharedApp) {
+    if let Some(mut handle) = app.server.lock().unwrap().take() {
+        if let Some(tx) = handle.shutdown.take() {
+            let _ = tx.send(());
+        }
+    }
+    let mut pool = app.pool.write().unwrap();
+    pool.running = false;
+    pool.stats.save(&app.dir);
+    pool.usage.save(&app.dir);
+}
+
+fn is_local(headers: &HeaderMap) -> bool {
+    let host = headers.get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_lowercase();
+    let host_only = host.rsplit_once(':').map(|(h, _)| h.to_string()).unwrap_or(host);
+    let host_only = host_only.trim_start_matches('[').trim_end_matches(']');
+    if !matches!(host_only, "127.0.0.1" | "localhost" | "::1") {
+        return false;
+    }
+    if let Some(origin) = headers.get("origin").and_then(|v| v.to_str().ok()) {
+        let origin = origin.to_lowercase();
+        if !(origin.starts_with("http://127.0.0.1")
+            || origin.starts_with("http://localhost")
+            || origin.starts_with("http://[::1]"))
+        {
+            return false;
+        }
+    }
+    true
+}
+
+fn constant_time_eq(a: &str, b: &str) -> bool {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    if a.len() != b.len() {
+        return false;
+    }
+    a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+/// Loopback only, plus the pool token or any real key for non-health paths.
+fn authorized(app: &SharedApp, headers: &HeaderMap, method: &str, path: &str) -> bool {
+    let settings = app.settings.read().unwrap();
+    if settings.panel_blocked {
+        return false;
+    }
+    let auth = headers
+        .get("authorization")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    if auth.is_empty() {
+        let health = path.ends_with("/models") || path == "/__status" || path == "/status";
+        return method.eq_ignore_ascii_case("GET") && health;
+    }
+    let value = auth
+        .strip_prefix("Bearer ")
+        .or_else(|| auth.strip_prefix("bearer "))
+        .unwrap_or(&auth)
+        .trim();
+    if !settings.proxy_token.is_empty() && constant_time_eq(value, &settings.proxy_token) {
+        return true;
+    }
+    settings.keys.iter().any(|k| !k.key.is_empty() && constant_time_eq(value, &k.key))
+}
+
+fn error_json(status: StatusCode, kind: &str, message: &str) -> Response {
+    (
+        status,
+        [("content-type", "application/json; charset=utf-8")],
+        json!({ "error": { "message": message, "type": kind, "code": kind } }).to_string(),
+    )
+        .into_response()
+}
+
+/// Which upstream base to use: the configured relay if it answers `/status`, else the backup.
+async fn choose_relay(app: &SharedApp, configured: &str) -> Option<String> {
+    let configured = configured.trim().trim_end_matches('/').to_string();
+    if configured.is_empty() {
+        return None;
+    }
+    if let Some(base) = app.pool.read().unwrap().relay_base.clone() {
+        return Some(base);
+    }
+    let candidates = [configured.clone(), RELAY_ALT.to_string()];
+    for base in candidates.iter().filter(|b| b.to_lowercase() != configured.to_lowercase() || **b == configured) {
+        let url = format!("{base}/status");
+        if app.http.get(&url).timeout(Duration::from_secs(4)).send().await.map(|r| r.status().is_success()).unwrap_or(false) {
+            app.pool.write().unwrap().relay_base = Some(base.clone());
+            app.pool.write().unwrap().relay_checked = Some(Instant::now());
+            return Some(base.clone());
+        }
+    }
+    app.pool.write().unwrap().relay_base = None;
+    app.pool.write().unwrap().relay_checked = Some(Instant::now());
+    None
+}
+
+fn upstream_url(settings: &AppSettings, relay: Option<&str>, provider: &str, path: &str, query: &str) -> String {
+    match (provider, relay) {
+        ("nvidia", Some(base)) => format!("{base}/{}/nvidia{path}{query}", settings.proxy_secret),
+        ("nvidia", None) => format!("https://integrate.api.nvidia.com{path}{query}"),
+        (_, Some(base)) => format!("{base}/{}{path}{query}", settings.proxy_secret),
+        (_, None) => format!("{}{path}{query}", settings.upstream.trim_end_matches('/')),
+    }
+}
+
+fn model_of(body: &[u8]) -> String {
+    serde_json::from_slice::<serde_json::Value>(body)
+        .ok()
+        .and_then(|v| v["model"].as_str().map(|s| s.to_string()))
+        .unwrap_or_default()
+}
+
+async fn handle(State(app): State<SharedApp>, request: Request) -> Response {
+    let (parts, body) = request.into_parts();
+    let method = parts.method.as_str().to_string();
+    let path = parts.uri.path().to_string();
+    let query = parts.uri.query().map(|q| format!("?{q}")).unwrap_or_default();
+    let headers = parts.headers.clone();
+
+    if !is_local(&headers) || !authorized(&app, &headers, &method, &path) {
+        return error_json(
+            StatusCode::FORBIDDEN,
+            "forbidden",
+            "Запрос отклонён локальным прокси TokenHub.",
+        );
+    }
+    if path == "/status" || path == "/__status" || path == "/nvidia/status" {
+        return axum::Json(status_of(&app)).into_response();
     }
 
-    pub async fn update_status(&self, status: ProxyStatus) {
-        *self.inner.write().await = status;
-    }
-}
-
-#[tauri::command]
-pub async fn get_proxy_status(state: State<'_, ProxyState>) -> Result<ProxyStatus, String> {
-    Ok(state.get_status().await)
-}
-
-#[tauri::command]
-pub async fn start_proxy_cmd(state: State<'_, ProxyState>) -> Result<(), String> {
-    let mut status = state.inner.write().await;
-    status.running = true;
-    status.last_error = String::new();
-    Ok(())
-}
-
-#[tauri::command]
-pub async fn stop_proxy_cmd(state: State<'_, ProxyState>) -> Result<(), String> {
-    let mut status = state.inner.write().await;
-    status.running = false;
-    Ok(())
-}
-
-#[tauri::command]
-pub async fn check_proxy_cmd(state: State<'_, ProxyState>) -> Result<ProxyStatus, String> {
-    // Simulate proxy check
-    let mut status = state.inner.write().await;
-    status.last_error = String::new();
-    Ok(status.clone())
-}
-
-#[tauri::command]
-pub async fn get_keys(state: State<'_, ProxyState>) -> Result<Vec<PoolKey>, String> {
-    let status = state.inner.read().await;
-    Ok(status.keys.clone())
-}
-
-#[tauri::command]
-pub async fn add_key_cmd(state: State<'_, ProxyState>, label: String, key: String) -> Result<PoolKey, String> {
-    let mut status = state.inner.write().await;
-    let new_key = PoolKey {
-        id: uuid::Uuid::new_v4().to_string(),
-        label,
-        masked: format!("••••{}", &key[key.len().saturating_sub(4)..]),
-        order: status.keys.len(),
-        primary: status.keys.is_empty(),
-        enabled: true,
-        invalid: false,
-        available: true,
-        blocked_models: vec![],
-        exhausted_until_utc: None,
-        last_status: "добавлен".to_string(),
-        requests: 0,
-        failures: 0,
-        avg_ms: 0,
-        last_ms: 0,
+    let (provider, clean_path) = if let Some(rest) = path.strip_prefix("/nvidia") {
+        ("nvidia", rest.to_string())
+    } else {
+        ("tokenharbor", path.clone())
     };
-    status.keys.push(new_key.clone());
-    Ok(new_key)
-}
-
-#[tauri::command]
-pub async fn remove_key_cmd(state: State<'_, ProxyState>, key_id: String) -> Result<(), String> {
-    let mut status = state.inner.write().await;
-    status.keys.retain(|k| k.id != key_id);
-    Ok(())
-}
-
-#[tauri::command]
-pub async fn toggle_key_cmd(state: State<'_, ProxyState>, key_id: String) -> Result<(), String> {
-    let mut status = state.inner.write().await;
-    if let Some(key) = status.keys.iter_mut().find(|k| k.id == key_id) {
-        key.enabled = !key.enabled;
+    let free_only = app.settings.read().unwrap().free_only;
+    if clean_path.ends_with("/models") && provider == "tokenharbor" && free_only {
+        return axum::Json(models_json()).into_response();
     }
-    Ok(())
+
+    let body = match axum::body::to_bytes(body, 64 * 1024 * 1024).await {
+        Ok(bytes) => bytes,
+        Err(_) => return error_json(StatusCode::BAD_REQUEST, "bad_request", "Тело запроса не прочитано."),
+    };
+    let model = model_of(&body);
+    if provider == "tokenharbor" && free_only && !model.is_empty() && !model.ends_with(":free") {
+        return error_json(
+            StatusCode::BAD_REQUEST,
+            "free_only",
+            "В TokenHub включён режим только бесплатных моделей. Выберите модель с суффиксом :free.",
+        );
+    }
+
+    let settings = app.settings.read().unwrap().clone();
+    let relay = choose_relay(&app, &settings.proxy_base).await;
+    if !settings.proxy_base.trim().is_empty() && relay.is_none() {
+        app.pool.write().unwrap().last_error = "Защищённый маршрут не отвечает".into();
+        return error_json(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "relay_unavailable",
+            "Защищённый маршрут TokenHub не отвечает. Проверьте подключение.",
+        );
+    }
+    app.pool.write().unwrap().last_error.clear();
+
+    let mut tried: Vec<String> = Vec::new();
+    let total_keys = settings.keys.len();
+    for attempt in 0..=total_keys {
+        let allow_probe = settings.auto_failover && attempt > 0;
+        let candidate = pool::next_candidate(
+            &settings,
+            app.pool.read().unwrap().active_key_id.as_deref(),
+            app.pool.read().unwrap().cursor,
+            &tried,
+            provider,
+            &model,
+            allow_probe,
+            &app.pool.read().unwrap().stats,
+        );
+        if attempt == 0 && settings.key_strategy == "roundRobin" {
+            app.pool.write().unwrap().cursor += 1;
+        }
+        let key = candidate.as_deref().and_then(|id| settings.pool_key(id)).cloned();
+        if key.is_none() && attempt == 0 {
+            return error_json(
+                StatusCode::TOO_MANY_REQUESTS,
+                "all_keys_exhausted",
+                "Все ключи исчерпаны или недействительны. Добавьте рабочий ключ в TokenHub.",
+            );
+        }
+        let url = upstream_url(&settings, relay.as_deref(), provider, &clean_path, &query);
+        let started = Instant::now();
+        let mut builder = app.http.request(
+            reqwest::Method::from_bytes(method.as_bytes()).unwrap_or(reqwest::Method::GET),
+            &url,
+        );
+        for (name, value) in headers.iter() {
+            let name_lower = name.as_str().to_lowercase();
+            if matches!(
+                name_lower.as_str(),
+                "host" | "connection" | "keep-alive" | "transfer-encoding" | "content-length" | "accept-encoding" | "expect" | "authorization"
+            ) {
+                continue;
+            }
+            builder = builder.header(name.clone(), value.clone());
+        }
+        if let Some(key) = &key {
+            if !key.key.is_empty() {
+                builder = builder.header("authorization", format!("Bearer {}", key.key));
+            }
+        }
+        if !body.is_empty() {
+            builder = builder.body(body.to_vec());
+        }
+
+        let response = match tokio::time::timeout(FIRST_BYTE_TIMEOUT, builder.send()).await {
+            Err(_) => {
+                record(&app, key.as_ref(), true, started.elapsed());
+                return error_json(StatusCode::GATEWAY_TIMEOUT, "proxy_timeout", "Сервер не ответил за 2 минуты.");
+            }
+            Ok(Err(err)) => {
+                record(&app, key.as_ref(), true, started.elapsed());
+                return error_json(StatusCode::BAD_GATEWAY, "proxy_network_error", &err.to_string());
+            }
+            Ok(Ok(response)) => response,
+        };
+
+        let status = response.status();
+        let content_type = response
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .to_string();
+        let is_stream = content_type.contains("event-stream");
+        let is_json = content_type.contains("json") && !is_stream;
+
+        if status.as_u16() >= 400 {
+            let retry_after = response
+                .headers()
+                .get("retry-after")
+                .and_then(|v| v.to_str().ok())
+                .map(|s| s.to_string());
+            let body_text = response.text().await.unwrap_or_default();
+            record(&app, key.as_ref(), true, started.elapsed());
+            if let Some(key) = &key {
+                let fault = pool::classify(status.as_u16(), &body_text);
+                if settings.auto_failover && fault != Fault::None && tried.len() < total_keys {
+                    let mut guard = app.settings.write().unwrap();
+                    let notice = pool::mark_key(
+                        &mut guard,
+                        &key.id,
+                        fault,
+                        &model,
+                        status.as_u16(),
+                        retry_after.as_deref(),
+                        &body_text,
+                    );
+                    {
+                        let mut pool = app.pool.write().unwrap();
+                        pool.active_key_id = None;
+                        pool.failovers += 1;
+                        pool.last_error = format!("{}: {}", key.label, guard.keys.iter().find(|k| k.id == key.id).map(|k| k.last_status.clone()).unwrap_or_default());
+                        pool.notices.push(notice);
+                        if pool.notices.len() > 50 {
+                            pool.notices.remove(0);
+                        }
+                    }
+                    let snapshot = guard.clone();
+                    drop(guard);
+                    let _ = snapshot.save(&app.dir);
+                    tried.push(key.id.clone());
+                    continue;
+                }
+                app.pool.write().unwrap().last_error = body_text.chars().take(160).collect();
+            }
+            return (
+                status,
+                [("content-type", "application/json; charset=utf-8")],
+                body_text,
+            )
+                .into_response();
+        }
+
+        // Success: this key works.
+        if let Some(key) = &key {
+            let mut guard = app.settings.write().unwrap();
+            pool::mark_healthy(&mut guard, &key.id);
+            let snapshot = guard.clone();
+            drop(guard);
+            let _ = snapshot.save(&app.dir);
+            app.pool.write().unwrap().active_key_id = Some(key.id.clone());
+        }
+        record(&app, key.as_ref(), false, started.elapsed());
+
+        let mut response_headers = HeaderMap::new();
+        for (name, value) in response.headers().iter() {
+            if name.as_str().to_lowercase().starts_with("x-ratelimit") {
+                response_headers.append(name.clone(), value.clone());
+            }
+        }
+        if let Some(ct) = response.headers().get("content-type") {
+            response_headers.insert("content-type", ct.clone());
+        }
+
+        if is_json || !is_stream {
+            let text = match tokio::time::timeout(STREAM_IDLE_TIMEOUT, response.text()).await {
+                Ok(Ok(text)) => text,
+                _ => String::new(),
+            };
+            if text.len() <= JSON_CAP {
+                let (prompt, completion) = stats::scan_usage(&text);
+                if prompt > 0 || completion > 0 {
+                    let mut pool = app.pool.write().unwrap();
+                    pool.usage.add(prompt, completion);
+                    pool.usage.save(&app.dir);
+                }
+            }
+            let mut builder = Response::builder().status(status);
+            for (name, value) in response_headers.iter() {
+                builder = builder.header(name, value);
+            }
+            return builder.body(Body::from(text)).unwrap_or_else(|_| {
+                error_json(StatusCode::BAD_GATEWAY, "proxy_network_error", "Ответ не собран.")
+            });
+        }
+
+        // SSE and other streaming bodies pass through chunk by chunk.
+        let app_for_stream = app.clone();
+        let stream = response.bytes_stream().map(move |chunk| match chunk {
+            Ok(bytes) => {
+                let text = String::from_utf8_lossy(&bytes);
+                if text.contains("usage") {
+                    let (prompt, completion) = stats::scan_usage(&text);
+                    if prompt > 0 || completion > 0 {
+                        let mut pool = app_for_stream.pool.write().unwrap();
+                        pool.usage.add(prompt, completion);
+                    }
+                }
+                Ok::<_, std::io::Error>(bytes)
+            }
+            Err(err) => Err(std::io::Error::other(err)),
+        });
+        let mut builder = Response::builder().status(status);
+        for (name, value) in response_headers.iter() {
+            builder = builder.header(name, value);
+        }
+        if !response_headers.contains_key("content-length") {
+            builder = builder.header("content-length", "");
+        }
+        return builder.body(Body::from_stream(stream)).unwrap_or_else(|_| {
+            error_json(StatusCode::BAD_GATEWAY, "proxy_network_error", "Поток не открыт.")
+        });
+    }
+
+    error_json(
+        StatusCode::TOO_MANY_REQUESTS,
+        "all_keys_exhausted",
+        "Все ключи исчерпаны или недействительны. Добавьте рабочий ключ в TokenHub.",
+    )
 }
 
-#[tauri::command]
-pub async fn set_failover_cmd(state: State<'_, ProxyState>, enabled: bool) -> Result<(), String> {
-    let mut status = state.inner.write().await;
-    status.auto_failover = enabled;
-    Ok(())
+fn record(app: &SharedApp, key: Option<&ApiKeyEntry>, failure: bool, elapsed: Duration) {
+    let millis = elapsed.as_millis() as u64;
+    let mut pool = app.pool.write().unwrap();
+    pool.requests += 1;
+    pool.pool_stats().record(failure, millis);
+    if let Some(key) = key {
+        let id = key.id.clone();
+        pool.stats.row(&id).record(failure, millis);
+    }
+    if pool.requests % 25 == 0 {
+        pool.stats.save(&app.dir);
+    }
 }
