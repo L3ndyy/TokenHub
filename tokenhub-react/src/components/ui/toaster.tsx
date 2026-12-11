@@ -101,7 +101,7 @@ function ToastItem({ toast, onRemove, icons, colors }: {
       transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
       className={clsx(
         'flex items-start gap-3',
-        'rounded-xl border p-4',
+        'rounded-xl border p-4 [box-shadow:var(--raise-shadow)]',
         colors[toast.type || 'info']
       )}
       style={{ boxShadow: 'var(--shadow-3)' }}

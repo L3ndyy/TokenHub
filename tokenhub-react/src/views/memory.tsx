@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { clsx } from 'clsx';
 import { cn } from '@/lib/utils';
@@ -8,39 +8,125 @@ import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
-import { Search, Plus, FileText, FolderOpen, Trash2, Sparkles, Brain } from 'lucide-react';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Search, Plus, FileText, FolderOpen, Trash2, Sparkles, Brain, X } from 'lucide-react';
 import { useToast } from '@/components/ui/toaster';
+import { clearMemory, deleteMemory, memoryStats, openMemoryFile, revealPath, saveMemory, type MemoryNote } from '@/lib/api';
+import { useAppInfo, useLoader, useMemory } from '@/lib/hooks';
 
-const MEMORY_NOTES = [
-  { id: '1', type: 'fact', title: 'Панель живёт на panel.postroenie.online', project: 'TokenHub', date: '10 декабря' },
-  { id: '2', type: 'decision', title: 'В РФ ходим только через релей, workers.dev заблокирован', project: 'TokenHub', date: '8 декабря' },
-  { id: '3', type: 'lesson', title: 'Перед деплоем панели гасить next dev — конфликт за .next', project: 'TokenHub', date: '7 декабря' },
-  { id: '4', type: 'fact', title: 'OpenCode конфиг лежит в ~/.config/opencode/opencode.json', project: 'OpenCode', date: '5 декабря' },
-  { id: '5', type: 'decision', title: 'Только бесплатные модели по умолчанию', project: 'TokenHub', date: '3 декабря' },
-];
+type NoteKind = 'note' | 'fact' | 'decision' | 'lesson' | 'snippet';
 
-type NoteType = 'fact' | 'decision' | 'lesson';
-
-const TYPE_CONFIG: Record<NoteType, { label: string; icon: typeof Brain; color: string; bg: string; badge: 'info' | 'default' | 'warning' }> = {
+const KIND_CONFIG: Record<NoteKind, { label: string; icon: typeof Brain; color: string; bg: string; badge: 'info' | 'default' | 'warning' | 'secondary' }> = {
   fact: { label: 'факт', icon: Brain, color: 'text-[var(--info)]', bg: 'bg-[var(--info-bg)]', badge: 'info' },
   decision: { label: 'решение', icon: Sparkles, color: 'text-[var(--accent)]', bg: 'bg-[var(--accent-soft)]', badge: 'default' },
   lesson: { label: 'урок', icon: FileText, color: 'text-[var(--warn)]', bg: 'bg-[var(--warn-bg)]', badge: 'warning' },
+  note: { label: 'заметка', icon: Brain, color: 'text-[var(--muted)]', bg: 'bg-[var(--bg-subtle)]', badge: 'secondary' },
+  snippet: { label: 'сниппет', icon: FileText, color: 'text-[var(--muted)]', bg: 'bg-[var(--bg-subtle)]', badge: 'secondary' },
 };
 
+const KIND_OPTIONS: { value: NoteKind; label: string }[] = [
+  { value: 'fact', label: 'Факт' },
+  { value: 'decision', label: 'Решение' },
+  { value: 'lesson', label: 'Урок' },
+  { value: 'note', label: 'Заметка' },
+];
+
+function kindOf(note: MemoryNote): NoteKind {
+  const kind = (note.kind || 'note') as NoteKind;
+  return KIND_CONFIG[kind] ? kind : 'note';
+}
+
+function sizeLabel(kb: number): string {
+  if (kb >= 1024) return `${(kb / 1024).toFixed(2)} МБ`;
+  return `${kb} КБ`;
+}
+
+function dateLabel(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(date);
+}
+
 export function MemoryView() {
-  const [search, setSearch] = useState('');
+  const [searchInput, setSearchInput] = useState('');
+  const [query, setQuery] = useState('');
   const [newNote, setNewNote] = useState('');
+  const [newKind, setNewKind] = useState<NoteKind>('note');
+  const [newTags, setNewTags] = useState('');
+  const [saving, setSaving] = useState(false);
   const { addToast } = useToast();
 
-  const filteredNotes = MEMORY_NOTES.filter(note =>
-    note.title.toLowerCase().includes(search.toLowerCase()) ||
-    note.project.toLowerCase().includes(search.toLowerCase())
-  );
+  const { data: notes, loading, error, reload } = useMemory(query);
+  const statsState = useLoader(memoryStats);
+  const info = useAppInfo();
 
-  const handleSave = () => {
+  useEffect(() => {
+    const timer = window.setTimeout(() => setQuery(searchInput), 300);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
+
+  const list = notes ?? [];
+  const stats = statsState.data;
+
+  const handleSave = async () => {
     if (!newNote.trim()) return;
-    addToast({ title: 'Заметка сохранена', description: newNote.slice(0, 50), type: 'success' });
-    setNewNote('');
+    setSaving(true);
+    try {
+      const tags = newTags.split(',').map((tag) => tag.trim()).filter(Boolean);
+      await saveMemory({ text: newNote.trim(), kind: newKind, tags });
+      setNewNote('');
+      setNewTags('');
+      addToast({ title: 'Заметка сохранена', type: 'success' });
+      reload();
+      statsState.reload();
+    } catch (err) {
+      addToast({ title: 'Не удалось сохранить', description: (err as Error).message, type: 'error' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async (note: MemoryNote) => {
+    try {
+      await deleteMemory(note.id);
+      reload();
+      statsState.reload();
+    } catch (err) {
+      addToast({ title: 'Не удалось удалить', description: (err as Error).message, type: 'error' });
+    }
+  };
+
+  const handleClear = async () => {
+    if (!window.confirm('Очистить всю память? Действие необратимо.')) return;
+    try {
+      await clearMemory();
+      addToast({ title: 'Память очищена', type: 'success' });
+      reload();
+      statsState.reload();
+    } catch (err) {
+      addToast({ title: 'Не удалось очистить', description: (err as Error).message, type: 'error' });
+    }
+  };
+
+  const handleOpenFile = async () => {
+    try {
+      await openMemoryFile();
+    } catch (err) {
+      addToast({ title: 'Не удалось открыть файл', description: (err as Error).message, type: 'error' });
+    }
+  };
+
+  const handleOpenFolder = async () => {
+    const path = info.data?.memoryFile;
+    if (!path) {
+      addToast({ title: 'Путь к файлу памяти недоступен', type: 'warning' });
+      return;
+    }
+    try {
+      await revealPath(path);
+    } catch (err) {
+      addToast({ title: 'Не удалось открыть папку', description: (err as Error).message, type: 'error' });
+    }
   };
 
   return (
@@ -51,20 +137,31 @@ export function MemoryView() {
           <h1 className="text-2xl font-semibold">Память</h1>
           <p className="text-[var(--muted)]">Что ассистент уже знает о ваших проектах</p>
         </div>
-        <Badge variant="success">128 заметок</Badge>
+        <Badge variant="success">{stats ? `${stats.total} заметок` : 'Загрузка…'}</Badge>
       </div>
+
+      {error && (
+        <Card className="border-[var(--danger)] bg-[var(--danger-bg)]">
+          <div className="flex items-center justify-between gap-4">
+            <p className="text-sm text-[var(--danger)]">Не удалось получить данные: {error}</p>
+            <Button variant="outline" size="sm" onClick={reload}>Повторить</Button>
+          </div>
+        </Card>
+      )}
 
       {/* Memory status */}
       <Card>
         <div className="flex items-center justify-between mb-4">
           <div>
             <h3 className="font-medium">Долговременная память</h3>
-            <p className="text-sm text-[var(--muted)]">6 проектов · 128 заметок · 2,4 МБ</p>
+            <p className="text-sm text-[var(--muted)]">
+              {stats ? `${stats.projects} проектов · ${stats.total} заметок · ${sizeLabel(stats.sizeKb)}` : 'Загрузка…'}
+            </p>
           </div>
-          <Badge variant="success">работает</Badge>
+          <Badge variant={statsState.error ? 'warning' : 'success'}>{statsState.error ? 'недоступно' : 'работает'}</Badge>
         </div>
 
-        <div className="mb-4">
+        <div className="mb-4 space-y-3">
           <textarea
             value={newNote}
             onChange={(e) => setNewNote(e.target.value)}
@@ -72,22 +169,40 @@ export function MemoryView() {
             rows={3}
             className="w-full rounded-lg border bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] placeholder:text-[var(--muted)] border-[var(--border)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)] focus:border-transparent resize-y min-h-[80px] max-h-[160px]"
           />
+          <div className="flex flex-wrap gap-3">
+            <Select value={newKind} onValueChange={(v) => setNewKind(v as NoteKind)}>
+              <SelectTrigger className="w-[170px]">
+                <SelectValue placeholder="Тип" />
+              </SelectTrigger>
+              <SelectContent>
+                {KIND_OPTIONS.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Input
+              placeholder="Теги через запятую"
+              value={newTags}
+              onChange={(e) => setNewTags(e.target.value)}
+              className="flex-1 min-w-[200px]"
+            />
+          </div>
         </div>
 
         <div className="flex flex-wrap gap-3">
-          <Button onClick={handleSave}>
+          <Button onClick={handleSave} loading={saving} disabled={saving || !newNote.trim()}>
             <Plus className="size-4 mr-2" />
             Сохранить
           </Button>
-          <Button variant="outline" onClick={() => addToast({ title: 'Открываю файл памяти...', type: 'info' })}>
+          <Button variant="outline" onClick={handleOpenFile}>
             <FileText className="size-4 mr-2" />
             Открыть файл
           </Button>
-          <Button variant="outline" onClick={() => addToast({ title: 'Открываю папку...', type: 'info' })}>
+          <Button variant="outline" onClick={handleOpenFolder}>
             <FolderOpen className="size-4 mr-2" />
             Открыть папку
           </Button>
-          <Button variant="ghost" onClick={() => addToast({ title: 'Очистка памяти...', type: 'warning' })}>
+          <Button variant="ghost" onClick={handleClear}>
             <Trash2 className="size-4 mr-2" />
             Очистить
           </Button>
@@ -105,15 +220,15 @@ export function MemoryView() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-[var(--muted)]" />
           <Input
             placeholder="Поиск по заметкам"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
             className="pl-10 max-w-xs"
           />
         </div>
 
         <div className="space-y-2">
-          {filteredNotes.map((note, i) => {
-            const config = TYPE_CONFIG[note.type as NoteType];
+          {list.map((note, i) => {
+            const config = KIND_CONFIG[kindOf(note)];
             return (
               <motion.div
                 key={note.id}
@@ -127,24 +242,42 @@ export function MemoryView() {
                   {config.label}
                 </Badge>
                 <div className="flex-1 min-w-0">
-                  <p className="font-medium truncate">{note.title}</p>
-                  <p className="text-sm text-[var(--muted)] mt-0.5">{note.project} · {note.date}</p>
+                  <p className="font-medium">{note.text}</p>
+                  <div className="flex items-center gap-2 flex-wrap mt-1 text-sm text-[var(--muted)]">
+                    <span>{note.scope || 'без проекта'}</span>
+                    <span>·</span>
+                    <span>{dateLabel(note.at)}</span>
+                    {note.tags.map((tag) => (
+                      <Badge key={tag} variant="outline" className="text-xs">{tag}</Badge>
+                    ))}
+                  </div>
                 </div>
+                <Button variant="ghost" size="icon" onClick={() => handleDelete(note)} aria-label="Удалить">
+                  <X className="size-4" />
+                </Button>
               </motion.div>
             );
           })}
 
-          {filteredNotes.length === 0 && (
+          {!loading && list.length === 0 && (
             <div className="p-8 text-center text-[var(--muted)]">
-              <Search className="size-12 mx-auto mb-4 opacity-50" />
-              <p>Ничего не найдено</p>
+              {query ? (
+                <>
+                  <Search className="size-12 mx-auto mb-4 opacity-50" />
+                  <p>Ничего не найдено</p>
+                </>
+              ) : (
+                <>
+                  <Brain className="size-12 mx-auto mb-4 opacity-50" />
+                  <p>Пока пусто — память наполнится сама.</p>
+                </>
+              )}
             </div>
           )}
 
-          {MEMORY_NOTES.length === 0 && (
+          {loading && list.length === 0 && (
             <div className="p-8 text-center text-[var(--muted)]">
-              <Brain className="size-12 mx-auto mb-4 opacity-50" />
-              <p>Пока пусто — память наполнится сама.</p>
+              <p>Загрузка…</p>
             </div>
           )}
         </div>

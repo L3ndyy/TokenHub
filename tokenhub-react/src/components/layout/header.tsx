@@ -7,6 +7,8 @@ import { Menu, Sun, Moon, Monitor, Bell, ChevronDown, LogOut, User, Minus, Squar
 import { cn } from '@/lib/utils';
 import { useTheme } from '@/components/providers/theme-provider';
 import { useToast } from '@/components/ui/toaster';
+import { panelForget } from '@/lib/api';
+import { usePanel } from '@/lib/hooks';
 
 type WinAction = 'minimize' | 'toggleMaximize' | 'close';
 
@@ -23,6 +25,12 @@ async function winAction(action: WinAction) {
   }
 }
 
+function initialsOf(label: string): string {
+  const parts = (label || '').trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'TH';
+  return parts.slice(0, 2).map((part) => part.charAt(0).toUpperCase()).join('');
+}
+
 interface HeaderProps {
   onMenuClick: () => void;
   onToggleSidebar: () => void;
@@ -30,12 +38,17 @@ interface HeaderProps {
   title: string;
   subtitle?: string;
   actions?: React.ReactNode;
+  onNavigate?: (id: string) => void;
 }
 
-export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, title, subtitle, actions }: HeaderProps) {
+export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, title, subtitle, actions, onNavigate }: HeaderProps) {
   const { theme, setTheme, resolvedTheme } = useTheme();
   const { addToast } = useToast();
-  const [openMenu, setOpenMenu] = useState<'theme' | 'profile' | null>(null);
+  const [openMenu, setOpenMenu] = useState<'theme' | 'profile' | 'messages' | null>(null);
+  const panelState = usePanel();
+
+  const label = panelState.data?.label?.trim() || 'Token Hub';
+  const messages = panelState.data?.messages ?? [];
 
   useEffect(() => {
     if (!openMenu) return;
@@ -55,6 +68,23 @@ export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, title, 
     setOpenMenu(null);
   };
 
+  const goProfile = () => {
+    onNavigate?.('profile');
+    setOpenMenu(null);
+  };
+
+  const handleLogout = async () => {
+    setOpenMenu(null);
+    if (!window.confirm('Выйти из аккаунта? Ключ доступа будет удалён с этого компьютера.')) return;
+    try {
+      await panelForget();
+      addToast({ title: 'Вы вышли из аккаунта', type: 'success' });
+      panelState.reload();
+    } catch (err) {
+      addToast({ title: 'Не удалось выйти', description: (err as Error).message, type: 'error' });
+    }
+  };
+
   return (
     <motion.header
       initial={{ opacity: 0, y: -20 }}
@@ -62,11 +92,10 @@ export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, title, 
       data-tauri-drag-region
       onDoubleClick={() => winAction('toggleMaximize')}
       className={clsx(
-        'fixed top-0 right-0 h-14 bg-[var(--bg-subtle)] border-b border-[var(--border)]',
+        'fixed top-0 right-0 h-14 chrome hairline-b',
         'flex items-center justify-between px-4 z-30 transition-all duration-300',
         sidebarCollapsed ? 'left-16' : 'left-64'
       )}
-      style={{ boxShadow: 'var(--shadow-2)' }}
     >
       <div className="flex items-center gap-4" data-tauri-drag-region>
         <button
@@ -136,15 +165,50 @@ export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, title, 
           </AnimatePresence>
         </div>
 
-        <button
-          className={clsx(
-            'p-2 rounded-lg text-[var(--text-2)] hover:bg-[var(--card-hover)] hover:text-[var(--text)]',
-            'transition-colors btn-active'
-          )}
-          aria-label="Уведомления"
-        >
-          <Bell className="size-5" />
-        </button>
+        <div className="relative">
+          <button
+            onClick={(e) => { e.stopPropagation(); setOpenMenu(openMenu === 'messages' ? null : 'messages'); }}
+            className={clsx(
+              'relative p-2 rounded-lg text-[var(--text-2)] hover:bg-[var(--card-hover)] hover:text-[var(--text)]',
+              'transition-colors btn-active'
+            )}
+            aria-label="Уведомления"
+            aria-expanded={openMenu === 'messages'}
+          >
+            <Bell className="size-5" />
+            {messages.length > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--accent)] text-[10px] font-medium px-1 text-[var(--text)]">
+                {messages.length > 9 ? '9+' : messages.length}
+              </span>
+            )}
+          </button>
+          <AnimatePresence>
+            {openMenu === 'messages' && (
+              <motion.div
+                key="messages-menu"
+                initial={{ opacity: 0, scale: 0.95, y: 4 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95, y: 4 }}
+                onClick={(e) => e.stopPropagation()}
+                className="absolute right-0 top-full mt-2 w-80 bg-[var(--card)] border border-[var(--border)] rounded-lg shadow-lg py-2 z-50 max-h-96 overflow-y-auto"
+                transition={{ duration: 0.15, ease: [0.23, 1, 0.32, 1] }}
+              >
+                <p className="px-3 pb-2 text-xs font-medium text-[var(--muted)]">Сообщения панели</p>
+                {messages.length === 0 && (
+                  <p className="px-3 py-4 text-sm text-[var(--muted)]">
+                    {panelState.loading ? 'Загрузка…' : 'Сообщений нет'}
+                  </p>
+                )}
+                {messages.map((message) => (
+                  <div key={message.id} className="px-3 py-2 hover:bg-[var(--card-hover)] transition-colors">
+                    <p className="text-sm font-medium">{message.title}</p>
+                    <p className="text-xs text-[var(--muted)] mt-0.5">{message.body}</p>
+                  </div>
+                ))}
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
 
         <div className="w-px h-6 bg-[var(--border)] mx-1" />
 
@@ -155,10 +219,10 @@ export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, title, 
             aria-expanded={openMenu === 'profile'}
           >
             <div className="w-8 h-8 rounded-full bg-gradient-to-br from-purple-500 to-purple-700 flex items-center justify-center">
-              <span className="text-white font-bold text-sm">TH</span>
+              <span className="text-white font-bold text-sm">{initialsOf(label)}</span>
             </div>
             <div className="hidden md:block text-left">
-              <p className="text-sm font-medium">Token Hub</p>
+              <p className="text-sm font-medium">{label}</p>
               <p className="text-xs text-[var(--muted)]">Администратор</p>
             </div>
             <ChevronDown className="size-4 text-[var(--muted)]" />
@@ -174,11 +238,11 @@ export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, title, 
                 className="absolute right-0 top-full mt-2 w-48 bg-[var(--card)] border border-[var(--border)] rounded-lg shadow-lg py-1 z-50"
                 transition={{ duration: 0.15, ease: [0.23, 1, 0.32, 1] }}
               >
-                <button className="w-full flex items-center gap-3 px-3 py-2 text-sm text-[var(--text-2)] hover:bg-[var(--card-hover)] hover:text-[var(--text)] transition-colors">
+                <button onClick={goProfile} className="w-full flex items-center gap-3 px-3 py-2 text-sm text-[var(--text-2)] hover:bg-[var(--card-hover)] hover:text-[var(--text)] transition-colors">
                   <User className="size-4" />
                   Профиль
                 </button>
-                <button className="w-full flex items-center gap-3 px-3 py-2 text-sm text-[var(--text-2)] hover:bg-[var(--card-hover)] hover:text-[var(--text)] transition-colors">
+                <button onClick={handleLogout} className="w-full flex items-center gap-3 px-3 py-2 text-sm text-[var(--text-2)] hover:bg-[var(--card-hover)] hover:text-[var(--text)] transition-colors">
                   <LogOut className="size-4" />
                   Выйти
                 </button>

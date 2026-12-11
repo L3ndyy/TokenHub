@@ -1,52 +1,218 @@
-use crate::save_json;
-use tauri::{State, AppHandle};
-use serde::{Deserialize, Serialize};
-use std::sync::Mutex;
+//! Skills catalogue: what is installed on disk (both OpenCode roots) plus what the panel offers.
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Skill {
+use crate::settings::AppSettings;
+use serde::Serialize;
+use std::path::PathBuf;
+
+const DESCRIPTION_LIMIT: usize = 320;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SkillEntry {
     pub id: String,
     pub name: String,
+    pub title: String,
     pub description: String,
-    pub category: String,
     pub installed: bool,
     pub favorite: bool,
     pub is_new: bool,
+    pub source: String,
 }
 
-const SKILLS_FILE: &str = "skills.json";
-
-#[tauri::command]
-pub async fn get_skills(skills: State<'_, Mutex<Vec<Skill>>>) -> Result<Vec<Skill>, String> {
-    Ok(skills.lock().unwrap().clone())
+pub fn install_root() -> Option<PathBuf> {
+    Some(dirs::home_dir()?.join(".config").join("opencode").join("skills"))
 }
 
-#[tauri::command]
-pub async fn install_skill(
-    skills: State<'_, Mutex<Vec<Skill>>>,
-    app_handle: AppHandle,
-    skill_id: String,
-) -> Result<(), String> {
-    let mut ss = skills.lock().unwrap();
-    if let Some(s) = ss.iter_mut().find(|s| s.id == skill_id) {
-        s.installed = true;
-        save_json(SKILLS_FILE, &ss)?;
+pub fn read_roots() -> Vec<PathBuf> {
+    let home = dirs::home_dir();
+    match home {
+        Some(home) => vec![
+            home.join(".config").join("opencode").join("skills"),
+            home.join(".agents").join("skills"),
+        ],
+        None => Vec::new(),
     }
-    Ok(())
 }
 
-#[tauri::command]
-pub async fn update_skills(
-    skills: State<'_, Mutex<Vec<Skill>>>,
-    app_handle: AppHandle,
-) -> Result<(), String> {
-    // In a real app, this would fetch from the panel
-    let mut ss = skills.lock().unwrap();
-    for s in ss.iter_mut() {
-        if !s.installed {
-            s.is_new = true;
+/// Description from a `SKILL.md` front-matter block (first 40 lines).
+fn front_matter(path: &PathBuf) -> Option<(String, String)> {
+    let raw = std::fs::read_to_string(path).ok()?;
+    let mut title = String::new();
+    let mut description = String::new();
+    let mut collecting = false;
+    for line in raw.lines().take(40) {
+        let trimmed = line.trim();
+        if let Some(rest) = trimmed.strip_prefix("name:") {
+            title = rest.trim().trim_matches('"').to_string();
+        }
+        if let Some(rest) = trimmed.strip_prefix("description:") {
+            collecting = true;
+            description = rest.trim().trim_matches('"').to_string();
+            continue;
+        }
+        if collecting {
+            if trimmed.starts_with('>') || trimmed.starts_with('|') {
+                continue;
+            }
+            if line.starts_with(' ') || line.starts_with('\t') {
+                if !description.is_empty() {
+                    description.push(' ');
+                }
+                description.push_str(trimmed);
+                continue;
+            }
+            collecting = false;
         }
     }
-    save_json(SKILLS_FILE, &ss)?;
-    Ok(())
+    let description = description.trim().to_string();
+    if description.is_empty() {
+        return None;
+    }
+    let mut short: String = description.chars().take(DESCRIPTION_LIMIT).collect();
+    if description.chars().count() > DESCRIPTION_LIMIT {
+        if let Some(cut) = short.rfind(' ') {
+            short.truncate(cut);
+        }
+        short.push('…');
+    }
+    Some((title, short))
+}
+
+/// Every folder under a root that has a `SKILL.md`.
+pub fn scan() -> Vec<SkillEntry> {
+    let mut found: Vec<SkillEntry> = Vec::new();
+    for root in read_roots() {
+        let Ok(entries) = std::fs::read_dir(&root) else { continue };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !path.is_dir() {
+                continue;
+            }
+            let skill_file = path.join("SKILL.md");
+            if !skill_file.exists() {
+                continue;
+            }
+            let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            let (title, description) = front_matter(&skill_file).unwrap_or_default();
+            if found.iter().any(|s| s.id == name) {
+                continue;
+            }
+            found.push(SkillEntry {
+                id: name.clone(),
+                name: name.clone(),
+                title: if title.is_empty() { name } else { title },
+                description,
+                installed: true,
+                favorite: false,
+                is_new: false,
+                source: root.to_string_lossy().to_string(),
+            });
+        }
+    }
+    found.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    found
+}
+
+/// Catalogue = installed skills + panel offers, with favourites applied.
+pub fn catalogue(settings: &AppSettings, panel: &[crate::panel::PanelSkill]) -> Vec<SkillEntry> {
+    let mut list = scan();
+    for favourite in &settings.favorite_skills {
+        if let Some(entry) = list.iter_mut().find(|s| &s.id == favourite) {
+            entry.favorite = true;
+        }
+    }
+    let cutoff = chrono::Utc::now() - chrono::Duration::days(3);
+    for skill in panel {
+        if skill.slug.trim().is_empty() {
+            continue;
+        }
+        let stamp = skill
+            .updated_at
+            .as_deref()
+            .or(skill.created_at.as_deref())
+            .and_then(|raw| chrono::DateTime::parse_from_rfc3339(raw).ok())
+            .map(|d| d.with_timezone(&chrono::Utc));
+        match list.iter_mut().find(|s| s.id == skill.slug) {
+            Some(entry) => {
+                entry.description = skill.description.clone();
+                entry.title = skill.title.clone();
+                entry.is_new = stamp.map(|d| d > cutoff).unwrap_or(false);
+            }
+            None => list.push(SkillEntry {
+                id: skill.slug.clone(),
+                name: skill.slug.clone(),
+                title: skill.title.clone(),
+                description: skill.description.clone(),
+                installed: false,
+                favorite: settings.favorite_skills.contains(&skill.slug),
+                is_new: stamp.map(|d| d > cutoff).unwrap_or(false),
+                source: "panel".into(),
+            }),
+        }
+    }
+    list
+}
+
+/// Writes a panel skill into the OpenCode skills folder.
+pub fn install(slug: &str, title: &str, body: &str) -> Result<PathBuf, String> {
+    let root = install_root().ok_or("Не найден профиль пользователя")?;
+    let target = root.join(slug);
+    std::fs::create_dir_all(&target).map_err(|e| e.to_string())?;
+    // Zip-slip guard: the resolved path must stay inside the skills root.
+    let resolved = std::fs::canonicalize(&target).map_err(|e| e.to_string())?;
+    let root_resolved = std::fs::canonicalize(&root).unwrap_or(root.clone());
+    if !resolved.starts_with(&root_resolved) {
+        return Err("Недопустимое имя скилла.".into());
+    }
+    let text = if body.trim().is_empty() {
+        format!("# {title}\n")
+    } else {
+        body.to_string()
+    };
+    let file = resolved.join("SKILL.md");
+    std::fs::write(&file, text).map_err(|e| e.to_string())?;
+    Ok(file)
+}
+
+/// Installs a skill from a local folder that already contains `SKILL.md`.
+pub fn import_folder(source: &PathBuf) -> Result<usize, String> {
+    let root = install_root().ok_or("Не найден профиль пользователя")?;
+    let skill_file = source.join("SKILL.md");
+    if !skill_file.exists() {
+        return Err("В папке нет SKILL.md.".into());
+    }
+    let name = source.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let target = root.join(&name);
+    std::fs::create_dir_all(&target).map_err(|e| e.to_string())?;
+    let mut copied = 0usize;
+    for entry in walk(source) {
+        let relative = entry.strip_prefix(source).map_err(|e| e.to_string())?;
+        let destination = target.join(relative);
+        if let Some(parent) = destination.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        std::fs::copy(&entry, &destination).map_err(|e| e.to_string())?;
+        copied += 1;
+    }
+    Ok(copied)
+}
+
+fn walk(root: &PathBuf) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    let Ok(entries) = std::fs::read_dir(root) else { return files };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            files.extend(walk(&path));
+        } else {
+            files.push(path);
+        }
+    }
+    files
+}
+
+pub fn open_folder() -> Result<(), String> {
+    let root = install_root().ok_or("Не найден профиль пользователя")?;
+    std::fs::create_dir_all(&root).ok();
+    crate::opencode::open_path(&root)
 }

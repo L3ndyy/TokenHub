@@ -16,9 +16,9 @@ export function Progress({ value, max = 100, className, showLabel, label }: Prog
 
   return (
     <div className={cn('w-full', className)}>
-      <div className="relative h-2 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)] border border-[var(--border)]">
+      <div className="relative h-2 w-full overflow-hidden rounded-full well">
         <div
-          className="h-full bg-gradient-to-r from-[var(--accent)] to-[var(--accent-hover)] rounded-full transition-all duration-500 ease-out"
+          className="h-full rounded-full bg-[var(--accent)] [background-image:linear-gradient(180deg,rgba(255,255,255,.35),rgba(255,255,255,0)_55%)] [box-shadow:0_0_10px_-2px_var(--accent-ring)] transition-all duration-500 ease-out"
           style={{ width: `${percentage}%` }}
         />
       </div>

@@ -3,17 +3,31 @@
     windows_subsystem = "windows"
 )]
 
-use tokenhub::{init_state, proxy, settings, keys, memory, skills};
 use tauri::{
     menu::{Menu, MenuItem},
     tray::TrayIconBuilder,
     Manager,
 };
+use tokenhub::{build_app, commands, start_background};
 
 fn main() {
+    // `TokenHub.exe --mcp-memory` runs the stdio MCP server for OpenCode instead of the UI.
+    if std::env::args().any(|arg| arg == "--mcp-memory") {
+        tokenhub::memory::mcp::run(tokenhub::data_dir());
+        return;
+    }
+
     tauri::Builder::default()
         .setup(|app| {
-            init_state(app)?;
+            let state = build_app();
+            app.manage(state.clone());
+
+            // Start minimized when the user asked for it (Settings → Поведение).
+            if state.settings.read().unwrap().start_minimized {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.minimize();
+                }
+            }
 
             let show_item = MenuItem::new(app, "Показать", true, None::<&str>)?;
             let quit_item = MenuItem::new(app, "Выйти", true, None::<&str>)?;
@@ -47,37 +61,62 @@ fn main() {
                 })
                 .build(app)?;
 
+            start_background(state);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            // Settings & app info
+            commands::get_settings,
+            commands::update_settings,
+            commands::get_app_info,
+            commands::get_usage,
+            commands::reset_stats,
+            commands::get_events,
             // Proxy
-            proxy::get_proxy_status,
-            proxy::start_proxy_cmd,
-            proxy::stop_proxy_cmd,
-            proxy::check_proxy_cmd,
-            proxy::get_keys,
-            proxy::add_key_cmd,
-            proxy::remove_key_cmd,
-            proxy::toggle_key_cmd,
-            proxy::set_failover_cmd,
-            // Settings
-            settings::get_settings,
-            settings::update_settings,
+            commands::get_proxy_status,
+            commands::start_proxy,
+            commands::stop_proxy,
+            commands::check_proxy,
+            commands::reset_cooldowns,
             // Keys
-            keys::get_keys_list,
-            keys::add_key,
-            keys::remove_key,
-            keys::toggle_key,
-            keys::set_failover,
-            // Memory
-            memory::get_memory_notes,
-            memory::save_memory_note,
-            memory::delete_memory_note,
-            memory::search_memory,
+            commands::list_keys,
+            commands::add_key,
+            commands::update_key,
+            commands::remove_key,
+            commands::toggle_key,
+            commands::reorder_keys,
+            commands::check_key,
+            commands::check_all_keys,
+            commands::set_failover,
+            commands::set_key_strategy,
+            // Panel
+            commands::get_panel,
+            commands::panel_activate,
+            commands::panel_sync,
+            commands::panel_heartbeat,
+            commands::panel_forget,
+            // OpenCode
+            commands::get_opencode_status,
+            commands::apply_opencode_config,
+            commands::open_opencode,
+            commands::restart_opencode,
+            commands::open_path,
+            commands::reveal_path,
+            commands::open_terminal,
+            commands::open_config_file,
             // Skills
-            skills::get_skills,
-            skills::install_skill,
-            skills::update_skills,
+            commands::list_skills,
+            commands::install_skill,
+            commands::import_skill_folder,
+            commands::toggle_favorite_skill,
+            commands::open_skills_folder,
+            // Memory
+            commands::list_memory,
+            commands::save_memory,
+            commands::delete_memory,
+            commands::clear_memory,
+            commands::memory_stats,
+            commands::open_memory_file,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

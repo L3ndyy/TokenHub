@@ -14,13 +14,13 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
       <input
         ref={ref}
         className={cn(
-          'flex h-10 w-full rounded-lg border bg-[var(--bg)] px-3 py-2 text-sm',
+          'flex h-10 w-full rounded-lg px-3 py-2 text-sm',
           'text-[var(--text)] placeholder:text-[var(--muted)]',
-          'border-[var(--border)]',
-          'focus:outline-none focus:ring-2 focus:ring-[var(--accent)] focus:border-transparent',
+          'well',
+          'focus:outline-none focus:[box-shadow:var(--well-shadow),0_0_0_2px_var(--accent-ring)]',
           'disabled:cursor-not-allowed disabled:opacity-50',
-          'transition-colors duration-200',
-          error && 'border-[var(--danger)] focus:ring-[var(--danger)]',
+          'transition-shadow duration-200',
+          error && '[box-shadow:var(--well-shadow),0_0_0_1px_var(--danger)]',
           className
         )}
         {...props}

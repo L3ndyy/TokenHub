@@ -12,14 +12,14 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant = 'default', size = 'md', loading, disabled, children, ...props }, ref) => {
-    const baseStyles = 'inline-flex items-center justify-center font-medium transition-all duration-200 ease-out rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)] disabled:opacity-50 disabled:pointer-events-none btn-active';
+    const baseStyles = 'inline-flex items-center justify-center font-medium transition-all duration-200 ease-out rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)] disabled:opacity-50 disabled:pointer-events-none press select-none';
 
     const variants = {
-      default: 'bg-[var(--accent)] text-[var(--text)] hover:bg-[var(--accent-hover)] shadow-sm',
-      outline: 'border border-[var(--border)] bg-transparent hover:bg-[var(--card-hover)] hover:border-[var(--border-strong)]',
-      ghost: 'bg-transparent hover:bg-[var(--card-hover)]',
-      secondary: 'bg-[var(--card)] border border-[var(--border)] hover:bg-[var(--card-hover)]',
-      destructive: 'bg-[var(--danger)] text-white hover:bg-[var(--danger)]/90',
+      default: 'text-white [background-image:linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,0)_46%)] bg-[var(--accent)] hover:bg-[var(--accent-hover)] [box-shadow:inset_0_1px_0_rgba(255,255,255,.28),0_1px_1px_rgba(0,0,0,.45),0_8px_20px_-8px_var(--accent-ring)] hover:[box-shadow:inset_0_1px_0_rgba(255,255,255,.3),0_2px_3px_rgba(0,0,0,.45),0_12px_26px_-8px_var(--accent-ring)]',
+      outline: 'border border-[var(--border)] bg-[var(--card)] [background-image:var(--plate-bg)] [box-shadow:var(--raise-shadow)] hover:border-[var(--border-strong)] hover:[box-shadow:var(--raise-shadow-hover)]',
+      ghost: 'bg-transparent text-[var(--text-2)] hover:bg-[var(--card-hover)] hover:text-[var(--text)]',
+      secondary: 'bg-[var(--card)] border border-[var(--border)] [background-image:var(--plate-bg)] [box-shadow:var(--raise-shadow)] hover:[box-shadow:var(--raise-shadow-hover)]',
+      destructive: 'text-white [background-image:linear-gradient(180deg,rgba(255,255,255,.2),rgba(255,255,255,0)_46%)] bg-[var(--danger)] [box-shadow:inset_0_1px_0_rgba(255,255,255,.25),0_1px_1px_rgba(0,0,0,.45)] hover:brightness-105',
     };
 
     const sizes = {

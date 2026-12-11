@@ -1,7 +1,7 @@
 'use client';
 
-import { useState } from 'react';
-import { motion } from 'framer-motion';
+import { useEffect, useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { clsx } from 'clsx';
 import { cn } from '@/lib/utils';
 import { Card } from '@/components/ui/card';
@@ -9,32 +9,86 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Wifi, WifiOff, CheckCircle, XCircle, AlertTriangle, RotateCcw, Shield, ExternalLink } from 'lucide-react';
 import { useToast } from '@/components/ui/toaster';
+import { checkProxy, startProxy, stopProxy, updateSettings, type CheckResult, type SettingsView } from '@/lib/api';
+import { useProxyStatus, useSettings } from '@/lib/hooks';
 
-const CHECK_RESULTS = [
-  { name: 'Подключение', status: 'success', detail: '38 мс', description: 'Релей отвечает нормально' },
-  { name: 'Модели', status: 'success', detail: 'DeepSeek V4.1 Flash, DeepSeek V4', description: 'Список получен успешно' },
-  { name: 'Напрямую', status: 'error', detail: 'недоступно', description: 'Ожидаемо — workers.dev заблокирован в РФ' },
-];
+/** Nothing local ever reaches the screen — no address, no port. */
+function sanitize(value: string): string {
+  return value
+    .replace(/127\.0\.0\.1:\d+/g, 'локальный адрес')
+    .replace(/127\.0\.0\.1/g, 'локальный адрес')
+    .replace(/localhost:\d+/g, 'локальный адрес');
+}
+
+function statusVariant(status: string): 'success' | 'warning' | 'danger' {
+  if (status === 'ok') return 'success';
+  if (status === 'warn') return 'warning';
+  return 'danger';
+}
 
 export function NetworkView() {
   const [checking, setChecking] = useState(false);
-  const [lastCheck, setLastCheck] = useState<string | null>('14:31');
+  const [results, setResults] = useState<CheckResult[] | null>(null);
+  const [lastCheck, setLastCheck] = useState<string | null>(null);
+  const [settings, setSettings] = useState<SettingsView | null>(null);
   const { addToast } = useToast();
 
-  const runChecks = async () => {
+  const proxyState = useProxyStatus();
+  const settingsState = useSettings();
+
+  useEffect(() => {
+    if (settingsState.data) setSettings(settingsState.data);
+  }, [settingsState.data]);
+
+  const proxy = proxyState.data;
+  const running = proxy?.running ?? false;
+  const usePool = settings?.usePool ?? proxy?.usePool ?? false;
+  const totalKeys = proxy?.keys.length ?? 0;
+  const availableKeys = proxy?.keys.filter((k) => k.available).length ?? 0;
+
+  const runChecks = async (focus?: string) => {
     setChecking(true);
     addToast({ title: 'Запускаю проверки...', type: 'info' });
-    await new Promise(r => setTimeout(r, 2000));
-    setChecking(false);
-    setLastCheck(new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }));
-    addToast({ title: 'Проверки завершены', type: 'success' });
+    try {
+      const next = await checkProxy();
+      setResults(next);
+      setLastCheck(new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }));
+      const failed = next.filter((r) => r.status === 'error').length;
+      if (focus) {
+        const found = next.find((r) => r.name === focus);
+        if (found) addToast({ title: `${found.name}: ${sanitize(found.detail)}`, type: found.status === 'error' ? 'error' : found.status === 'warn' ? 'warning' : 'success' });
+      } else {
+        addToast({
+          title: failed ? 'Есть проблемы' : 'Проверки завершены',
+          description: failed ? `Не прошли: ${failed}` : undefined,
+          type: failed ? 'warning' : 'success',
+        });
+      }
+    } catch (err) {
+      addToast({ title: 'Проверка не удалась', description: (err as Error).message, type: 'error' });
+    } finally {
+      setChecking(false);
+      proxyState.reload();
+    }
   };
 
-  const toggleProxy = (enable: boolean) => {
-    addToast({
-      title: enable ? 'Включаю защищённый маршрут...' : 'Возвращаю прямое подключение...',
-      type: 'info',
-    });
+  const toggleProxy = async (enable: boolean) => {
+    try {
+      if (enable) {
+        await startProxy();
+        const next = await updateSettings({ UsePool: true });
+        setSettings(next);
+        addToast({ title: 'Защищённый маршрут включён', type: 'success' });
+      } else {
+        await stopProxy();
+        const next = await updateSettings({ UsePool: false });
+        setSettings(next);
+        addToast({ title: 'Прямое подключение', type: 'success' });
+      }
+      proxyState.reload();
+    } catch (err) {
+      addToast({ title: 'Не удалось изменить маршрут', description: (err as Error).message, type: 'error' });
+    }
   };
 
   return (
@@ -45,17 +99,19 @@ export function NetworkView() {
           <h1 className="text-2xl font-semibold">Подключение</h1>
           <p className="text-[var(--muted)]">Маршрут запросов</p>
         </div>
-        <Badge variant="success">включено</Badge>
+        <Badge variant={running ? 'success' : 'warning'}>{running ? 'включено' : 'выключено'}</Badge>
       </div>
 
       {/* Connection status */}
       <Card>
         <div className="flex items-center justify-between mb-4">
           <div>
-            <h3 className="font-medium">Защищённый маршрут</h3>
-            <p className="text-sm text-[var(--muted)]">выбирается автоматически</p>
+            <h3 className="font-medium">{usePool ? 'Защищённый маршрут' : 'Прямое подключение'}</h3>
+            <p className="text-sm text-[var(--muted)]">
+              {usePool ? 'выбирается автоматически' : 'запросы идут напрямую'}
+            </p>
           </div>
-          <Badge variant="success">работает</Badge>
+          <Badge variant={usePool ? 'success' : 'warning'}>{usePool ? 'работает' : 'напрямую'}</Badge>
         </div>
 
         <p className="text-sm text-[var(--text-2)] mb-4">
@@ -63,15 +119,26 @@ export function NetworkView() {
           Посмотреть или скопировать их нельзя — и не нужно.
         </p>
 
+        <p className="text-sm text-[var(--text-2)] mb-4">
+          Ключи: {availableKeys} из {totalKeys} доступны.
+        </p>
+
         <div className="flex flex-wrap gap-3">
-          <Button onClick={() => toggleProxy(true)}>
-            <Wifi className="size-4 mr-2" />
+          <Button onClick={() => runChecks()} disabled={checking}>
+            <Wifi className={clsx('size-4 mr-2', checking && 'animate-pulse')} />
             Проверить подключение
           </Button>
-          <Button variant="outline" onClick={() => toggleProxy(false)}>
-            <WifiOff className="size-4 mr-2" />
-            Вернуть напрямую
-          </Button>
+          {usePool ? (
+            <Button variant="outline" onClick={() => toggleProxy(false)}>
+              <WifiOff className="size-4 mr-2" />
+              Вернуть напрямую
+            </Button>
+          ) : (
+            <Button variant="outline" onClick={() => toggleProxy(true)}>
+              <Wifi className="size-4 mr-2" />
+              Включить маршрут
+            </Button>
+          )}
         </div>
       </Card>
 
@@ -85,20 +152,20 @@ export function NetworkView() {
         </div>
 
         <div className="flex flex-wrap gap-3 mb-4">
-          <Button onClick={runChecks} disabled={checking}>
+          <Button onClick={() => runChecks('Подключение')} disabled={checking}>
             <RotateCcw className={clsx('size-4 mr-2', checking && 'animate-spin')} />
             {checking ? 'Проверяю...' : 'Подключение'}
           </Button>
-          <Button variant="outline" onClick={() => addToast({ title: 'Проверяю модели...', type: 'info' })} disabled={checking}>
+          <Button variant="outline" onClick={() => runChecks('Модели')} disabled={checking}>
             Модели
           </Button>
-          <Button variant="ghost" onClick={() => addToast({ title: 'Проверяю прямое подключение...', type: 'info' })} disabled={checking}>
+          <Button variant="ghost" onClick={() => runChecks('Напрямую')} disabled={checking}>
             Напрямую
           </Button>
         </div>
 
         <div className="space-y-3">
-          {CHECK_RESULTS.map((check, i) => (
+          {results && results.map((check, i) => (
             <motion.div
               key={check.name}
               initial={{ opacity: 0, x: -20 }}
@@ -106,29 +173,36 @@ export function NetworkView() {
               transition={{ delay: i * 0.1 }}
               className={cn(
                 'flex items-center gap-4 p-4 rounded-lg border transition-colors',
-                check.status === 'success'
+                check.status === 'ok'
                   ? 'bg-[var(--ok-bg)] border-[var(--ok-bd)]'
-                  : check.status === 'warning'
+                  : check.status === 'warn'
                   ? 'bg-[var(--warn-bg)] border-[var(--warn-bd)]'
                   : 'bg-[var(--danger-bg)] border-[var(--danger-bd)]'
               )}
             >
-              {check.status === 'success' && <CheckCircle className="size-5 flex-shrink-0 text-[var(--ok)]" />}
-              {check.status === 'warning' && <AlertTriangle className="size-5 flex-shrink-0 text-[var(--warn)]" />}
+              {check.status === 'ok' && <CheckCircle className="size-5 flex-shrink-0 text-[var(--ok)]" />}
+              {check.status === 'warn' && <AlertTriangle className="size-5 flex-shrink-0 text-[var(--warn)]" />}
               {check.status === 'error' && <XCircle className="size-5 flex-shrink-0 text-[var(--danger)]" />}
 
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2">
                   <p className="font-medium">{check.name}</p>
-                  <Badge variant={check.status === 'success' ? 'success' : check.status === 'warning' ? 'warning' : 'danger'}>
-                    {check.status === 'success' ? '✓' : check.status === 'warning' ? '⚠' : '✕'}
+                  <Badge variant={statusVariant(check.status)}>
+                    {check.status === 'ok' ? '✓' : check.status === 'warn' ? '⚠' : '✕'}
                   </Badge>
                 </div>
-                <p className="text-sm text-[var(--text-2)] mt-1">{check.detail}</p>
-                <p className="text-xs text-[var(--muted)] mt-0.5">{check.description}</p>
+                <p className="text-sm text-[var(--text-2)] mt-1">{sanitize(check.detail)}</p>
+                <p className="text-xs text-[var(--muted)] mt-0.5">{check.ms} мс</p>
               </div>
             </motion.div>
           ))}
+
+          {!results && (
+            <div className="p-8 text-center text-[var(--muted)]">
+              <Shield className="size-12 mx-auto mb-4 opacity-50" />
+              <p>{checking ? 'Идёт проверка…' : 'Проверки ещё не запускались'}</p>
+            </div>
+          )}
         </div>
       </Card>
 

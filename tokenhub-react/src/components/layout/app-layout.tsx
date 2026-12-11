@@ -104,6 +104,7 @@ export function AppLayout({ children, currentView, onNavigate }: AppLayoutProps)
           sidebarCollapsed={sidebarCollapsed}
           title={viewInfo.title}
           subtitle={viewInfo.subtitle}
+          onNavigate={onNavigate}
         />
 
         <div
