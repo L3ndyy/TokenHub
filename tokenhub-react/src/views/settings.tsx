@@ -9,19 +9,22 @@ import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
-import { RefreshCw, Trash2, ExternalLink, FolderOpen } from 'lucide-react';
+import { RefreshCw, Trash2, ExternalLink, FolderOpen, FileText, KeyRound } from 'lucide-react';
 import { useToast } from '@/components/ui/toaster';
 import { useTheme } from '@/components/providers/theme-provider';
 import {
   applyAccent,
   checkProxy,
+  exportKeys,
+  exportDiagnostics,
   getAppInfo,
   getPanel,
+  importKeys,
   normalizeAccent,
   openConfigFile,
   openPath,
-  resetStats,
   revealPath,
+  resetStats,
   updateSettings,
   type AppInfo,
   type PanelSnapshot,
@@ -41,16 +44,19 @@ const ACCENT_COLORS = [
 ];
 
 export function SettingsView() {
+  const { addToast } = useToast();
+  const { setTheme } = useTheme();
+
+  const settingsState = useSettings();
+
   const [activeTab, setActiveTab] = useState<'appearance' | 'behavior' | 'advanced'>('appearance');
   const [settings, setSettings] = useState<SettingsView | null>(null);
   const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
   const [panel, setPanel] = useState<PanelSnapshot | null>(null);
   const [cooldownInput, setCooldownInput] = useState('');
   const [portInput, setPortInput] = useState('');
-  const { addToast } = useToast();
-  const { setTheme } = useTheme();
-
-  const settingsState = useSettings();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [importPath, setImportPath] = useState('');
 
   useEffect(() => {
     if (!settingsState.data) return;
@@ -121,6 +127,51 @@ export function SettingsView() {
       addToast({ title: 'Отчёт обновлён', type: 'success' });
     } catch (err) {
       addToast({ title: 'Не удалось обновить отчёт', description: (err as Error).message, type: 'error' });
+    }
+  };
+
+  const handleExportKeys = async () => {
+    setBusy('export-keys');
+    try {
+      const path = await exportKeys();
+      await revealPath(path);
+      addToast({ title: 'Ключи сохранены', description: path, type: 'success' });
+    } catch (err) {
+      addToast({ title: 'Не удалось сохранить ключи', description: (err as Error).message, type: 'error' });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleImportKeys = async () => {
+    const path = importPath.trim();
+    if (!path) return;
+    setBusy('import-keys');
+    try {
+      const added = await importKeys(path);
+      setImportPath('');
+      settingsState.reload();
+      addToast({
+        title: added > 0 ? `Добавлено ключей: ${added}` : 'Новых ключей в файле нет',
+        type: added > 0 ? 'success' : 'info',
+      });
+    } catch (err) {
+      addToast({ title: 'Не удалось прочитать файл', description: (err as Error).message, type: 'error' });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleExportReport = async () => {
+    setBusy('report');
+    try {
+      const path = await exportDiagnostics();
+      await revealPath(path);
+      addToast({ title: 'Отчёт сохранён', description: path, type: 'success' });
+    } catch (err) {
+      addToast({ title: 'Не удалось сохранить отчёт', description: (err as Error).message, type: 'error' });
+    } finally {
+      setBusy(null);
     }
   };
 
@@ -411,6 +462,36 @@ export function SettingsView() {
                 <p className="font-medium text-[13px]">Опасная зона</p>
                 <p className="mt-1 text-[13px] text-[var(--muted)]">Здесь находятся необратимые действия. Используйте с осторожностью.</p>
               </div>
+            </div>
+          </Card>
+          <Card>
+            <h3 className="engrave mb-4 text-[13px] font-medium text-[var(--text-2)]">Ключи и отчёт</h3>
+            <p className="mb-4 text-[13px] text-[var(--muted)]">
+              Резервная копия ключей кладётся в «Документы» отдельным файлом — его можно перенести на другой компьютер.
+              Отчёт — это текстовый файл без секретов: версия, состояние пула, маски ключей, задержки и журнал.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" onClick={handleExportKeys} loading={busy === 'export-keys'}>
+                <KeyRound className="mr-2 size-4" strokeWidth={1.5} />
+                Сохранить ключи в файл
+              </Button>
+              <Button variant="outline" onClick={handleExportReport} loading={busy === 'report'}>
+                <FileText className="mr-2 size-4" strokeWidth={1.5} />
+                Сохранить отчёт
+              </Button>
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <Input
+                value={importPath}
+                onChange={(event) => setImportPath(event.target.value)}
+                placeholder="Путь к файлу с ключами"
+                className="max-w-md"
+                aria-label="Путь к файлу с ключами"
+              />
+              <Button variant="outline" onClick={handleImportKeys} loading={busy === 'import-keys'} disabled={!importPath.trim()}>
+                Добавить ключи из файла
+              </Button>
             </div>
           </Card>
         </TabsContent>

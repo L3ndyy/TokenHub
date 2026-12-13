@@ -354,6 +354,12 @@ export const openOpenCode = () => call<void>('open_opencode');
 export const restartOpenCode = () => call<void>('restart_opencode');
 export const openPath = (path: string) => call<void>('open_path', { path });
 export const revealPath = (path: string) => call<void>('reveal_path', { path });
+/** Writes a key bundle into Documents and returns its path. */
+export const exportKeys = () => call<string>('export_keys');
+/** Adds the keys from a bundle file; returns how many were added. */
+export const importKeys = (path: string) => call<number>('import_keys', { path });
+/** Writes a readable diagnostics report into Documents and returns its path. */
+export const exportDiagnostics = () => call<string>('export_diagnostics');
 export const openTerminal = (path: string) => call<void>('open_terminal', { path });
 export const openConfigFile = () => call<void>('open_config_file');
 
