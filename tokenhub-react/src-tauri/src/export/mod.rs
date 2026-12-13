@@ -106,7 +106,7 @@ pub fn import_keys(app: &SharedApp, path: &str) -> Result<usize, String> {
 /// A single readable report: what is running, what the pool looks like, what failed.
 pub fn diagnostics(app: &SharedApp, latency: &[(String, u64, bool)]) -> Result<String, String> {
     let settings = app.settings.read().unwrap().clone();
-    let mut pool_state = app.pool.write().unwrap();
+    let pool_state = app.pool.write().unwrap();
     let panel = app.panel.read().unwrap().clone();
 
     let mut report = String::new();
