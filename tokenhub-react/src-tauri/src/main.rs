@@ -22,8 +22,10 @@ fn main() {
             let state = build_app();
             app.manage(state.clone());
 
-            // Start minimized when the user asked for it (Settings → Поведение).
-            if state.settings.read().unwrap().start_minimized {
+            // Start minimized when the user asked for it, or when Windows started us at logon
+            // (the Run entry passes --minimized) so the pool keeps running with no window.
+            let from_logon = std::env::args().any(|arg| arg == "--minimized");
+            if from_logon || state.settings.read().unwrap().start_minimized {
                 if let Some(window) = app.get_webview_window("main") {
                     let _ = window.minimize();
                 }
@@ -64,6 +66,14 @@ fn main() {
             start_background(state);
             Ok(())
         })
+        .on_window_event(|window, event| {
+            // Closing the window keeps the app (and the pool) alive in the tray: that is what
+            // makes "install and forget" work without a Windows service. Quit lives in the tray.
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             // Settings & app info
             commands::get_settings,
@@ -75,6 +85,10 @@ fn main() {
             commands::check_updates,
             commands::install_update,
             commands::check_latency,
+            commands::export_keys,
+            commands::import_keys,
+            commands::export_diagnostics,
+            commands::autostart_enabled,
             // Proxy
             commands::get_proxy_status,
             commands::start_proxy,

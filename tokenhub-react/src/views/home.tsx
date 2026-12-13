@@ -14,12 +14,19 @@ import {
   getEvents,
   getUsage,
   openOpenCode,
+  type UsageDay,
 } from '@/lib/api';
 import { useAppInfo, useLoader, useProxyStatus } from '@/lib/hooks';
 
 /** Reference price for the «Экономия» estimate only: $0.55 per 1M tokens at 95 ₽ per dollar. */
 const REFERENCE_USD_PER_MILLION = 0.55;
 const RUB_PER_USD = 95;
+
+/** Tallest bar or line point as a fraction of the plot height, leaving room for the value label. */
+const CHART_PEAK = 0.8;
+/** Internal drawing units of the trend-line SVG; the element is stretched to the plot box. */
+const CHART_WIDTH = 700;
+const CHART_HEIGHT = 100;
 
 /** One number format everywhere: space-separated thousands, at most one decimal. */
 function formatMillions(value: number): string {
@@ -33,13 +40,10 @@ function shortDay(date: string): string {
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
-function deltaOf(values: number[]): string {
-  if (values.length < 2) return '—';
-  const previous = values[values.length - 2];
-  const last = values[values.length - 1];
-  if (!previous) return '—';
-  const percent = Math.round(((last - previous) / previous) * 100);
-  return `${percent >= 0 ? '+' : ''}${percent}% к вчера`;
+/** Change against the previous week: «+45 % к прошлой неделе», with a real minus sign. */
+function formatWeekDelta(percent: number): string {
+  const sign = percent > 0 ? '+' : percent < 0 ? '−' : '';
+  return `${sign}${Math.abs(percent)} % к прошлой неделе`;
 }
 
 /** Counts a stat number up to its value once, in 600 ms, ease-out, no bounce. */
@@ -105,26 +109,50 @@ export function HomeView(_props: { onNavigate?: (id: string) => void }) {
   const enabledKeys = usage?.enabledKeys ?? proxy?.keys.filter((k) => k.enabled).length ?? 0;
 
   const week = usage?.week ?? [];
-  const chart = week.map((day) => ({
-    day: shortDay(day.date),
-    date: day.date,
-    value: (day.promptTokens + day.completionTokens) / 1_000_000,
-  }));
-  const maxValue = Math.max(1, ...chart.map((d) => d.value));
+  // Every stored day, oldest first. `history` is added by the backend; read it defensively so
+  // the dashboard still renders (minus the week-over-week delta) if it is not forwarded yet.
+  const history = (usage as unknown as { history?: UsageDay[] } | null)?.history ?? [];
+
+  const tokensOf = (day: { promptTokens: number; completionTokens: number }) =>
+    day.promptTokens + day.completionTokens;
+
+  const weekTokens = week.reduce((sum, day) => sum + tokensOf(day), 0);
   const weekResponses = week.reduce((sum, day) => sum + day.responses, 0);
-  const weekTokens = week.reduce((sum, day) => sum + day.promptTokens + day.completionTokens, 0);
-  const tokensToday = (usage?.promptTokensToday ?? 0) + (usage?.completionTokensToday ?? 0);
 
   // Honest estimate: this week's real tokens, priced at the reference rate above.
-  const economyRub = (weekTokens / 1_000_000) * REFERENCE_USD_PER_MILLION * RUB_PER_USD;
+  const savedRub = (weekTokens / 1_000_000) * REFERENCE_USD_PER_MILLION * RUB_PER_USD;
   const economyHint = `оценка по ${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(REFERENCE_USD_PER_MILLION)} $ за 1 млн токенов`;
 
-  const STATS = [
-    { label: 'Запросов за неделю', value: weekResponses, decimals: 0, suffix: '', delta: deltaOf(week.map((d) => d.responses)) },
-    { label: 'Токенов за неделю', value: weekTokens / 1_000_000, decimals: 1, suffix: ' млн', delta: '—' },
-    { label: 'Токенов сегодня', value: tokensToday / 1_000_000, decimals: 1, suffix: ' млн', delta: '—' },
-    { label: 'Запросов к пулу', value: usage?.poolRequests ?? 0, decimals: 0, suffix: '', delta: '—' },
-    { label: 'Экономия', value: economyRub, decimals: 0, suffix: ' ₽', delta: economyHint },
+  // This week against the seven days before it. Both weeks must exist, and a zero previous
+  // week would make the percentage meaningless, so the delta is omitted in those cases.
+  const previousWeekTokens = history
+    .slice(-14, -7)
+    .reduce((sum, day) => sum + tokensOf(day), 0);
+  const weekDelta =
+    history.length >= 14 && previousWeekTokens > 0
+      ? Math.round(((weekTokens - previousWeekTokens) / previousWeekTokens) * 100)
+      : null;
+
+  const chart = week.map((day) => ({
+    date: day.date,
+    label: shortDay(day.date),
+    tokens: tokensOf(day),
+  }));
+  // One shared scale for the line and the bars, capped below the full height so the value
+  // label above the tallest point always fits.
+  const scale = Math.max(1, ...chart.map((day) => day.tokens));
+  const shareOfMax = (tokens: number) => (tokens / scale) * CHART_PEAK * 100; // % of plot height
+  const linePoints = chart
+    .map((day, i) => `${((i + 0.5) / chart.length) * CHART_WIDTH},${CHART_HEIGHT - shareOfMax(day.tokens)}`)
+    .join(' ');
+  const lastDay = chart[chart.length - 1];
+  const lastLeft = chart.length ? ((chart.length - 0.5) / chart.length) * 100 : 0;
+  const maxDayTokens = chart.reduce((max, day) => Math.max(max, day.tokens), 0);
+
+  const METRICS = [
+    { label: 'запросов за неделю', value: weekResponses, decimals: 0, suffix: '' },
+    { label: 'токенов за неделю', value: weekTokens / 1_000_000, decimals: 1, suffix: ' млн' },
+    { label: 'переключения', value: usage?.poolFailures ?? 0, decimals: 0, suffix: '' },
   ];
 
   const handleOpenOpenCode = async () => {
@@ -249,60 +277,163 @@ export function HomeView(_props: { onNavigate?: (id: string) => void }) {
         </div>
       </Card>
 
-      {/* Stats row */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        {STATS.map((stat) => (
-          <div key={stat.label} className="rounded-xl border border-[var(--hairline)] bg-[var(--card)] p-4">
-            <p className="text-xs text-[var(--muted)]">{stat.label}</p>
-            <p className="mono mt-1 text-xl font-medium tabular-nums">
-              <CountUp value={stat.value} decimals={stat.decimals} />
-              {stat.suffix}
-            </p>
-            <p className="mono mt-1 text-xs text-[var(--muted)] tabular-nums">{stat.delta}</p>
-          </div>
-        ))}
-      </div>
-
-      {/* Token chart */}
+      {/* Statistics */}
       <Card>
-        <div className="mb-6 flex items-baseline justify-between gap-4">
-          <h3 className="engrave text-[13px] font-medium text-[var(--text-2)]">Динамика токенов за неделю</h3>
-          <span className="mono text-xs text-[var(--muted)]">макс. {formatMillions(maxValue)} млн в день</span>
+        <h3 className="engrave mb-5 text-[12px] font-medium text-[var(--muted)]">Статистика</h3>
+
+        {/* Hero: money saved this week, with the week-over-week delta. */}
+        <div>
+          <p className="mono text-[34px] font-medium leading-none tabular-nums">
+            <CountUp value={savedRub} decimals={0} />
+            <span className="text-[var(--text-2)]"> ₽</span>
+          </p>
+          <p className="mt-2 text-[12px] text-[var(--muted)]">
+            сэкономлено за неделю
+            {weekDelta !== null && (
+              <span
+                className={cn(
+                  'mono ml-3 tabular-nums',
+                  weekDelta > 0
+                    ? 'text-[var(--ok)]'
+                    : weekDelta < 0
+                      ? 'text-[var(--danger)]'
+                      : 'text-[var(--muted)]'
+                )}
+              >
+                {formatWeekDelta(weekDelta)}
+              </span>
+            )}
+          </p>
+          <p className="mt-1 text-[11px] text-[var(--muted)]">{economyHint}</p>
         </div>
-        {chart.length > 0 ? (
-          <div className="relative h-48">
-            <div className="absolute inset-0 flex flex-col justify-between" aria-hidden>
-              {[0, 1, 2, 3].map((line) => (
-                <span key={line} className="block h-px w-full bg-[var(--hairline)]" />
-              ))}
+
+        {/* Secondary metrics */}
+        <div className="mt-5 grid grid-cols-3 gap-4 border-t border-[var(--hairline)] pt-5">
+          {METRICS.map((metric) => (
+            <div key={metric.label}>
+              <p className="mono text-[19px] font-medium leading-none tabular-nums">
+                <CountUp value={metric.value} decimals={metric.decimals} />
+                {metric.suffix}
+              </p>
+              <p className="mt-1.5 text-[11px] text-[var(--muted)]">{metric.label}</p>
             </div>
-            <div className="relative flex h-full items-end gap-3">
-              {chart.map((d, i) => {
-                const latest = i === chart.length - 1;
-                return (
-                  <div key={d.date} className="flex h-full flex-1 flex-col items-center gap-2">
-                    <span className="mono text-xs text-[var(--muted)] tabular-nums">{formatMillions(d.value)}</span>
-                    <div className="flex w-full flex-1 items-end">
-                      <div
-                        className={cn(
-                          'w-full rounded-t',
-                          latest ? 'bg-[var(--accent)]' : 'bg-[var(--border-strong)]',
-                          'transition-opacity duration-[120ms] ease-out hover:opacity-80'
-                        )}
-                        style={{ height: `${(d.value / maxValue) * 100}%` }}
-                      />
-                    </div>
-                    <span className="mono text-xs text-[var(--muted)]">{d.day}</span>
+          ))}
+        </div>
+
+        {/* Daily dynamics */}
+        <div className="mt-5 border-t border-[var(--hairline)] pt-5">
+          <div className="mb-3 flex items-baseline justify-between gap-4">
+            <span className="text-[12px] text-[var(--muted)]">Динамика за 7 дней</span>
+            <span className="mono text-[11px] text-[var(--muted)] tabular-nums">
+              макс. {formatMillions(maxDayTokens / 1_000_000)} млн в день
+            </span>
+          </div>
+
+          <div className="well rounded-lg px-4 py-3">
+            {chart.length > 0 ? (
+              <div>
+                <div className="relative h-[120px]">
+                  {/* Thin neutral gridlines, behind everything. */}
+                  {[40, 60, 80].map((top) => (
+                    <span
+                      key={top}
+                      className="gridline absolute inset-x-0 h-px"
+                      style={{ top: `${top}%` }}
+                      aria-hidden
+                    />
+                  ))}
+
+                  {/* Seven bars, one per day. Height is proportional; no animation on refresh. */}
+                  <div className="absolute inset-0 flex items-end">
+                    {chart.map((day, i) => (
+                      <div key={day.date} className="flex h-full flex-1 items-end justify-center">
+                        <div
+                          className={cn(
+                            'w-[64%] rounded-t-[4px] transition-opacity duration-[120ms] ease-out hover:opacity-90',
+                            i === chart.length - 1 ? 'bg-[var(--accent)]' : 'bg-[var(--border-strong)]'
+                          )}
+                          style={{ height: `${shareOfMax(day.tokens)}%` }}
+                        />
+                      </div>
+                    ))}
                   </div>
-                );
-              })}
-            </div>
+
+                  {/* Dashed baseline and the accent trend line, drawn over the bars. */}
+                  <svg
+                    className="pointer-events-none absolute inset-0 h-full w-full"
+                    viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
+                    preserveAspectRatio="none"
+                    aria-hidden
+                  >
+                    <line
+                      x1={0}
+                      y1={CHART_HEIGHT - 0.5}
+                      x2={CHART_WIDTH}
+                      y2={CHART_HEIGHT - 0.5}
+                      stroke="var(--hairline)"
+                      strokeWidth={1}
+                      strokeDasharray="2 4"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                    <polyline
+                      points={linePoints}
+                      fill="none"
+                      stroke="var(--accent)"
+                      strokeWidth={2}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  </svg>
+
+                  {/* Last point: accent dot, a short leader down to the bar, and its real value. */}
+                  {lastDay && (
+                    <>
+                      <span
+                        className="absolute size-[7px] -translate-x-1/2 translate-y-1/2 rounded-full bg-[var(--accent)]"
+                        style={{ left: `${lastLeft}%`, bottom: `${shareOfMax(lastDay.tokens)}%` }}
+                        aria-hidden
+                      />
+                      <span
+                        className="absolute w-px -translate-x-1/2 bg-[var(--accent)]"
+                        style={{
+                          left: `${lastLeft}%`,
+                          bottom: `${shareOfMax(lastDay.tokens)}%`,
+                          height: 7,
+                        }}
+                        aria-hidden
+                      />
+                      <span
+                        className="mono absolute -translate-x-1/2 whitespace-nowrap text-[11px] leading-none text-[var(--accent)] tabular-nums"
+                        style={{
+                          left: `${lastLeft}%`,
+                          bottom: `calc(${shareOfMax(lastDay.tokens)}% + 7px)`,
+                        }}
+                      >
+                        {formatMillions(lastDay.tokens / 1_000_000)} млн
+                      </span>
+                    </>
+                  )}
+                </div>
+
+                <div className="mt-2 flex">
+                  {chart.map((day) => (
+                    <span
+                      key={day.date}
+                      className="mono flex-1 text-center text-[11px] text-[var(--muted)]"
+                    >
+                      {day.label}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="flex h-[120px] items-center justify-center">
+                <p className="text-[13px] text-[var(--muted)]">Пока нет данных о токенах</p>
+              </div>
+            )}
           </div>
-        ) : (
-          <div className="flex h-48 items-center justify-center">
-            <p className="text-[13px] text-[var(--muted)]">{loading ? 'Загрузка…' : 'Пока нет данных о токенах'}</p>
-          </div>
-        )}
+        </div>
       </Card>
     </div>
   );

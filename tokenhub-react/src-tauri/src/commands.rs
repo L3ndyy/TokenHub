@@ -25,12 +25,19 @@ pub fn get_settings(app: State<'_, SharedApp>) -> SettingsView {
 
 #[tauri::command]
 pub fn update_settings(app: State<'_, SharedApp>, updates: Value) -> Result<SettingsView, String> {
+    let autostart = updates.get("Autostart").and_then(|value| value.as_bool());
     {
         let mut settings = app.settings.write().unwrap();
         settings.apply_patch(&updates)?;
         settings.ensure_proxy_token();
     }
     persist(&app);
+    // The registry is the real switch; the settings flag alone does nothing.
+    if let Some(enabled) = autostart {
+        if let Ok(exe) = std::env::current_exe() {
+            let _ = crate::autostart::apply(enabled, &exe);
+        }
+    }
     Ok(SettingsView::from(&*app.settings.read().unwrap()))
 }
 
@@ -89,6 +96,36 @@ pub async fn install_update(app: State<'_, SharedApp>) -> Result<String, String>
 pub async fn check_latency(app: State<'_, SharedApp>) -> Result<Vec<probes::LatencyResult>, String> {
     let handle = app.inner().clone();
     Ok(probes::latency(&handle).await)
+}
+
+/* --------------------------- keys file, diagnostics ------------------------- */
+
+#[tauri::command]
+pub fn export_keys(app: State<'_, SharedApp>) -> Result<String, String> {
+    crate::export::export_keys(&app)
+}
+
+#[tauri::command]
+pub fn import_keys(app: State<'_, SharedApp>, path: String) -> Result<usize, String> {
+    let added = crate::export::import_keys(&app, &path)?;
+    // The pool is rebuilt from settings on the next status call, so nothing else is needed.
+    Ok(added)
+}
+
+#[tauri::command]
+pub async fn export_diagnostics(app: State<'_, SharedApp>) -> Result<String, String> {
+    let handle = app.inner().clone();
+    let latency: Vec<(String, u64, bool)> = probes::latency(&handle)
+        .await
+        .into_iter()
+        .map(|entry| (entry.name, entry.ms, entry.ok))
+        .collect();
+    crate::export::diagnostics(&handle, &latency)
+}
+
+#[tauri::command]
+pub fn autostart_enabled() -> bool {
+    crate::autostart::enabled()
 }
 
 /* ---------------------------------- proxy ---------------------------------- */
@@ -518,6 +555,8 @@ pub struct UsageView {
     pub completion_tokens_today: i64,
     pub responses_today: u64,
     pub week: Vec<proxy::stats::UsageDay>,
+    /// Every stored day, oldest first — so the UI can compare this week with the previous one.
+    pub history: Vec<proxy::stats::UsageDay>,
     pub total_prompt_tokens: i64,
     pub total_completion_tokens: i64,
     pub pool_requests: u64,
@@ -550,6 +589,7 @@ pub fn get_usage(app: State<'_, SharedApp>) -> UsageView {
         completion_tokens_today: pool.usage.completion_tokens,
         responses_today: pool.usage.responses,
         week,
+        history: pool.usage.history.clone(),
         total_prompt_tokens: pool.usage.history.iter().map(|d| d.prompt_tokens).sum(),
         total_completion_tokens: pool.usage.history.iter().map(|d| d.completion_tokens).sum(),
         pool_requests: pool_row.requests,
