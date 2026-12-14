@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="ru" class="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Token Hub — облако в 12 стилях</title>
+<style>
+  :root {
+    --page: #0a0a0b; --surface: #141416; --surface-2: #1b1b1e;
+    --line: rgba(255,255,255,.09); --line-strong: rgba(255,255,255,.16);
+    --text: #f3f3f5; --muted: #94949c;
+    --ink: #3a389e;
+    --grad-a: #7a78f2; --grad-b: #5452db;
+    --shadow: 0 1px 2px rgba(0,0,0,.5), 0 12px 32px rgba(0,0,0,.35);
+    --icon-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 8px 20px rgba(60,55,200,.35);
+  }
+  html.light {
+    --page: #f4f4f6; --surface: #ffffff; --surface-2: #f7f7f9;
+    --line: rgba(0,0,0,.08); --line-strong: rgba(0,0,0,.14);
+    --text: #16161a; --muted: #6e6e78;
+    --shadow: 0 1px 2px rgba(0,0,0,.06), 0 12px 28px rgba(0,0,0,.08);
+    --icon-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 8px 18px rgba(60,55,200,.28);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--text);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 40px 28px 96px; }
+  header.top { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; margin-bottom: 26px; }
+  h1 { font-size: 26px; font-weight: 600; letter-spacing: -.4px; margin: 0 0 6px; }
+  .sub { color: var(--muted); font-size: 14px; margin: 0; max-width: 68ch; }
+  .seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 11px; background: var(--surface); border: 1px solid var(--line); flex: none; }
+  .seg button { font: inherit; font-size: 13px; color: var(--muted); background: none; border: 0; border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--surface-2); color: var(--text); }
+  h2.section { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 34px 0 12px; }
+
+  .icon { border-radius: 22.4%; background: linear-gradient(180deg, var(--grad-a), var(--grad-b)); box-shadow: var(--icon-shadow); display: block; }
+  .icon svg { display: block; width: 100%; height: 100%; }
+
+  .heroes { display: flex; gap: 18px; flex-wrap: wrap; }
+  .hero { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .hero .icon { width: 92px; height: 92px; }
+  .hero b { font-size: 11px; font-weight: 600; color: var(--muted); }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(352px, 1fr)); gap: 16px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 18px; box-shadow: var(--shadow); }
+  .card header { display: flex; gap: 10px; align-items: baseline; margin-bottom: 14px; }
+  .idx { font-size: 11px; font-weight: 700; background: var(--surface-2); border: 1px solid var(--line-strong); width: 22px; height: 22px; line-height: 20px; text-align: center; border-radius: 7px; flex: none; }
+  .card h3 { font-size: 15px; font-weight: 600; margin: 0; letter-spacing: -.1px; }
+  .card header p { margin: 0; color: var(--muted); font-size: 13px; }
+  .row { display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap; }
+  .cell { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .cell span { font-size: 10px; color: var(--muted); }
+  .s16 { width: 16px; height: 16px; }
+  .s24 { width: 24px; height: 24px; }
+  .s32 { width: 32px; height: 32px; }
+  .s64 { width: 64px; height: 64px; }
+
+  .lightbox { background: #ffffff; border-radius: 16px; padding: 10px; display: inline-flex; }
+  .lightbox .icon { width: 64px; height: 64px; box-shadow: 0 6px 16px rgba(60,55,200,.25); }
+
+  .taskbar { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 12px; background: #1b1b1f; border: 1px solid rgba(255,255,255,.08); }
+  .taskbar .icon { width: 20px; height: 20px; box-shadow: none; }
+  .taskbar span { font-size: 11px; color: #9a9aa2; }
+
+  .wordrow { display: flex; align-items: center; gap: 9px; margin-top: 15px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .wordrow .icon { width: 26px; height: 26px; }
+  .wordrow b { font-size: 15px; font-weight: 600; letter-spacing: -.25px; }
+
+  .note { margin-top: 34px; color: var(--muted); font-size: 13px; line-height: 1.75; }
+  .note b { color: var(--text); font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>Облако — 12 стилей</h1>
+      <p class="sub">Один мотив, разные манеры: чистая геометрия, негативное пространство, мягкий объём Big Sur, линии, точки. Ниже каждый вариант в 128, 64, 32 и 16 px.</p>
+    </div>
+    <div class="seg" role="group" aria-label="Тема">
+      <button id="btn-dark" aria-pressed="true" onclick="setTheme('dark')">Тёмная</button>
+      <button id="btn-light" aria-pressed="false" onclick="setTheme('light')">Светлая</button>
+    </div>
+  </header>
+
+  <h2 class="section">Крупно</h2>
+  <div class="heroes" id="heroes"></div>
+
+  <h2 class="section">Панель задач и светлый фон</h2>
+  <div class="taskbar" id="taskbar"></div>
+  <div style="height:12px"></div>
+  <div style="display:flex;gap:12px;flex-wrap:wrap" id="lightrow"></div>
+
+  <h2 class="section">Каждый стиль</h2>
+  <div class="grid" id="grid"></div>
+
+  <p class="note">
+    <b>Как читать стили:</b> 1–3 — плоско и строго, ближе всего к системным иконкам. 4–6 — облако с ролью (маршрут, ключ, слои).
+    7–8 — с характером и лицом. 9–12 — фактура: прорезь, объём, точки, цикл.
+    <br><br>
+    <b>Дальше:</b> скажи номер и что подправить — оттенок фиолетового, толщину, остроту, размер облака в квадрате.
+    Из выбранного соберу полный набор: SVG, <code>icon.ico</code> для установщика, PNG для приложения и трея.
+  </p>
+</div>
+
+<script>
+const INK = '#3a389e';
+const CLOUD = `
+  <circle cx="46" cy="64" r="21" />
+  <circle cx="74" cy="54" r="27" />
+  <circle cx="92" cy="72" r="17" />
+  <rect x="38" y="64" width="58" height="25" rx="12.5" />`;
+
+const defs3d = `
+  <defs>
+    <linearGradient id="soft3d" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#d5d3ff"/>
+    </linearGradient>
+    <mask id="cut-cloud"><rect width="128" height="128" fill="#fff"/><g fill="#000">${CLOUD}</g></mask>
+    <mask id="cut-key">
+      <g fill="#fff">${CLOUD}</g>
+      <circle cx="58" cy="58" r="10" fill="#000"/>
+      <rect x="54" y="66" width="8" height="24" rx="4" fill="#000"/>
+      <rect x="60" y="80" width="11" height="6" rx="3" fill="#000"/>
+    </mask>
+    <mask id="cut-slot">
+      <g fill="#fff">${CLOUD}</g>
+      <rect x="59" y="50" width="10" height="34" rx="5" fill="#000"/>
+    </mask>
+    <mask id="ring">
+      <g fill="#fff">${CLOUD}</g>
+      <g fill="#000" transform="translate(67,58) scale(.84) translate(-67,-58)">${CLOUD}</g>
+    </mask>
+    <mask id="cut-cycle">
+      <g fill="#fff">${CLOUD}</g>
+      <circle cx="64" cy="66" r="16" fill="none" stroke="#000" stroke-width="9" stroke-dasharray="75 26" transform="rotate(-90 64 66)"/>
+    </mask>
+  </defs>`;
+
+const MARKS = [
+  { id: '1', name: 'Минимал', note: 'чистая геометрия, без лица', svg: `<g fill="#fff">${CLOUD}</g>` },
+  { id: '2', name: 'Мягкий объём', note: 'градиент внутри, как Big Sur',
+    svg: `<ellipse cx="64" cy="98" rx="34" ry="6" fill="rgba(0,0,0,.14)"/><g fill="url(#soft3d)">${CLOUD}</g>` },
+  { id: '3', name: 'Вырез', note: 'облако — дырка в белой плашке',
+    svg: `<rect x="12" y="12" width="104" height="104" rx="32" fill="#fff" mask="url(#cut-cloud)"/>` },
+  { id: '4', name: 'Маршрут', note: 'из облака уходит один путь',
+    svg: `<g fill="#fff">${CLOUD}</g><rect x="60" y="88" width="8" height="20" rx="4" fill="#fff"/><circle cx="64" cy="112" r="6" fill="#fff"/>` },
+  { id: '5', name: 'Ключ внутри', note: 'в облаке прорезан ключ',
+    svg: `<g fill="#fff" mask="url(#cut-key)">${CLOUD}</g>` },
+  { id: '6', name: 'Слои', note: 'два облака — пул уровней',
+    svg: `<g fill="#fff" opacity=".38" transform="translate(0,10) scale(.94) translate(4,0)">${CLOUD}</g><g fill="#fff" transform="translate(0,-8)">${CLOUD}</g>` },
+  { id: '7', name: 'С глазами', note: 'дружелюбное облако (как E)',
+    svg: `<g fill="#fff">${CLOUD}</g><circle cx="57" cy="66" r="5.6" fill="${INK}"/><circle cx="77" cy="66" r="5.6" fill="${INK}"/>` },
+  { id: '8', name: 'Контур', note: 'толстая линия, без заливки',
+    svg: `<rect width="128" height="128" fill="#fff" mask="url(#ring)"/>` },
+  { id: '9', name: 'Слот', note: 'в облаке прорезь токена',
+    svg: `<g fill="#fff" mask="url(#cut-slot)">${CLOUD}</g>` },
+  { id: '10', name: 'Изометрия', note: 'облако-плита с толщиной',
+    svg: `<g fill="rgba(255,255,255,.42)" transform="translate(8,10)">${CLOUD}</g><g fill="#fff">${CLOUD}</g>` },
+  { id: '11', name: 'Точки', note: 'облако из сети кругов',
+    svg: `<g fill="#fff"><circle cx="40" cy="70" r="10"/><circle cx="52" cy="58" r="13"/><circle cx="68" cy="50" r="15"/><circle cx="84" cy="60" r="12"/><circle cx="94" cy="74" r="9"/><circle cx="46" cy="80" r="9"/><circle cx="66" cy="76" r="11"/><circle cx="84" cy="80" r="8"/></g>` },
+  { id: '12', name: 'Цикл', note: 'в облаке круговая стрелка — недельный сброс',
+    svg: `<g fill="#fff" mask="url(#cut-cycle)">${CLOUD}</g>` },
+];
+
+const icon = (m, cls) => `<span class="icon ${cls}"><svg viewBox="0 0 128 128">${defs3d}${m.svg}</svg></span>`;
+
+document.getElementById('heroes').innerHTML =
+  MARKS.map((m) => `<div class="hero">${icon(m, '')}<b>${m.id} · ${m.name}</b></div>`).join('');
+document.getElementById('taskbar').innerHTML =
+  MARKS.map((m) => icon(m, '')).join('') + '<span>20 px в трее</span>';
+document.getElementById('lightrow').innerHTML =
+  MARKS.slice(0, 8).map((m) => `<span class="lightbox">${icon(m, '')}</span>`).join('');
+
+document.getElementById('grid').innerHTML = MARKS.map((m) => `
+  <article class="card">
+    <header><span class="idx">${m.id}</span><h3>${m.name}</h3><p>${m.note}</p></header>
+    <div class="row">
+      <div class="cell">${icon(m, 's16')}<span>16</span></div>
+      <div class="cell">${icon(m, 's24')}<span>24</span></div>
+      <div class="cell">${icon(m, 's32')}<span>32</span></div>
+      <div class="cell">${icon(m, 's64')}<span>64</span></div>
+      <div class="cell"><span class="lightbox" style="padding:6px">${icon(m, 's64')}</span><span>на светлом</span></div>
+    </div>
+    <div class="wordrow">${icon(m, '')}<b>Token Hub</b></div>
+  </article>`).join('');
+
+function setTheme(mode) {
+  document.documentElement.className = mode;
+  document.getElementById('btn-dark').setAttribute('aria-pressed', String(mode === 'dark'));
+  document.getElementById('btn-light').setAttribute('aria-pressed', String(mode === 'light'));
+}
+</script>
+</body>
+</html>

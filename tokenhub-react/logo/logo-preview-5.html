@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="ru" class="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Token Hub — монохромное облако</title>
+<style>
+  :root {
+    --page: #0a0a0b; --surface: #141416; --surface-2: #1b1b1e;
+    --line: rgba(255,255,255,.09); --line-strong: rgba(255,255,255,.16);
+    --text: #f3f3f5; --muted: #94949c;
+    --shadow: 0 1px 2px rgba(0,0,0,.5), 0 12px 32px rgba(0,0,0,.35);
+  }
+  html.light {
+    --page: #f4f4f6; --surface: #ffffff; --surface-2: #f7f7f9;
+    --line: rgba(0,0,0,.08); --line-strong: rgba(0,0,0,.14);
+    --text: #16161a; --muted: #6e6e78;
+    --shadow: 0 1px 2px rgba(0,0,0,.06), 0 12px 28px rgba(0,0,0,.08);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--text);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 40px 28px 96px; }
+  header.top { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; margin-bottom: 26px; }
+  h1 { font-size: 26px; font-weight: 600; letter-spacing: -.4px; margin: 0 0 6px; }
+  .sub { color: var(--muted); font-size: 14px; margin: 0; max-width: 68ch; }
+  .seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 11px; background: var(--surface); border: 1px solid var(--line); flex: none; }
+  .seg button { font: inherit; font-size: 13px; color: var(--muted); background: none; border: 0; border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--surface-2); color: var(--text); }
+  h2.section { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 34px 0 12px; }
+
+  /* one-colour mark: eyes are holes, so the background shows through */
+  .mark { display: block; }
+  .mark svg { display: block; width: 100%; height: 100%; }
+
+  .plate { border-radius: 22.4%; display: grid; place-items: center; }
+  .plate.w { width: 116px; height: 116px; padding: 22px; }
+  .plate.s { width: 76px; height: 76px; padding: 15px; }
+
+  .chk { background-image:
+      linear-gradient(45deg, #3a3a40 25%, transparent 25%, transparent 75%, #3a3a40 75%),
+      linear-gradient(45deg, #3a3a40 25%, transparent 25%, transparent 75%, #3a3a40 75%);
+    background-size: 16px 16px; background-position: 0 0, 8px 8px; background-color: #232328; border-radius: 22.4%; }
+  html.light .chk { background-image:
+      linear-gradient(45deg, #d6d6dd 25%, transparent 25%, transparent 75%, #d6d6dd 75%),
+      linear-gradient(45deg, #d6d6dd 25%, transparent 25%, transparent 75%, #d6d6dd 75%);
+    background-color: #fbfbfd; }
+
+  .on-dark { color: #ffffff; }
+  .on-light { color: #121216; }
+
+  .tile-white { background: #ffffff; box-shadow: 0 6px 16px rgba(0,0,0,.16), inset 0 0 0 1px rgba(0,0,0,.06); }
+  .tile-black { background: linear-gradient(180deg, #2a2a30, #101014); box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 6px 16px rgba(0,0,0,.4); }
+  .tile-graphite { background: linear-gradient(180deg, #4a4a54, #1d1d22); box-shadow: inset 0 1px 0 rgba(255,255,255,.16), 0 6px 16px rgba(0,0,0,.4); }
+  .tile-grey { background: linear-gradient(180deg, #f4f4f7, #dcdee4); box-shadow: inset 0 1px 0 #fff, 0 6px 16px rgba(0,0,0,.14); }
+  .tile-paper { background: #ffffff; box-shadow: inset 0 0 0 1px rgba(0,0,0,.09), 0 6px 16px rgba(0,0,0,.12); }
+  .tile-purple { background: linear-gradient(180deg, #7a78f2, #5452db); box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 6px 16px rgba(60,55,200,.32); }
+  .tile-ghost { background: transparent; box-shadow: inset 0 0 0 1px var(--line-strong); }
+
+  .flavours { display: flex; gap: 18px; flex-wrap: wrap; }
+  .flav { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .flav b { font-size: 11px; font-weight: 600; color: var(--muted); }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 18px; box-shadow: var(--shadow); }
+  .card h3 { font-size: 14px; font-weight: 600; margin: 0 0 3px; }
+  .card p { margin: 0 0 14px; color: var(--muted); font-size: 13px; }
+  .row { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+  .cell { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .cell span { font-size: 10px; color: var(--muted); }
+  .cell .mark { color: #fff; }
+  html.light .cell .mark { color: #121216; }
+  .s16 { width: 16px; height: 16px; } .s24 { width: 24px; height: 24px; }
+  .s32 { width: 32px; height: 32px; } .s64 { width: 64px; height: 64px; }
+  .s128 { width: 128px; height: 128px; }
+
+  /* interface mocks */
+  .mock { border-radius: 14px; overflow: hidden; border: 1px solid var(--line); box-shadow: var(--shadow); }
+  .mock.dark { background: #101014; color: #f3f3f5; }
+  .mock.lightui { background: #fbfbfd; color: #17171b; }
+  .mock .bar { display: flex; align-items: center; gap: 9px; padding: 11px 14px; border-bottom: 1px solid rgba(128,128,128,.22); }
+  .mock .bar .mark { width: 22px; height: 22px; }
+  .mock.lightui .bar .mark { color: #17171b; }
+  .mock .bar b { font-size: 15px; font-weight: 600; letter-spacing: -.25px; }
+  .mock .rail { display: flex; gap: 16px; padding: 11px 14px; font-size: 13px; color: #8f8f99; }
+  .mock.lightui .rail { color: #75757f; }
+  .mock .rail .on { font-weight: 600; }
+  .mock.dark .rail .on { color: #fff; }
+  .mock.lightui .rail .on { color: #17171b; }
+
+  .taskbar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 12px; }
+  .taskbar.dark { background: #1b1b1f; }
+  .taskbar.light { background: #f0f0f3; }
+  .taskbar .mark { width: 20px; height: 20px; color: #fff; }
+  .taskbar.light .mark { color: #17171b; }
+  .taskbar span { font-size: 11px; color: #9a9aa2; }
+  .taskbar.light span { color: #7c7c86; }
+
+  .note { margin-top: 34px; color: var(--muted); font-size: 13px; line-height: 1.75; }
+  .note b { color: var(--text); font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>Монохром: облако с глазами</h1>
+      <p class="sub">Глаза — сквозные отверстия, поэтому знак красится в один цвет и работает на любом фоне: белый на тёмном, чёрный на светлом, любой на прозрачном.</p>
+    </div>
+    <div class="seg" role="group" aria-label="Тема">
+      <button id="btn-dark" aria-pressed="true" onclick="setTheme('dark')">Тёмная</button>
+      <button id="btn-light" aria-pressed="false" onclick="setTheme('light')">Светлая</button>
+    </div>
+  </header>
+
+  <h2 class="section">Одна краска, без плашки</h2>
+  <div class="flavours" id="flavours"></div>
+
+  <h2 class="section">Плашки: чем заменить фиолетовую</h2>
+  <div class="flavours" id="plates"></div>
+
+  <h2 class="section">Размеры</h2>
+  <div class="grid" id="sizes"></div>
+
+  <h2 class="section">В интерфейсе</h2>
+  <div class="grid" id="mocks"></div>
+
+  <p class="note">
+    <b>Что где использовать:</b> для шапки, доков и трея — <b>одна краска на прозрачном</b> (белая в тёмной теме, чёрная в светлой):
+    тогда знак сам подстраивается под интерфейс. Для иконки приложения и установщика нужна непрозрачная плашка —
+    иначе на белом рабочем столе белое облако исчезнет; там лучше <b>графит</b> или <b>чёрная плашка с белым знаком</b>.
+    <br><br>
+    <b>Про 16 px:</b> глаза на таком размере превращаются в две точки и мешают силуэту. Покажу серый вариант ниже —
+    на 16 px лучше идёт то же облако <b>без глаз</b>, глаза включаются начиная с 24–32 px.
+  </p>
+</div>
+
+<script>
+/* One-colour cloud with cut-out eyes: eyes are holes, so the background shows through. */
+const CLOUD_BODY = `
+  <circle cx="46" cy="64" r="21"/>
+  <circle cx="74" cy="54" r="27"/>
+  <circle cx="92" cy="72" r="17"/>
+  <rect x="38" y="64" width="58" height="25" rx="12.5"/>`;
+
+const EYES = `<circle cx="57" cy="66" r="5.6"/><circle cx="77" cy="66" r="5.6"/>`;
+
+/* Silhouettes as inline paths so <defs> ids stay unique per document. */
+const FACE_SVG = `
+  <svg viewBox="0 0 128 128">
+    <defs><mask id="face-eyes"><g fill="#fff">${CLOUD_BODY}</g><g fill="#000">${EYES}</g></mask></defs>
+    <g fill="currentColor" mask="url(#face-eyes)">${CLOUD_BODY}</g>
+  </svg>`;
+
+const PLAIN_SVG = `
+  <svg viewBox="0 0 128 128"><g fill="currentColor">${CLOUD_BODY}</g></svg>`;
+
+const mark = (svg, cls = '') => `<span class="mark ${cls}">${svg}</span>`;
+const face = (cls = '') => mark(FACE_SVG, cls);
+const plain = (cls = '') => mark(PLAIN_SVG, cls);
+
+/* ---- one colour, no plate ---- */
+document.getElementById('flavours').innerHTML = `
+  <div class="flav"><span class="plate chk" style="padding:22px"><span style="width:72px;height:72px" class="mark on-dark">${FACE_SVG}</span></span><b>белый на прозрачном</b></div>
+  <div class="flav"><span class="plate chk" style="padding:22px"><span style="width:72px;height:72px" class="mark on-light">${FACE_SVG}</span></span><b>чёрный на прозрачном</b></div>
+  <div class="flav"><span class="plate" style="width:116px;height:116px;padding:22px;background:#101014"><span style="width:72px;height:72px" class="mark on-dark">${FACE_SVG}</span></span><b>белый на тёмном</b></div>
+  <div class="flav"><span class="plate" style="width:116px;height:116px;padding:22px;background:#fbfbfd;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08)"><span style="width:72px;height:72px" class="mark on-light">${FACE_SVG}</span></span><b>чёрный на белом</b></div>`;
+
+/* ---- plates ---- */
+const PLATES = [
+  { cls: 'tile-white', colour: 'on-light', label: 'белая плашка, чёрный знак', note: 'строго и чисто' },
+  { cls: 'tile-black', colour: 'on-dark', label: 'чёрная плашка, белый знак', note: 'контрастно, видно на любом фоне' },
+  { cls: 'tile-graphite', colour: 'on-dark', label: 'графит, белый знак', note: 'нейтрально, без цвета' },
+  { cls: 'tile-grey', colour: 'on-light', label: 'светло-серая, графитовый знак', note: 'мягкая, как системные иконки' },
+  { cls: 'tile-paper', colour: 'on-light', label: 'белая с кантом', note: 'для светлых обоев' },
+  { cls: 'tile-ghost', colour: 'on-dark', label: 'прозрачная с кантом', note: 'на светлом фоне — контур' },
+  { cls: 'tile-purple', colour: 'on-dark', label: 'фиолетовая (как раньше)', note: 'для сравнения' },
+];
+document.getElementById('plates').innerHTML = PLATES.map((p) => `
+  <div class="flav">
+    <span class="plate w ${p.cls}"><span style="width:72px;height:72px" class="mark ${p.colour}">${FACE_SVG}</span></span>
+    <b>${p.label}</b>
+    <span style="font-size:11px;color:var(--muted)">${p.note}</span>
+  </div>`).join('');
+
+/* ---- sizes ---- */
+document.getElementById('sizes').innerHTML = `
+  <article class="card">
+    <h3>Одна краска</h3><p>Белая в тёмной теме, чёрная в светлой — подстраивается сама.</p>
+    <div class="row">
+      ${['s16','s24','s32','s64','s128'].map((c) => `<div class="cell">${face(c)}<span>${c.slice(1)}</span></div>`).join('')}
+    </div>
+  </article>
+  <article class="card">
+    <h3>Без глаз (для 16 px)</h3><p>Тот же силуэт без деталей — не рассыпается в трее.</p>
+    <div class="row">
+      ${['s16','s24','s32','s64','s128'].map((c) => `<div class="cell">${plain(c)}<span>${c.slice(1)}</span></div>`).join('')}
+    </div>
+  </article>
+  <article class="card">
+    <h3>Графитовая плашка</h3><p>Вариант для иконки приложения и установщика.</p>
+    <div class="row">
+      ${['s16','s24','s32','s64'].map((c) => `<div class="cell"><span class="plate ${c === 's16' ? '' : ''} ${c}" style="background:linear-gradient(180deg,#4a4a54,#1d1d22);padding:${c === 's16' ? '3px' : c === 's24' ? '5px' : c === 's32' ? '6px' : '13px'}"><span style="width:100%;height:100%" class="mark on-dark">${FACE_SVG}</span></span><span>${c.slice(1)}</span></div>`).join('')}
+    </div>
+  </article>
+  <article class="card">
+    <h3>Чёрная плашка</h3><p>Максимальный контраст, знак виден на любом фоне.</p>
+    <div class="row">
+      ${['s16','s24','s32','s64'].map((c) => `<div class="cell"><span class="${c}" style="border-radius:22.4%;background:linear-gradient(180deg,#2a2a30,#101014);display:grid;place-items:center;padding:${c === 's16' ? '3px' : c === 's24' ? '5px' : c === 's32' ? '6px' : '13px'}"><span style="width:100%;height:100%" class="mark on-dark">${FACE_SVG}</span></span><span>${c.slice(1)}</span></div>`).join('')}
+    </div>
+  </article>`;
+
+/* ---- interface ---- */
+document.getElementById('mocks').innerHTML = `
+  <article class="card">
+    <div class="mock dark">
+      <div class="bar">${face('')}<b>Token Hub</b></div>
+      <div class="rail"><span class="on">Главная</span><span>Резервные ключи</span><span>Скиллы</span></div>
+    </div>
+    <p style="margin:14px 0 0">Тёмная тема приложения: знак в одну краску, без плашки.</p>
+  </article>
+  <article class="card">
+    <div class="mock lightui">
+      <div class="bar">${face('')}<b>Token Hub</b></div>
+      <div class="rail"><span class="on">Главная</span><span>Резервные ключи</span><span>Скиллы</span></div>
+    </div>
+    <p style="margin:14px 0 0">Светлая тема: тот же знак, но чёрный — ничего не нужно менять вручную.</p>
+  </article>
+  <article class="card">
+    <h3>Панель задач</h3><p>Как это выглядит в трее Windows.</p>
+    <div class="taskbar dark">${face('')}${plain('')}<span>белый значок, тёмная панель</span></div>
+    <div style="height:10px"></div>
+    <div class="taskbar light">${face('')}${plain('')}<span>чёрный значок, светлая панель</span></div>
+  </article>
+  <article class="card">
+    <h3>Установщик и ярлык</h3><p>Тут плашка обязательна: на белом столе прозрачный знак исчезнет.</p>
+    <div class="row">
+      <div class="cell"><span class="plate s tile-graphite"><span style="width:100%;height:100%" class="mark on-dark">${FACE_SVG}</span></span><span>графит</span></div>
+      <div class="cell"><span class="plate s tile-black"><span style="width:100%;height:100%" class="mark on-dark">${FACE_SVG}</span></span><span>чёрная</span></div>
+      <div class="cell"><span class="plate s tile-white"><span style="width:100%;height:100%" class="mark on-light">${FACE_SVG}</span></span><span>белая</span></div>
+    </div>
+  </article>`;
+
+function setTheme(mode) {
+  document.documentElement.className = mode;
+  document.getElementById('btn-dark').setAttribute('aria-pressed', String(mode === 'dark'));
+  document.getElementById('btn-light').setAttribute('aria-pressed', String(mode === 'light'));
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="ru" class="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Token Hub — знаки-персонажи</title>
+<style>
+  :root {
+    --page: #0a0a0b; --surface: #141416; --surface-2: #1b1b1e;
+    --line: rgba(255,255,255,.09); --line-strong: rgba(255,255,255,.16);
+    --text: #f3f3f5; --muted: #94949c;
+    --ink: #3a389e;
+    --grad-a: #7a78f2; --grad-b: #5452db;
+    --shadow: 0 1px 2px rgba(0,0,0,.5), 0 12px 32px rgba(0,0,0,.35);
+    --icon-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 8px 20px rgba(60,55,200,.35);
+  }
+  html.light {
+    --page: #f4f4f6; --surface: #ffffff; --surface-2: #f7f7f9;
+    --line: rgba(0,0,0,.08); --line-strong: rgba(0,0,0,.14);
+    --text: #16161a; --muted: #6e6e78;
+    --shadow: 0 1px 2px rgba(0,0,0,.06), 0 12px 28px rgba(0,0,0,.08);
+    --icon-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 8px 18px rgba(60,55,200,.28);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--text);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 40px 28px 96px; }
+  header.top { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; margin-bottom: 26px; }
+  h1 { font-size: 26px; font-weight: 600; letter-spacing: -.4px; margin: 0 0 6px; }
+  .sub { color: var(--muted); font-size: 14px; margin: 0; max-width: 66ch; }
+  .seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 11px; background: var(--surface); border: 1px solid var(--line); flex: none; }
+  .seg button { font: inherit; font-size: 13px; color: var(--muted); background: none; border: 0; border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--surface-2); color: var(--text); }
+
+  h2.section { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 34px 0 12px; }
+
+  .icon { border-radius: 22.4%; background: linear-gradient(180deg, var(--grad-a), var(--grad-b)); box-shadow: var(--icon-shadow); display: block; }
+  .icon svg { display: block; width: 100%; height: 100%; }
+
+  .heroes { display: flex; gap: 22px; flex-wrap: wrap; }
+  .hero { display: flex; flex-direction: column; align-items: center; gap: 9px; }
+  .hero .icon { width: 108px; height: 108px; }
+  .hero b { font-size: 12px; font-weight: 600; color: var(--muted); }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(352px, 1fr)); gap: 16px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 18px; box-shadow: var(--shadow); }
+  .card header { display: flex; gap: 10px; align-items: baseline; margin-bottom: 14px; }
+  .idx { font-size: 11px; font-weight: 700; background: var(--surface-2); border: 1px solid var(--line-strong); width: 22px; height: 22px; line-height: 20px; text-align: center; border-radius: 7px; flex: none; }
+  .card h3 { font-size: 15px; font-weight: 600; margin: 0; letter-spacing: -.1px; }
+  .card header p { margin: 0; color: var(--muted); font-size: 13px; }
+
+  .row { display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap; }
+  .cell { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .cell span { font-size: 10px; color: var(--muted); }
+  .s16 { width: 16px; height: 16px; }
+  .s24 { width: 24px; height: 24px; }
+  .s32 { width: 32px; height: 32px; }
+  .s64 { width: 64px; height: 64px; }
+
+  .flat { width: 24px; height: 24px; }
+  .flat svg { display: block; width: 100%; height: 100%; }
+
+  .dock { display: flex; align-items: flex-end; gap: 12px; padding: 12px 16px; border-radius: 20px;
+    background: linear-gradient(180deg, rgba(255,255,255,.14), rgba(255,255,255,.06));
+    border: 1px solid var(--line-strong); backdrop-filter: blur(8px); }
+  .dock .icon { width: 52px; height: 52px; }
+  html.light .dock { background: linear-gradient(180deg, rgba(255,255,255,.9), rgba(255,255,255,.6)); }
+
+  .taskbar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 12px;
+    background: #1b1b1f; border: 1px solid rgba(255,255,255,.08); }
+  .taskbar .icon { width: 20px; height: 20px; border-radius: 22.4%; box-shadow: none; }
+  .taskbar span { font-size: 11px; color: #9a9aa2; }
+
+  .wordrow { display: flex; align-items: center; gap: 9px; margin-top: 15px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .wordrow .icon { width: 26px; height: 26px; }
+  .wordrow b { font-size: 15px; font-weight: 600; letter-spacing: -.25px; }
+
+  .note { margin-top: 34px; color: var(--muted); font-size: 13px; line-height: 1.75; }
+  .note b { color: var(--text); font-weight: 600; }
+  .note code { font-size: 12px; padding: 1px 5px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--line-strong); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>Знаки-персонажи</h1>
+      <p class="sub">Живой символ в иконке приложения: мягкие формы, фиолетовый градиент, крупные глаза — как у macOS-иконок и как у Telegram с Discord. Ниже каждый знак в 128, 64, 32 и 16 px.</p>
+    </div>
+    <div class="seg" role="group" aria-label="Тема">
+      <button id="btn-dark" aria-pressed="true" onclick="setTheme('dark')">Тёмная</button>
+      <button id="btn-light" aria-pressed="false" onclick="setTheme('light')">Светлая</button>
+    </div>
+  </header>
+
+  <h2 class="section">Крупно</h2>
+  <div class="heroes" id="heroes"></div>
+
+  <h2 class="section">Док и панель задач</h2>
+  <div class="dock" id="dock"></div>
+  <div style="height:12px"></div>
+  <div class="taskbar" id="taskbar"></div>
+
+  <h2 class="section">Каждый знак</h2>
+  <div class="grid" id="grid"></div>
+
+  <p class="note">
+    <b>Честно про размер:</b> персонаж живёт в 32–512 px. В 16 px (трей, favicon) лицо не читается — для этого нужен
+    упрощённый одноцветный силуэт, и я его отдельно сделаю: <code>24 px</code> и <code>16 px</code> в одну краску.
+    <br><br>
+    <b>Как выбирать:</b> скажи букву — например «B». Дальше соберу полный набор: SVG (цветной и одноцветный),
+    <code>icon.ico</code> для установщика, PNG 16/24/32/64/128/256/512 для приложения, трея и страницы релиза.
+    Могу поправить позу, размер глаз, оттенок фиолетового, добавить или убрать детали.
+  </p>
+</div>
+
+<script>
+const INK = '#3a389e';
+
+const MARKS = [
+  {
+    id: 'A', name: 'Робот-курьер', note: 'разносит запросы, антенна — сигнал',
+    svg: `
+      <rect x="60" y="18" width="8" height="18" rx="4" fill="rgba(255,255,255,.72)"/>
+      <circle cx="64" cy="16" r="7.5" fill="#fff"/>
+      <rect x="28" y="38" width="72" height="58" rx="22" fill="#fff"/>
+      <circle cx="52" cy="64" r="7.5" fill="${INK}"/>
+      <circle cx="76" cy="64" r="7.5" fill="${INK}"/>
+      <rect x="55" y="79" width="18" height="7" rx="3.5" fill="rgba(58,56,158,.32)"/>
+      <rect x="40" y="98" width="48" height="10" rx="5" fill="rgba(255,255,255,.62)"/>`
+  },
+  {
+    id: 'B', name: 'Осьминог', note: 'одно тело, много щупалец — весь пул',
+    svg: `
+      <ellipse cx="64" cy="56" rx="33" ry="29" fill="#fff"/>
+      <circle cx="52" cy="53" r="6.5" fill="${INK}"/>
+      <circle cx="76" cy="53" r="6.5" fill="${INK}"/>
+      <path d="M41 75c-7 6-5 17 4 21" fill="none" stroke="#fff" stroke-width="11" stroke-linecap="round"/>
+      <path d="M57 85v14" fill="none" stroke="#fff" stroke-width="11" stroke-linecap="round"/>
+      <path d="M71 85v14" fill="none" stroke="#fff" stroke-width="11" stroke-linecap="round"/>
+      <path d="M87 75c7 6 5 17-4 21" fill="none" stroke="#fff" stroke-width="11" stroke-linecap="round"/>`
+  },
+  {
+    id: 'C', name: 'Ключ с глазами', note: 'сам ключ и есть персонаж',
+    svg: `
+      <circle cx="64" cy="45" r="19" fill="none" stroke="#fff" stroke-width="12"/>
+      <circle cx="57" cy="43" r="4.8" fill="${INK}"/>
+      <circle cx="71" cy="43" r="4.8" fill="${INK}"/>
+      <rect x="58" y="61" width="12" height="38" rx="6" fill="#fff"/>
+      <rect x="68" y="82" width="17" height="9" rx="4.5" fill="#fff"/>`
+  },
+  {
+    id: 'D', name: 'Сова', note: 'два больших глаза — видно и в 24 px',
+    svg: `
+      <path d="M42 48l-7-21 19 11z" fill="#fff"/>
+      <path d="M86 48l7-21-19 11z" fill="#fff"/>
+      <ellipse cx="64" cy="70" rx="33" ry="34" fill="#fff"/>
+      <circle cx="50" cy="64" r="12" fill="${INK}"/>
+      <circle cx="78" cy="64" r="12" fill="${INK}"/>
+      <circle cx="50" cy="64" r="4.6" fill="#fff"/>
+      <circle cx="78" cy="64" r="4.6" fill="#fff"/>
+      <path d="M64 76l6.5 8-6.5 6.5-6.5-6.5z" fill="rgba(58,56,158,.45)"/>`
+  },
+  {
+    id: 'E', name: 'Облачко', note: 'облако провайдеров идёт в один маршрут',
+    svg: `
+      <circle cx="48" cy="66" r="20" fill="#fff"/>
+      <circle cx="74" cy="56" r="26" fill="#fff"/>
+      <circle cx="90" cy="74" r="16" fill="#fff"/>
+      <rect x="40" y="66" width="56" height="24" rx="12" fill="#fff"/>
+      <circle cx="58" cy="68" r="5.4" fill="${INK}"/>
+      <circle cx="76" cy="68" r="5.4" fill="${INK}"/>
+      <rect x="44" y="98" width="40" height="9" rx="4.5" fill="rgba(255,255,255,.55)"/>`
+  },
+  {
+    id: 'F', name: 'Маяк', note: 'светит маршруту, окна — глаза',
+    svg: `
+      <path d="M46 30L20 18v28z" fill="rgba(255,255,255,.42)"/>
+      <path d="M82 30l26-12v28z" fill="rgba(255,255,255,.42)"/>
+      <rect x="50" y="26" width="28" height="19" rx="7" fill="#fff"/>
+      <circle cx="58" cy="35.5" r="3.8" fill="${INK}"/>
+      <circle cx="70" cy="35.5" r="3.8" fill="${INK}"/>
+      <path d="M51 96h26l-4-51H55z" fill="#fff"/>
+      <rect x="53" y="60" width="22" height="7" fill="rgba(58,56,158,.26)"/>
+      <rect x="53" y="76" width="22" height="7" fill="rgba(58,56,158,.26)"/>
+      <rect x="40" y="96" width="48" height="10" rx="5" fill="rgba(255,255,255,.6)"/>`
+  },
+  {
+    id: 'G', name: 'Кубик', note: 'объём и слои — как иконки Big Sur',
+    svg: `
+      <path d="M32 46l18-18h54L86 46z" fill="rgba(255,255,255,.62)" stroke="rgba(255,255,255,.62)" stroke-width="6" stroke-linejoin="round"/>
+      <path d="M86 46l18-18v48L86 94z" fill="rgba(255,255,255,.42)" stroke="rgba(255,255,255,.42)" stroke-width="6" stroke-linejoin="round"/>
+      <rect x="32" y="46" width="54" height="52" rx="14" fill="#fff"/>
+      <circle cx="51" cy="70" r="5.8" fill="${INK}"/>
+      <circle cx="68" cy="70" r="5.8" fill="${INK}"/>`
+  },
+  {
+    id: 'H', name: 'Пчела', note: 'собирает ключи по одному',
+    svg: `
+      <ellipse cx="36" cy="52" rx="17" ry="10" transform="rotate(-28 36 52)" fill="rgba(255,255,255,.55)"/>
+      <ellipse cx="92" cy="52" rx="17" ry="10" transform="rotate(28 92 52)" fill="rgba(255,255,255,.55)"/>
+      <path d="M54 45c-3-6-8-9-13-9" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
+      <circle cx="40" cy="35" r="4.2" fill="#fff"/>
+      <path d="M74 45c3-6 8-9 13-9" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
+      <circle cx="88" cy="35" r="4.2" fill="#fff"/>
+      <mask id="beebody">
+        <ellipse cx="64" cy="72" rx="26" ry="30" fill="#fff"/>
+        <rect x="34" y="60" width="60" height="9" fill="#000"/>
+        <rect x="34" y="79" width="60" height="9" fill="#000"/>
+      </mask>
+      <ellipse cx="64" cy="72" rx="26" ry="30" fill="#fff" mask="url(#beebody)"/>
+      <circle cx="55" cy="51" r="5.2" fill="${INK}"/>
+      <circle cx="73" cy="51" r="5.2" fill="${INK}"/>
+      <path d="M64 102l7-11H57z" fill="rgba(255,255,255,.72)"/>`
+  },
+];
+
+const icon = (m, cls) => `<span class="icon ${cls}"><svg viewBox="0 0 128 128">${m.svg}</svg></span>`;
+const flat = (m) => `<span class="flat"><svg viewBox="0 0 128 128">${m.svg}</svg></span>`;
+
+document.getElementById('heroes').innerHTML =
+  MARKS.map((m) => `<div class="hero">${icon(m, '')}<b>${m.id} · ${m.name}</b></div>`).join('');
+
+document.getElementById('dock').innerHTML = MARKS.map((m) => icon(m, '')).join('');
+
+document.getElementById('taskbar').innerHTML =
+  MARKS.map((m) => icon(m, '')).join('') + '<span>16–20 px в трее</span>';
+
+document.getElementById('grid').innerHTML = MARKS.map((m) => `
+  <article class="card">
+    <header><span class="idx">${m.id}</span><h3>${m.name}</h3><p>${m.note}</p></header>
+    <div class="row">
+      <div class="cell">${icon(m, 's16')}<span>16</span></div>
+      <div class="cell">${icon(m, 's24')}<span>24</span></div>
+      <div class="cell">${icon(m, 's32')}<span>32</span></div>
+      <div class="cell">${icon(m, 's64')}<span>64</span></div>
+      <div class="cell">${flat(m)}<span>без плашки</span></div>
+    </div>
+    <div class="wordrow">${icon(m, '')}<b>Token Hub</b></div>
+  </article>`).join('');
+
+function setTheme(mode) {
+  document.documentElement.className = mode;
+  document.getElementById('btn-dark').setAttribute('aria-pressed', String(mode === 'dark'));
+  document.getElementById('btn-light').setAttribute('aria-pressed', String(mode === 'light'));
+}
+</script>
+</body>
+</html>

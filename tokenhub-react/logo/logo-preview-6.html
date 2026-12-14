@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Token Hub — финальная иконка</title>
+<style>
+  :root {
+    --page: #0a0a0b; --surface: #141416; --surface-2: #1b1b1e;
+    --line: rgba(255,255,255,.09); --line-strong: rgba(255,255,255,.16);
+    --text: #f3f3f5; --muted: #94949c;
+    --shadow: 0 1px 2px rgba(0,0,0,.5), 0 12px 32px rgba(0,0,0,.35);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--text);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 40px 28px 96px; }
+  h1 { font-size: 26px; font-weight: 600; letter-spacing: -.4px; margin: 0 0 6px; }
+  .sub { color: var(--muted); font-size: 14px; margin: 0 0 30px; max-width: 70ch; }
+  h2.section { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 34px 0 14px; }
+
+  .hero { display: flex; align-items: flex-end; gap: 26px; flex-wrap: wrap; }
+  .hero .cell { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .hero .cell span { font-size: 11px; color: var(--muted); }
+  img { display: block; }
+  .s256 { width: 256px; height: 256px; }
+  .s128 { width: 128px; height: 128px; }
+  .s64 { width: 64px; height: 64px; }
+  .s48 { width: 48px; height: 48px; }
+  .s32 { width: 32px; height: 32px; }
+  .s16 { width: 16px; height: 16px; }
+
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 18px; box-shadow: var(--shadow); margin-bottom: 16px; }
+  .card h3 { font-size: 14px; font-weight: 600; margin: 0 0 4px; }
+  .card p { margin: 0 0 16px; color: var(--muted); font-size: 13px; }
+  .row { display: flex; align-items: flex-end; gap: 18px; flex-wrap: wrap; }
+
+  .dock { display: flex; align-items: flex-end; gap: 14px; padding: 12px 18px 10px; border-radius: 22px;
+    background: linear-gradient(180deg, rgba(255,255,255,.14), rgba(255,255,255,.06));
+    border: 1px solid var(--line-strong); }
+  .dock .slot { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .dock .slot i { width: 5px; height: 5px; border-radius: 50%; background: rgba(255,255,255,.45); }
+  .dock img { width: 52px; height: 52px; }
+
+  .taskbar { display: flex; align-items: center; gap: 12px; padding: 9px 14px; border-radius: 12px; }
+  .taskbar.dark { background: #1b1b1f; }
+  .taskbar.light { background: #f0f0f3; }
+  .taskbar .app { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  .taskbar .dot { width: 4px; height: 4px; border-radius: 50%; background: #7aa7ff; }
+  .taskbar span { font-size: 11px; color: #9a9aa2; }
+  .taskbar.light span { color: #7c7c86; }
+
+  .shortcut { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 118px; }
+  .shortcut img { width: 64px; height: 64px; }
+  .shortcut b { font-size: 11px; font-weight: 400; color: #d8d8dd; text-align: center; }
+
+  .installer { display: flex; align-items: center; gap: 12px; }
+  .installer img { width: 40px; height: 40px; }
+  .installer .name { font-size: 13px; }
+  .installer .meta { font-size: 11px; color: var(--muted); }
+
+  .winbar { border-radius: 12px; overflow: hidden; border: 1px solid var(--line); }
+  .winbar .title { display: flex; align-items: center; gap: 8px; padding: 9px 12px; background: #17171b; font-size: 12px; color: #c9c9d1; }
+  .winbar .title img { width: 16px; height: 16px; }
+  .winbar .body { padding: 16px; background: #101014; font-size: 13px; color: var(--muted); }
+
+  .chipline { display: flex; align-items: center; gap: 10px; }
+
+  .lightbox { background: #fbfbfd; border-radius: 14px; padding: 14px 18px; display: inline-flex; align-items: center; gap: 12px; }
+  .lightbox b { color: #17171b; font-size: 15px; letter-spacing: -.25px; }
+
+  .plate { border-radius: 22.4%; padding: 3px; display: inline-grid; place-items: center; }
+  .plate.on-dark { background: #101014; }
+  .plate.on-white { background: #fff; box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); }
+  .chk { border-radius: 14px; padding: 14px; background-image:
+      linear-gradient(45deg, #3a3a40 25%, transparent 25%, transparent 75%, #3a3a40 75%),
+      linear-gradient(45deg, #3a3a40 25%, transparent 25%, transparent 75%, #3a3a40 75%);
+    background-size: 16px 16px; background-position: 0 0, 8px 8px; background-color: #232328; display: inline-block; }
+
+  .note { color: var(--muted); font-size: 13px; line-height: 1.75; }
+  .note b { color: var(--text); font-weight: 600; }
+  code { font-size: 12px; padding: 1px 5px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--line-strong); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Финальная иконка</h1>
+  <p class="sub">Чёрная плашка, белое облако, глаза — сквозные отверстия. Ниже — настоящие файлы из сборки, а не картинки-макеты.</p>
+
+  <h2 class="section">Файл иконки приложения</h2>
+  <div class="hero">
+    <div class="cell"><img class="s256" src="tokenhub-icon-256.png" alt="" /><span>256</span></div>
+    <div class="cell"><img class="s128" src="tokenhub-icon-128.png" alt="" /><span>128</span></div>
+    <div class="cell"><img class="s64" src="tokenhub-icon-64.png" alt="" /><span>64</span></div>
+    <div class="cell"><img class="s48" src="tokenhub-icon-48.png" alt="" /><span>48</span></div>
+    <div class="cell"><img class="s32" src="tokenhub-icon-32.png" alt="" /><span>32</span></div>
+    <div class="cell"><img class="s16" src="tokenhub-icon-16.png" alt="" /><span>16</span></div>
+  </div>
+
+  <h2 class="section">Что лежит внутри .ico (это видит установщик и ярлык)</h2>
+  <div class="card">
+    <p>Кадры извлечены прямо из <code>src-tauri/icons/icon.ico</code> — то, что Windows показывает на рабочем столе и в проводнике.</p>
+    <div class="row">
+      <div class="cell" style="display:flex;flex-direction:column;align-items:center;gap:8px"><img class="s48" src="ico-frame-48.png" alt="" /><span style="font-size:11px;color:var(--muted)">48</span></div>
+      <div class="cell" style="display:flex;flex-direction:column;align-items:center;gap:8px"><img class="s32" src="ico-frame-32.png" alt="" /><span style="font-size:11px;color:var(--muted)">32</span></div>
+      <div class="cell" style="display:flex;flex-direction:column;align-items:center;gap:8px"><img class="s24" src="ico-frame-24.png" style="width:24px;height:24px" alt="" /><span style="font-size:11px;color:var(--muted)">24</span></div>
+      <div class="cell" style="display:flex;flex-direction:column;align-items:center;gap:8px"><img class="s16" src="ico-frame-16.png" alt="" /><span style="font-size:11px;color:var(--muted)">16</span></div>
+      <div style="color:var(--muted);font-size:13px;max-width:44ch">В файле шесть кадров: 16, 24, 32, 48, 64 и 256 px, все с прозрачностью и сжатием PNG — так Windows показывает разные размеры без размытия.</div>
+    </div>
+  </div>
+
+  <h2 class="section">Знак без плашки (для шапки приложения)</h2>
+  <div class="card">
+    <p>Тот же знак в одну краску, фон прозрачный — на шахматке видно, что плашки нет.</p>
+    <div class="row">
+      <div class="chk"><img class="s128" src="tokenhub-mark-white-512.png" alt="" /></div>
+      <div class="chk"><img class="s128" src="tokenhub-mark-black-512.png" alt="" /></div>
+      <div class="plate on-dark"><img class="s64" src="tokenhub-mark-white-512.png" alt="" /></div>
+      <div class="plate on-white"><img class="s64" src="tokenhub-mark-black-512.png" alt="" /></div>
+    </div>
+  </div>
+
+  <h2 class="section">В системе</h2>
+  <div class="card">
+    <h3>Док</h3>
+    <p>Так иконка смотрится рядом с другими.</p>
+    <div class="dock">
+      <div class="slot"><span class="plate on-white" style="width:52px;height:52px;padding:8px;border-radius:13px;background:#2a2a30"><span style="display:block;width:100%;height:100%;background:linear-gradient(180deg,#8f8f99,#4d4d57);border-radius:9px"></span></span><i></i></div>
+      <div class="slot"><span class="plate on-white" style="width:52px;height:52px;padding:8px;border-radius:13px;background:#1f4b8f"><span style="display:block;width:100%;height:100%;background:linear-gradient(180deg,#6fa8ff,#2b66c9);border-radius:9px"></span></span><i></i></div>
+      <div class="slot"><img src="tokenhub-icon-64.png" alt="" /><i></i></div>
+      <div class="slot"><span class="plate on-white" style="width:52px;height:52px;padding:8px;border-radius:13px;background:#4a3a7a"><span style="display:block;width:100%;height:100%;background:linear-gradient(180deg,#b39dff,#6b4fd0);border-radius:9px"></span></span><i></i></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Панель задач Windows</h3>
+    <p>Тёмная и светлая панель — иконка на чёрной плашке видна на любой.</p>
+    <div class="taskbar dark">
+      <img class="s32" src="tokenhub-icon-32.png" alt="" />
+      <div class="app"><img class="s24" src="tokenhub-icon-32.png" style="width:24px;height:24px" alt="" /><span class="dot"></span></div>
+      <span style="margin-left:8px">запущено, свёрнуто в трей</span>
+    </div>
+    <div style="height:10px"></div>
+    <div class="taskbar light">
+      <img class="s32" src="tokenhub-icon-32.png" alt="" />
+      <div class="app"><img src="tokenhub-icon-32.png" style="width:24px;height:24px" alt="" /><span class="dot"></span></div>
+      <span style="margin-left:8px">светлая тема Windows</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Ярлык на рабочем столе и установщик</h3>
+    <p>Подписи и размеры как в проводнике.</p>
+    <div class="row" style="align-items:flex-start">
+      <div class="shortcut"><img src="tokenhub-icon-64.png" alt="" /><b>Token Hub</b></div>
+      <div style="width:1px;height:80px;background:var(--line)"></div>
+      <div class="installer">
+        <img src="tokenhub-icon-64.png" alt="" />
+        <div>
+          <div class="name">TokenHub_1.14.3_x64-setup.exe</div>
+          <div class="meta">Приложение, 6,1 МБ</div>
+        </div>
+      </div>
+      <div style="width:1px;height:80px;background:var(--line)"></div>
+      <div class="installer">
+        <img src="tokenhub-icon-64.png" alt="" />
+        <div>
+          <div class="name">TokenHub_1.14.3_x64_en-US.msi</div>
+          <div class="meta">Пакет Windows Installer, 8,2 МБ</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Окно и шапка приложения</h3>
+    <p>Слева — как сейчас: место под иконку в заголовке окна. Справа — знак без плашки в шапке интерфейса.</p>
+    <div class="winbar">
+      <div class="title"><img src="tokenhub-icon-16.png" alt="" /> Token Hub</div>
+      <div class="body">
+        <div class="chipline">
+          <img src="tokenhub-mark-white-512.png" style="width:22px;height:22px" alt="" />
+          <strong style="color:#f3f3f5;font-size:15px;letter-spacing:-.25px">Token Hub</strong>
+          <span style="margin-left:10px">Главная · Резервные ключи · Скиллы</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <p class="note">
+    <b>Что дальше:</b> файлы уже лежат в проекте — <code>src-tauri/icons/</code> (для сборки) и
+    <code>logo/</code> (исходники: 1024, все размеры, знак без плашки в двух цветах).
+    Осталось вшить сам знак в интерфейс — сейчас в шапке и на «Главной» вместо облака стоит квадрат с буквами TH.
+    Скажи, делаю ли я это и собираю релиз.
+  </p>
+</div>
+</body>
+</html>

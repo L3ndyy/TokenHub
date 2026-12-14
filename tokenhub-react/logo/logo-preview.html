@@ -1,0 +1,745 @@
+<!doctype html>
+<html lang="ru" class="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Token Hub — варианты знака</title>
+<style>
+  :root {
+    --page: #0a0a0b;
+    --surface: #141416;
+    --surface-2: #1b1b1e;
+    --line: rgba(255,255,255,.09);
+    --line-strong: rgba(255,255,255,.16);
+    --text: #f3f3f5;
+    --muted: #94949c;
+    --mark: #ffffff;
+    --accent: #5e5ce6;
+    --shadow: 0 1px 2px rgba(0,0,0,.5), 0 12px 32px rgba(0,0,0,.35);
+    --hairline-in: inset 0 1px 0 rgba(255,255,255,.14);
+  }
+  html.light {
+    --page: #f4f4f6;
+    --surface: #ffffff;
+    --surface-2: #f7f7f9;
+    --line: rgba(0,0,0,.08);
+    --line-strong: rgba(0,0,0,.14);
+    --text: #16161a;
+    --muted: #6e6e78;
+    --mark: #16161a;
+    --shadow: 0 1px 2px rgba(0,0,0,.06), 0 12px 28px rgba(0,0,0,.08);
+    --hairline-in: inset 0 1px 0 rgba(255,255,255,.7);
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--page);
+    color: var(--text);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 40px 28px 96px; }
+
+  header.top {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 24px;
+    margin-bottom: 36px;
+  }
+  h1 { font-size: 26px; font-weight: 600; letter-spacing: -.4px; margin: 0 0 6px; }
+  .sub { color: var(--muted); font-size: 14px; margin: 0; max-width: 62ch; }
+
+  .seg {
+    display: inline-flex; padding: 3px; gap: 2px; border-radius: 11px;
+    background: var(--surface); border: 1px solid var(--line); flex: none;
+  }
+  .seg button {
+    font: inherit; font-size: 13px; color: var(--muted);
+    background: none; border: 0; border-radius: 8px; padding: 6px 12px; cursor: pointer;
+  }
+  .seg button[aria-pressed="true"] {
+    background: var(--surface-2); color: var(--text); box-shadow: var(--hairline-in);
+  }
+
+  h2.section {
+    font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+    color: var(--muted); margin: 40px 0 14px;
+  }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; }
+
+  .card {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+    padding: 18px; box-shadow: var(--shadow);
+  }
+  .card header { display: flex; gap: 10px; align-items: baseline; margin-bottom: 16px; }
+  .idx {
+    font-size: 11px; font-weight: 700; letter-spacing: .04em; color: var(--text);
+    background: var(--surface-2); border: 1px solid var(--line-strong);
+    width: 22px; height: 22px; line-height: 20px; text-align: center; border-radius: 7px; flex: none;
+  }
+  .card h3 { font-size: 15px; font-weight: 600; margin: 0; letter-spacing: -.1px; }
+  .card header p { margin: 0; color: var(--muted); font-size: 13px; }
+
+  .row { display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap; }
+  .cell { display: flex; flex-direction: column; align-items: center; gap: 7px; }
+  .cell span { font-size: 10px; color: var(--muted); letter-spacing: .02em; }
+
+  .glyph { display: block; width: 100%; height: 100%; color: var(--mark); }
+  .glyph svg { display: block; width: 100%; height: 100%; }
+
+  .bare24 { width: 24px; height: 24px; }
+  .bare56 { width: 56px; height: 56px; }
+
+  .tile {
+    width: 84px; height: 84px; border-radius: 22.4%; display: grid; place-items: center;
+    padding: 20px; box-shadow: var(--hairline-in), 0 6px 16px rgba(0,0,0,.25);
+  }
+  .tile.dark { background: linear-gradient(180deg, #26262a, #131316); color: #fff; }
+  .tile.accent { background: linear-gradient(180deg, #6d6bf0, #4f4dd6); color: #fff; }
+  .tile.light { background: linear-gradient(180deg, #ffffff, #ececf0); color: #14141a; box-shadow: inset 0 1px 0 #fff, 0 6px 16px rgba(0,0,0,.18); }
+  .tile .glyph { color: currentColor; }
+
+  /* Wordmark + interface context */
+  .context { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; }
+  .panel {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; box-shadow: var(--shadow);
+  }
+  .panel .bar {
+    display: flex; align-items: center; gap: 10px; padding: 12px 14px;
+    border-bottom: 1px solid var(--line); background: var(--surface-2);
+  }
+  .brand { display: flex; align-items: center; gap: 9px; font-weight: 600; letter-spacing: -.2px; }
+  .brand .badge {
+    width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; padding: 6px;
+    background: linear-gradient(180deg, #6d6bf0, #4f4dd6); color: #fff; box-shadow: var(--hairline-in);
+  }
+  .brand .badge .glyph { color: #fff; }
+  .brand .plain { width: 26px; height: 26px; }
+  .rail .plain { display: block; width: 26px; height: 26px; flex: none; }
+  .word-1 { font-size: 15px; }
+  .word-2 { font-size: 15px; letter-spacing: -.3px; }
+  .panel .body { padding: 16px; color: var(--muted); font-size: 13px; }
+  .rail { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  .rail .active { color: var(--accent); font-weight: 600; }
+  html.light .rail .active { color: #4f4dd6; }
+
+  .note { margin-top: 34px; color: var(--muted); font-size: 13px; line-height: 1.7; }
+  .note b { color: var(--text); font-weight: 600; }
+  kbd {
+    font: inherit; font-size: 12px; padding: 1px 6px; border-radius: 6px;
+    border: 1px solid var(--line-strong); background: var(--surface-2);
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>Знак Token Hub — варианты</h1>
+      <p class="sub">Минимализм, геометрия, один акцент. Каждый знак показан в 24 и 56&nbsp;px, в иконке приложения (тёмная, акцентная, светлая) и в интерфейсе.</p>
+    </div>
+    <div class="seg" role="group" aria-label="Тема">
+      <button id="btn-dark" aria-pressed="true" onclick="setTheme('dark')">Тёмная</button>
+      <button id="btn-light" aria-pressed="false" onclick="setTheme('light')">Светлая</button>
+    </div>
+  </header>
+
+  <!-- A. Hub: пул сходится в центр -->
+  <h2 class="section">Знаки</h2>
+  <div class="grid">
+
+    <article class="card">
+      <header><span class="idx">A</span><h3>Ядро</h3><p>пул сходится в центр</p></header>
+      <div class="row">
+        <div class="cell"><div class="bare24"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+            <rect x="6.5" y="6.5" width="35" height="35" rx="11"/>
+            <circle cx="24" cy="24" r="4.6" fill="currentColor" stroke="none"/>
+            <path d="M24 11.5v4.5M24 32v4.5M11.5 24H16M32 24h4.5"/>
+          </svg>
+        </div></div><span>24</span></div>
+        <div class="cell"><div class="bare56"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+            <rect x="6.5" y="6.5" width="35" height="35" rx="11"/>
+            <circle cx="24" cy="24" r="4.6" fill="currentColor" stroke="none"/>
+            <path d="M24 11.5v4.5M24 32v4.5M11.5 24H16M32 24h4.5"/>
+          </svg>
+        </div></div><span>56</span></div>
+        <div class="cell"><div class="tile dark"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+            <rect x="6.5" y="6.5" width="35" height="35" rx="11"/>
+            <circle cx="24" cy="24" r="4.6" fill="currentColor" stroke="none"/>
+            <path d="M24 11.5v4.5M24 32v4.5M11.5 24H16M32 24h4.5"/>
+          </svg>
+        </div></div><span>тёмная</span></div>
+        <div class="cell"><div class="tile accent"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+            <rect x="6.5" y="6.5" width="35" height="35" rx="11"/>
+            <circle cx="24" cy="24" r="4.6" fill="currentColor" stroke="none"/>
+            <path d="M24 11.5v4.5M24 32v4.5M11.5 24H16M32 24h4.5"/>
+          </svg>
+        </div></div><span>акцент</span></div>
+        <div class="cell"><div class="tile light"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+            <rect x="6.5" y="6.5" width="35" height="35" rx="11"/>
+            <circle cx="24" cy="24" r="4.6" fill="currentColor" stroke="none"/>
+            <path d="M24 11.5v4.5M24 32v4.5M11.5 24H16M32 24h4.5"/>
+          </svg>
+        </div></div><span>светлая</span></div>
+      </div>
+    </article>
+
+    <article class="card">
+      <header><span class="idx">B</span><h3>Слияние</h3><p>три ключа → один</p></header>
+      <div class="row">
+        <div class="cell"><div class="bare24"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+            <circle cx="11" cy="13" r="3.4" fill="currentColor" stroke="none"/>
+            <circle cx="11" cy="24" r="3.4" fill="currentColor" stroke="none"/>
+            <circle cx="11" cy="35" r="3.4" fill="currentColor" stroke="none"/>
+            <path d="M16 13h6c6 0 7 11 13 11M16 35h6c6 0 7-11 13-11"/>
+            <circle cx="37" cy="24" r="4.4" fill="currentColor" stroke="none"/>
+          </svg>
+        </div></div><span>24</span></div>
+        <div class="cell"><div class="bare56"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+            <circle cx="11" cy="13" r="3.4" fill="currentColor" stroke="none"/>
+            <circle cx="11" cy="24" r="3.4" fill="currentColor" stroke="none"/>
+            <circle cx="11" cy="35" r="3.4" fill="currentColor" stroke="none"/>
+            <path d="M16 13h6c6 0 7 11 13 11M16 35h6c6 0 7-11 13-11"/>
+            <circle cx="37" cy="24" r="4.4" fill="currentColor" stroke="none"/>
+          </svg>
+        </div></div><span>56</span></div>
+        <div class="cell"><div class="tile dark"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+            <circle cx="11" cy="13" r="3.4" fill="currentColor" stroke="none"/>
+            <circle cx="11" cy="24" r="3.4" fill="currentColor" stroke="none"/>
+            <circle cx="11" cy="35" r="3.4" fill="currentColor" stroke="none"/>
+            <path d="M16 13h6c6 0 7 11 13 11M16 35h6c6 0 7-11 13-11"/>
+            <circle cx="37" cy="24" r="4.4" fill="currentColor" stroke="none"/>
+          </svg>
+        </div></div><span>тёмная</span></div>
+        <div class="cell"><div class="tile accent"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+            <circle cx="11" cy="13" r="3.4" fill="currentColor" stroke="none"/>
+            <circle cx="11" cy="24" r="3.4" fill="currentColor" stroke="none"/>
+            <circle cx="11" cy="35" r="3.4" fill="currentColor" stroke="none"/>
+            <path d="M16 13h6c6 0 7 11 13 11M16 35h6c6 0 7-11 13-11"/>
+            <circle cx="37" cy="24" r="4.4" fill="currentColor" stroke="none"/>
+          </svg>
+        </div></div><span>акцент</span></div>
+        <div class="cell"><div class="tile light"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+            <circle cx="11" cy="13" r="3.4" fill="currentColor" stroke="none"/>
+            <circle cx="11" cy="24" r="3.4" fill="currentColor" stroke="none"/>
+            <circle cx="11" cy="35" r="3.4" fill="currentColor" stroke="none"/>
+            <path d="M16 13h6c6 0 7 11 13 11M16 35h6c6 0 7-11 13-11"/>
+            <circle cx="37" cy="24" r="4.4" fill="currentColor" stroke="none"/>
+          </svg>
+        </div></div><span>светлая</span></div>
+      </div>
+    </article>
+
+    <article class="card">
+      <header><span class="idx">C</span><h3>Стек «T»</h3><p>монограмма со слоями</p></header>
+      <div class="row">
+        <div class="cell"><div class="bare24"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="currentColor">
+            <rect x="8" y="8" width="32" height="7" rx="3.5"/>
+            <rect x="8" y="18" width="32" height="7" rx="3.5" opacity=".38"/>
+            <rect x="20.5" y="8" width="7" height="32" rx="3.5" opacity=".95"/>
+          </svg>
+        </div></div><span>24</span></div>
+        <div class="cell"><div class="bare56"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="currentColor">
+            <rect x="8" y="8" width="32" height="7" rx="3.5"/>
+            <rect x="8" y="18" width="32" height="7" rx="3.5" opacity=".38"/>
+            <rect x="20.5" y="8" width="7" height="32" rx="3.5" opacity=".95"/>
+          </svg>
+        </div></div><span>56</span></div>
+        <div class="cell"><div class="tile dark"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="currentColor">
+            <rect x="8" y="8" width="32" height="7" rx="3.5"/>
+            <rect x="8" y="18" width="32" height="7" rx="3.5" opacity=".38"/>
+            <rect x="20.5" y="8" width="7" height="32" rx="3.5" opacity=".95"/>
+          </svg>
+        </div></div><span>тёмная</span></div>
+        <div class="cell"><div class="tile accent"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="currentColor">
+            <rect x="8" y="8" width="32" height="7" rx="3.5"/>
+            <rect x="8" y="18" width="32" height="7" rx="3.5" opacity=".38"/>
+            <rect x="20.5" y="8" width="7" height="32" rx="3.5" opacity=".95"/>
+          </svg>
+        </div></div><span>акцент</span></div>
+        <div class="cell"><div class="tile light"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="currentColor">
+            <rect x="8" y="8" width="32" height="7" rx="3.5"/>
+            <rect x="8" y="18" width="32" height="7" rx="3.5" opacity=".38"/>
+            <rect x="20.5" y="8" width="7" height="32" rx="3.5" opacity=".95"/>
+          </svg>
+        </div></div><span>светлая</span></div>
+      </div>
+    </article>
+
+    <article class="card">
+      <header><span class="idx">D</span><h3>Ключ</h3><p>скважина в квадрате</p></header>
+      <div class="row">
+        <div class="cell"><div class="bare24"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+            <rect x="7.5" y="7.5" width="33" height="33" rx="10.5"/>
+            <circle cx="24" cy="21" r="4.6"/>
+            <path d="M24 25.6V33"/>
+          </svg>
+        </div></div><span>24</span></div>
+        <div class="cell"><div class="bare56"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+            <rect x="7.5" y="7.5" width="33" height="33" rx="10.5"/>
+            <circle cx="24" cy="21" r="4.6"/>
+            <path d="M24 25.6V33"/>
+          </svg>
+        </div></div><span>56</span></div>
+        <div class="cell"><div class="tile dark"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+            <rect x="7.5" y="7.5" width="33" height="33" rx="10.5"/>
+            <circle cx="24" cy="21" r="4.6"/>
+            <path d="M24 25.6V33"/>
+          </svg>
+        </div></div><span>тёмная</span></div>
+        <div class="cell"><div class="tile accent"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+            <rect x="7.5" y="7.5" width="33" height="33" rx="10.5"/>
+            <circle cx="24" cy="21" r="4.6"/>
+            <path d="M24 25.6V33"/>
+          </svg>
+        </div></div><span>акцент</span></div>
+        <div class="cell"><div class="tile light"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+            <rect x="7.5" y="7.5" width="33" height="33" rx="10.5"/>
+            <circle cx="24" cy="21" r="4.6"/>
+            <path d="M24 25.6V33"/>
+          </svg>
+        </div></div><span>светлая</span></div>
+      </div>
+    </article>
+
+    <article class="card">
+      <header><span class="idx">E</span><h3>Обмен</h3><p>два потока навстречу</p></header>
+      <div class="row">
+        <div class="cell"><div class="bare24"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 19h22M25 12.5l6.5 6.5-6.5 6.5"/>
+            <path d="M39 29H17M23 22.5L16.5 29l6.5 6.5"/>
+          </svg>
+        </div></div><span>24</span></div>
+        <div class="cell"><div class="bare56"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 19h22M25 12.5l6.5 6.5-6.5 6.5"/>
+            <path d="M39 29H17M23 22.5L16.5 29l6.5 6.5"/>
+          </svg>
+        </div></div><span>56</span></div>
+        <div class="cell"><div class="tile dark"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 19h22M25 12.5l6.5 6.5-6.5 6.5"/>
+            <path d="M39 29H17M23 22.5L16.5 29l6.5 6.5"/>
+          </svg>
+        </div></div><span>тёмная</span></div>
+        <div class="cell"><div class="tile accent"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 19h22M25 12.5l6.5 6.5-6.5 6.5"/>
+            <path d="M39 29H17M23 22.5L16.5 29l6.5 6.5"/>
+          </svg>
+        </div></div><span>акцент</span></div>
+        <div class="cell"><div class="tile light"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 19h22M25 12.5l6.5 6.5-6.5 6.5"/>
+            <path d="M39 29H17M23 22.5L16.5 29l6.5 6.5"/>
+          </svg>
+        </div></div><span>светлая</span></div>
+      </div>
+    </article>
+
+    <article class="card">
+      <header><span class="idx">F</span><h3>Воронка</h3><p>много ключей → один</p></header>
+      <div class="row">
+        <div class="cell"><div class="bare24"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="currentColor">
+            <rect x="8" y="9" width="32" height="7" rx="3.5"/>
+            <rect x="13.5" y="20" width="21" height="7" rx="3.5" opacity=".62"/>
+            <rect x="19" y="31" width="10" height="7" rx="3.5"/>
+          </svg>
+        </div></div><span>24</span></div>
+        <div class="cell"><div class="bare56"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="currentColor">
+            <rect x="8" y="9" width="32" height="7" rx="3.5"/>
+            <rect x="13.5" y="20" width="21" height="7" rx="3.5" opacity=".62"/>
+            <rect x="19" y="31" width="10" height="7" rx="3.5"/>
+          </svg>
+        </div></div><span>56</span></div>
+        <div class="cell"><div class="tile dark"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="currentColor">
+            <rect x="8" y="9" width="32" height="7" rx="3.5"/>
+            <rect x="13.5" y="20" width="21" height="7" rx="3.5" opacity=".62"/>
+            <rect x="19" y="31" width="10" height="7" rx="3.5"/>
+          </svg>
+        </div></div><span>тёмная</span></div>
+        <div class="cell"><div class="tile accent"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="currentColor">
+            <rect x="8" y="9" width="32" height="7" rx="3.5"/>
+            <rect x="13.5" y="20" width="21" height="7" rx="3.5" opacity=".62"/>
+            <rect x="19" y="31" width="10" height="7" rx="3.5"/>
+          </svg>
+        </div></div><span>акцент</span></div>
+        <div class="cell"><div class="tile light"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="currentColor">
+            <rect x="8" y="9" width="32" height="7" rx="3.5"/>
+            <rect x="13.5" y="20" width="21" height="7" rx="3.5" opacity=".62"/>
+            <rect x="19" y="31" width="10" height="7" rx="3.5"/>
+          </svg>
+        </div></div><span>светлая</span></div>
+      </div>
+    </article>
+
+    <article class="card">
+      <header><span class="idx">G</span><h3>Цикл</h3><p>замкнутый маршрут</p></header>
+      <div class="row">
+        <div class="cell"><div class="bare24"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round">
+            <circle cx="24" cy="24" r="12.5" stroke-dasharray="58 20" transform="rotate(-56 24 24)"/>
+            <circle cx="24" cy="24" r="4" fill="currentColor" stroke="none"/>
+          </svg>
+        </div></div><span>24</span></div>
+        <div class="cell"><div class="bare56"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round">
+            <circle cx="24" cy="24" r="12.5" stroke-dasharray="58 20" transform="rotate(-56 24 24)"/>
+            <circle cx="24" cy="24" r="4" fill="currentColor" stroke="none"/>
+          </svg>
+        </div></div><span>56</span></div>
+        <div class="cell"><div class="tile dark"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round">
+            <circle cx="24" cy="24" r="12.5" stroke-dasharray="58 20" transform="rotate(-56 24 24)"/>
+            <circle cx="24" cy="24" r="4" fill="currentColor" stroke="none"/>
+          </svg>
+        </div></div><span>тёмная</span></div>
+        <div class="cell"><div class="tile accent"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round">
+            <circle cx="24" cy="24" r="12.5" stroke-dasharray="58 20" transform="rotate(-56 24 24)"/>
+            <circle cx="24" cy="24" r="4" fill="currentColor" stroke="none"/>
+          </svg>
+        </div></div><span>акцент</span></div>
+        <div class="cell"><div class="tile light"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round">
+            <circle cx="24" cy="24" r="12.5" stroke-dasharray="58 20" transform="rotate(-56 24 24)"/>
+            <circle cx="24" cy="24" r="4" fill="currentColor" stroke="none"/>
+          </svg>
+        </div></div><span>светлая</span></div>
+      </div>
+    </article>
+
+    <article class="card">
+      <header><span class="idx">H</span><h3>Шлюз</h3><p>прицел в квадрате</p></header>
+      <div class="row">
+        <div class="cell"><div class="bare24"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+            <rect x="7.5" y="7.5" width="33" height="33" rx="10.5"/>
+            <path d="M24 9v30M9 24h30" opacity=".33"/>
+            <circle cx="24" cy="24" r="4.6" fill="currentColor" stroke="none"/>
+          </svg>
+        </div></div><span>24</span></div>
+        <div class="cell"><div class="bare56"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+            <rect x="7.5" y="7.5" width="33" height="33" rx="10.5"/>
+            <path d="M24 9v30M9 24h30" opacity=".33"/>
+            <circle cx="24" cy="24" r="4.6" fill="currentColor" stroke="none"/>
+          </svg>
+        </div></div><span>56</span></div>
+        <div class="cell"><div class="tile dark"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+            <rect x="7.5" y="7.5" width="33" height="33" rx="10.5"/>
+            <path d="M24 9v30M9 24h30" opacity=".33"/>
+            <circle cx="24" cy="24" r="4.6" fill="currentColor" stroke="none"/>
+          </svg>
+        </div></div><span>тёмная</span></div>
+        <div class="cell"><div class="tile accent"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+            <rect x="7.5" y="7.5" width="33" height="33" rx="10.5"/>
+            <path d="M24 9v30M9 24h30" opacity=".33"/>
+            <circle cx="24" cy="24" r="4.6" fill="currentColor" stroke="none"/>
+          </svg>
+        </div></div><span>акцент</span></div>
+        <div class="cell"><div class="tile light"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+            <rect x="7.5" y="7.5" width="33" height="33" rx="10.5"/>
+            <path d="M24 9v30M9 24h30" opacity=".33"/>
+            <circle cx="24" cy="24" r="4.6" fill="currentColor" stroke="none"/>
+          </svg>
+        </div></div><span>светлая</span></div>
+      </div>
+    </article>
+
+    <article class="card">
+      <header><span class="idx">I</span><h3>Узел</h3><p>линия через хаб</p></header>
+      <div class="row">
+        <div class="cell"><div class="bare24"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+            <path d="M6.5 24h35"/>
+            <circle cx="6.5" cy="24" r="3.2" fill="currentColor" stroke="none"/>
+            <circle cx="41.5" cy="24" r="3.2" fill="currentColor" stroke="none"/>
+            <circle cx="24" cy="24" r="6.4"/>
+          </svg>
+        </div></div><span>24</span></div>
+        <div class="cell"><div class="bare56"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+            <path d="M6.5 24h35"/>
+            <circle cx="6.5" cy="24" r="3.2" fill="currentColor" stroke="none"/>
+            <circle cx="41.5" cy="24" r="3.2" fill="currentColor" stroke="none"/>
+            <circle cx="24" cy="24" r="6.4"/>
+          </svg>
+        </div></div><span>56</span></div>
+        <div class="cell"><div class="tile dark"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+            <path d="M6.5 24h35"/>
+            <circle cx="6.5" cy="24" r="3.2" fill="currentColor" stroke="none"/>
+            <circle cx="41.5" cy="24" r="3.2" fill="currentColor" stroke="none"/>
+            <circle cx="24" cy="24" r="6.4"/>
+          </svg>
+        </div></div><span>тёмная</span></div>
+        <div class="cell"><div class="tile accent"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+            <path d="M6.5 24h35"/>
+            <circle cx="6.5" cy="24" r="3.2" fill="currentColor" stroke="none"/>
+            <circle cx="41.5" cy="24" r="3.2" fill="currentColor" stroke="none"/>
+            <circle cx="24" cy="24" r="6.4"/>
+          </svg>
+        </div></div><span>акцент</span></div>
+        <div class="cell"><div class="tile light"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+            <path d="M6.5 24h35"/>
+            <circle cx="6.5" cy="24" r="3.2" fill="currentColor" stroke="none"/>
+            <circle cx="41.5" cy="24" r="3.2" fill="currentColor" stroke="none"/>
+            <circle cx="24" cy="24" r="6.4"/>
+          </svg>
+        </div></div><span>светлая</span></div>
+      </div>
+    </article>
+
+    <article class="card">
+      <header><span class="idx">J</span><h3>Вход</h3><p>запрос входит в шлюз</p></header>
+      <div class="row">
+        <div class="cell"><div class="bare24"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="19" y="17" width="25" height="25" rx="8"/>
+            <path d="M5 29.5h12M11.5 24L17 29.5 11.5 35"/>
+          </svg>
+        </div></div><span>24</span></div>
+        <div class="cell"><div class="bare56"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="19" y="17" width="25" height="25" rx="8"/>
+            <path d="M5 29.5h12M11.5 24L17 29.5 11.5 35"/>
+          </svg>
+        </div></div><span>56</span></div>
+        <div class="cell"><div class="tile dark"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="19" y="17" width="25" height="25" rx="8"/>
+            <path d="M5 29.5h12M11.5 24L17 29.5 11.5 35"/>
+          </svg>
+        </div></div><span>тёмная</span></div>
+        <div class="cell"><div class="tile accent"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="19" y="17" width="25" height="25" rx="8"/>
+            <path d="M5 29.5h12M11.5 24L17 29.5 11.5 35"/>
+          </svg>
+        </div></div><span>акцент</span></div>
+        <div class="cell"><div class="tile light"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="19" y="17" width="25" height="25" rx="8"/>
+            <path d="M5 29.5h12M11.5 24L17 29.5 11.5 35"/>
+          </svg>
+        </div></div><span>светлая</span></div>
+      </div>
+    </article>
+
+    <article class="card">
+      <header><span class="idx">K</span><h3>Двойное ядро</h3><p>два ключа и общий центр</p></header>
+      <div class="row">
+        <div class="cell"><div class="bare24"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3">
+            <circle cx="18" cy="24" r="11"/>
+            <circle cx="30" cy="24" r="11" opacity=".5"/>
+            <circle cx="24" cy="24" r="3.4" fill="currentColor" stroke="none"/>
+          </svg>
+        </div></div><span>24</span></div>
+        <div class="cell"><div class="bare56"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3">
+            <circle cx="18" cy="24" r="11"/>
+            <circle cx="30" cy="24" r="11" opacity=".5"/>
+            <circle cx="24" cy="24" r="3.4" fill="currentColor" stroke="none"/>
+          </svg>
+        </div></div><span>56</span></div>
+        <div class="cell"><div class="tile dark"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3">
+            <circle cx="18" cy="24" r="11"/>
+            <circle cx="30" cy="24" r="11" opacity=".5"/>
+            <circle cx="24" cy="24" r="3.4" fill="currentColor" stroke="none"/>
+          </svg>
+        </div></div><span>тёмная</span></div>
+        <div class="cell"><div class="tile accent"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3">
+            <circle cx="18" cy="24" r="11"/>
+            <circle cx="30" cy="24" r="11" opacity=".5"/>
+            <circle cx="24" cy="24" r="3.4" fill="currentColor" stroke="none"/>
+          </svg>
+        </div></div><span>акцент</span></div>
+        <div class="cell"><div class="tile light"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3">
+            <circle cx="18" cy="24" r="11"/>
+            <circle cx="30" cy="24" r="11" opacity=".5"/>
+            <circle cx="24" cy="24" r="3.4" fill="currentColor" stroke="none"/>
+          </svg>
+        </div></div><span>светлая</span></div>
+      </div>
+    </article>
+
+    <article class="card">
+      <header><span class="idx">L</span><h3>Поток</h3><p>две волны и точка</p></header>
+      <div class="row">
+        <div class="cell"><div class="bare24"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round">
+            <path d="M7 20c5-7 11-7 16 0s11 7 16 0"/>
+            <path d="M7 31c5-7 11-7 16 0s11 7 16 0" opacity=".45"/>
+            <circle cx="24" cy="20" r="3" fill="currentColor" stroke="none"/>
+          </svg>
+        </div></div><span>24</span></div>
+        <div class="cell"><div class="bare56"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round">
+            <path d="M7 20c5-7 11-7 16 0s11 7 16 0"/>
+            <path d="M7 31c5-7 11-7 16 0s11 7 16 0" opacity=".45"/>
+            <circle cx="24" cy="20" r="3" fill="currentColor" stroke="none"/>
+          </svg>
+        </div></div><span>56</span></div>
+        <div class="cell"><div class="tile dark"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round">
+            <path d="M7 20c5-7 11-7 16 0s11 7 16 0"/>
+            <path d="M7 31c5-7 11-7 16 0s11 7 16 0" opacity=".45"/>
+            <circle cx="24" cy="20" r="3" fill="currentColor" stroke="none"/>
+          </svg>
+        </div></div><span>тёмная</span></div>
+        <div class="cell"><div class="tile accent"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round">
+            <path d="M7 20c5-7 11-7 16 0s11 7 16 0"/>
+            <path d="M7 31c5-7 11-7 16 0s11 7 16 0" opacity=".45"/>
+            <circle cx="24" cy="20" r="3" fill="currentColor" stroke="none"/>
+          </svg>
+        </div></div><span>акцент</span></div>
+        <div class="cell"><div class="tile light"><div class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round">
+            <path d="M7 20c5-7 11-7 16 0s11 7 16 0"/>
+            <path d="M7 31c5-7 11-7 16 0s11 7 16 0" opacity=".45"/>
+            <circle cx="24" cy="20" r="3" fill="currentColor" stroke="none"/>
+          </svg>
+        </div></div><span>светлая</span></div>
+      </div>
+    </article>
+
+  </div>
+
+  <h2 class="section">В интерфейсе</h2>
+  <div class="context">
+    <div class="panel">
+      <div class="bar">
+        <div class="brand">
+          <span class="badge"><span class="glyph">
+            <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+              <rect x="6.5" y="6.5" width="35" height="35" rx="11"/>
+              <circle cx="24" cy="24" r="4.6" fill="currentColor" stroke="none"/>
+              <path d="M24 11.5v4.5M24 32v4.5M11.5 24H16M32 24h4.5"/>
+            </svg>
+          </span></span>
+          <span class="word-1">Token Hub</span>
+        </div>
+      </div>
+      <div class="rail" style="border-bottom:0">
+        <span class="plain"><span class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+            <rect x="6.5" y="6.5" width="35" height="35" rx="11"/>
+            <circle cx="24" cy="24" r="4.6" fill="currentColor" stroke="none"/>
+            <path d="M24 11.5v4.5M24 32v4.5M11.5 24H16M32 24h4.5"/>
+          </svg>
+        </span></span>
+        <span class="active">Главная</span>
+        <span style="margin-left:14px">Резервные ключи</span>
+        <span style="margin-left:14px">Скиллы</span>
+      </div>
+      <div class="body">Знак A в шапке и в свёрнутом сайдбаре: 28 px в акцентном квадрате и 26 px в одну краску.</div>
+    </div>
+
+    <div class="panel">
+      <div class="bar">
+        <div class="brand">
+          <span class="badge" style="background:linear-gradient(180deg,#3a3a3f,#1e1e22)"><span class="glyph">
+            <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 19h22M25 12.5l6.5 6.5-6.5 6.5"/>
+              <path d="M39 29H17M23 22.5L16.5 29l6.5 6.5"/>
+            </svg>
+          </span></span>
+          <span class="word-2">TokenHub</span>
+        </div>
+      </div>
+      <div class="rail" style="border-bottom:0">
+        <span class="plain"><span class="glyph">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 19h22M25 12.5l6.5 6.5-6.5 6.5"/>
+            <path d="M39 29H17M23 22.5L16.5 29l6.5 6.5"/>
+          </svg>
+        </span></span>
+        <span class="active">Главная</span>
+        <span style="margin-left:14px">Резервные ключи</span>
+        <span style="margin-left:14px">Скиллы</span>
+      </div>
+      <div class="body">Знак E: читается как «маршрут туда и обратно», хорошо смотрится одноцветным в 16 px.</div>
+    </div>
+
+    <div class="panel">
+      <div class="bar">
+        <div class="brand">
+          <span class="badge" style="background:linear-gradient(180deg,#3a3a3f,#1e1e22)"><span class="glyph">
+            <svg viewBox="0 0 48 48" fill="currentColor">
+              <rect x="8" y="8" width="32" height="7" rx="3.5"/>
+              <rect x="8" y="18" width="32" height="7" rx="3.5" opacity=".38"/>
+              <rect x="20.5" y="8" width="7" height="32" rx="3.5" opacity=".95"/>
+            </svg>
+          </span></span>
+          <span class="word-2">TokenHub</span>
+        </div>
+      </div>
+      <div class="rail" style="border-bottom:0">
+        <span class="plain"><span class="glyph">
+          <svg viewBox="0 0 48 48" fill="currentColor">
+            <rect x="8" y="8" width="32" height="7" rx="3.5"/>
+            <rect x="8" y="18" width="32" height="7" rx="3.5" opacity=".38"/>
+            <rect x="20.5" y="8" width="7" height="32" rx="3.5" opacity=".95"/>
+          </svg>
+        </span></span>
+        <span class="active">Главная</span>
+        <span style="margin-left:14px">Резервные ключи</span>
+        <span style="margin-left:14px">Скиллы</span>
+      </div>
+      <div class="body">Знак C: монограмма из буквы T со «слоями» — намёк на несколько ключей в пуле.</div>
+    </div>
+  </div>
+
+  <p class="note">
+    <b>Как выбирать:</b> напиши букву варианта — например «берём C». Дальше сделаю из него настоящий SVG-набор:
+    <kbd>icon.ico</kbd> для установщика Windows, PNG 32/128/256 для приложения и иконку в трее.
+    Могу перекрасить акцент, убрать или добавить детали, поменять толщину штриха и скругления.
+  </p>
+</div>
+
+<script>
+  function setTheme(mode) {
+    document.documentElement.className = mode;
+    document.getElementById('btn-dark').setAttribute('aria-pressed', String(mode === 'dark'));
+    document.getElementById('btn-light').setAttribute('aria-pressed', String(mode === 'light'));
+  }
+</script>
+</body>
+</html>
