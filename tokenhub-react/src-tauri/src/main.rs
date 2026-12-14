@@ -32,10 +32,12 @@ fn main() {
                 }
             }
 
-            let show_item = MenuItem::new(app, "Показать", true, None::<&str>)?;
-            let opencode_item = MenuItem::new(app, "Открыть OpenCode", true, None::<&str>)?;
-            let keys_item = MenuItem::new(app, "Резервные ключи", true, None::<&str>)?;
-            let quit_item = MenuItem::new(app, "Выйти", true, None::<&str>)?;
+            // Item ids are explicit: `MenuItem::new` uses the label as the id, so the handler
+            // below could never match "show" or "quit" and every tray action did nothing.
+            let show_item = MenuItem::with_id(app, "show", "Показать", true, None::<&str>)?;
+            let opencode_item = MenuItem::with_id(app, "opencode", "Открыть OpenCode", true, None::<&str>)?;
+            let keys_item = MenuItem::with_id(app, "keys", "Резервные ключи", true, None::<&str>)?;
+            let quit_item = MenuItem::with_id(app, "quit", "Выйти", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show_item, &opencode_item, &keys_item, &quit_item])?;
 
             TrayIconBuilder::new()
@@ -64,7 +66,14 @@ fn main() {
                     _ => {}
                 })
                 .on_tray_icon_event(|tray, event| {
-                    if let tauri::tray::TrayIconEvent::Click { .. } = event {
+                    // Only the left button toggles the window: a right click is reserved for the
+                    // menu, and reacting to it too meant the window jumped open and covered it.
+                    if let tauri::tray::TrayIconEvent::Click {
+                        button: tauri::tray::MouseButton::Left,
+                        button_state: tauri::tray::MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
                         if let Some(window) = tray.app_handle().get_webview_window("main") {
                             if window.is_visible().unwrap_or(false) {
                                 window.hide().ok();
