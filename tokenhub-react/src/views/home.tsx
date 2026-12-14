@@ -13,7 +13,13 @@ import {
   checkProxy,
   getEvents,
   getUsage,
+  isTauri,
+  legacyStatus,
   openOpenCode,
+  removeLegacy,
+  startProxy,
+  stopProxy,
+  type LegacyStatus,
   type UsageDay,
 } from '@/lib/api';
 import { useAppInfo, useLoader, useProxyStatus } from '@/lib/hooks';
@@ -91,6 +97,16 @@ export function HomeView(_props: { onNavigate?: (id: string) => void }) {
   const proxyState = useProxyStatus();
   const info = useAppInfo();
   const usageState = useLoader({ key: 'usage', loader: getUsage, ttl: 5000 });
+  const [legacy, setLegacy] = useState<LegacyStatus | null>(null);
+  const [cleaning, setCleaning] = useState(false);
+
+  // The 1.13.x build may still be installed; check once per mount, quietly.
+  useEffect(() => {
+    if (!isTauri()) return;
+    legacyStatus()
+      .then(setLegacy)
+      .catch(() => setLegacy(null));
+  }, []);
 
   const proxy = proxyState.data;
   const usage = usageState.data;
@@ -230,6 +246,33 @@ export function HomeView(_props: { onNavigate?: (id: string) => void }) {
     }
   };
 
+  const handleRemoveLegacy = async () => {
+    setCleaning(true);
+    try {
+      const heldPort = legacy?.service ?? false;
+      const next = await removeLegacy();
+      setLegacy(next);
+      const left = next.present || next.service;
+      // The old service owns 8477, so the proxy had to sit on another port; give it back.
+      if (!left && heldPort) {
+        await stopProxy().catch(() => undefined);
+        await startProxy().catch(() => undefined);
+      }
+      addToast({
+        title: left ? 'Старая версия удалена не полностью' : 'Старая версия удалена',
+        description: left
+          ? 'Часть файлов занята: закройте TokenHub 1.13.8 и нажмите ещё раз'
+          : 'Ключи, настройки и память остались на месте',
+        type: left ? 'warning' : 'success',
+      });
+      reloadAll();
+    } catch (err) {
+      addToast({ title: 'Не удалось убрать старую версию', description: (err as Error).message, type: 'error' });
+    } finally {
+      setCleaning(false);
+    }
+  };
+
   const QUICK_ACTIONS = [
     { id: 'setup', label: 'Настроить всё', icon: Zap, description: 'Применит конфиг и проверит ключи', action: handleSetup },
     { id: 'check', label: 'Проверить всё', icon: Activity, description: 'Полная диагностика системы', action: handleCheckAll },
@@ -282,6 +325,35 @@ export function HomeView(_props: { onNavigate?: (id: string) => void }) {
           </Button>
         </div>
       </Card>
+
+      {/* The 1.13.x WPF build, if it is still installed */}
+      {legacy && (legacy.present || legacy.service) && (
+        <Card>
+          <div className="flex items-start justify-between gap-6">
+            <div className="min-w-0">
+              <h3 className="text-[13px] font-medium">Осталась старая версия 1.13.8</h3>
+              <p className="mt-1 text-[13px] text-[var(--text-2)]">
+                {legacy.service
+                  ? 'Её служба держит порт 8477 — OpenCode ходит в неё, а не в эту сборку.'
+                  : 'Она больше не нужна: файлы и ярлыки можно убрать.'}{' '}
+                Ключи, настройки и память останутся на месте.
+              </p>
+              <p className="mono mt-1 truncate text-xs text-[var(--muted)]" title={legacy.path}>
+                {legacy.path}
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              className="shrink-0"
+              loading={cleaning}
+              disabled={cleaning}
+              onClick={handleRemoveLegacy}
+            >
+              Убрать старую версию
+            </Button>
+          </div>
+        </Card>
+      )}
 
       {/* Quick Actions */}
       <Card>

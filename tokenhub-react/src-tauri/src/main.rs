@@ -148,6 +148,9 @@ fn main() {
             commands::clear_memory,
             commands::memory_stats,
             commands::open_memory_file,
+            // Legacy 1.13.x install
+            commands::legacy_status,
+            commands::remove_legacy,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
