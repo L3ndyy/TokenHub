@@ -22,3 +22,10 @@
   Delete "$DESKTOP\TokenHub.lnk"
   nsExec::ExecToLog 'sc.exe delete TokenHubPool'
 !macroend
+
+; Windows keeps the icon it drew for a path until its cache is rebuilt, so an app updated in
+; place often still shows the old logo in the taskbar and Start menu. `ie4uinit -show` refreshes
+; the shell icon cache, and is cheap enough to run on every install.
+!macro NSIS_HOOK_POSTINSTALL
+  nsExec::ExecToLog 'ie4uinit.exe -show'
+!macroend
