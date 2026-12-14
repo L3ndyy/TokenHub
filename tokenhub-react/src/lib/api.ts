@@ -104,6 +104,14 @@ export interface SettingsUpdates {
   LocalPort?: number;
 }
 
+export interface LegacyStatus {
+  /** The old 1.13.x build is still on disk. */
+  present: boolean;
+  /** Its Windows service still exists — the one that holds port 8477. */
+  service: boolean;
+  path: string;
+}
+
 export interface AppInfo {
   version: string;
   dataDir: string;
@@ -280,6 +288,10 @@ export const getSettings = () => call<SettingsView>('get_settings');
 export const updateSettings = (updates: SettingsUpdates) => call<SettingsView>('update_settings', { updates });
 export const getAppInfo = () => call<AppInfo>('get_app_info');
 export const resetStats = () => call<void>('reset_stats');
+
+/// The old WPF install, if it is still around.
+export const legacyStatus = () => call<LegacyStatus>('legacy_status');
+export const removeLegacy = () => call<LegacyStatus>('remove_legacy');
 export const getEvents = () => call<AppEvent[]>('get_events');
 
 /* ---------------------------------- proxy ---------------------------------- */

@@ -2,6 +2,7 @@ pub mod autostart;
 pub mod commands;
 pub mod dpapi;
 pub mod export;
+pub mod legacy;
 pub mod memory;
 pub mod opencode;
 pub mod panel;

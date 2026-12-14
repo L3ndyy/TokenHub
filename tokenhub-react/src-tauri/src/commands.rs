@@ -159,6 +159,19 @@ pub async fn check_proxy(app: State<'_, SharedApp>) -> Result<Vec<probes::CheckR
 }
 
 #[tauri::command]
+pub fn legacy_status() -> crate::legacy::LegacyStatus {
+    crate::legacy::status()
+}
+
+#[tauri::command]
+pub async fn remove_legacy() -> Result<crate::legacy::LegacyStatus, String> {
+    // Elevated waits and a service stop: keep it off the UI thread.
+    tokio::task::spawn_blocking(crate::legacy::remove)
+        .await
+        .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
 pub fn reset_cooldowns(app: State<'_, SharedApp>) -> ProxyStatus {
     {
         let mut settings = app.settings.write().unwrap();
