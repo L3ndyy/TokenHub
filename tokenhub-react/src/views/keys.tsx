@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Reorder } from 'framer-motion';
 import { cn } from '@/lib/utils';
 import { Card } from '@/components/ui/card';
@@ -26,18 +26,21 @@ import {
   type SettingsView,
 } from '@/lib/api';
 import { useKeys, useSettings } from '@/lib/hooks';
+import { pluralize, daysLeft, shortDate } from '@/lib/plural';
 
-type KeyState = 'active' | 'paused' | 'error';
+type KeyState = 'active' | 'paused' | 'error' | 'disabled';
 
 const STATUS_CONFIG: Record<KeyState, { label: string; dot: string }> = {
   active: { label: 'Работает', dot: 'bg-[var(--ok)]' },
   paused: { label: 'Пауза', dot: 'bg-[var(--warn)]' },
   error: { label: 'Ошибка', dot: 'bg-[var(--danger)]' },
+  disabled: { label: 'Выключен', dot: 'bg-[var(--muted)]' },
 };
 
 function keyState(key: KeyStatus): KeyState {
   const exhausted = !!key.exhaustedUntilUtc && new Date(key.exhaustedUntilUtc).getTime() > Date.now();
-  if (!key.enabled || exhausted) return 'paused';
+  if (!key.enabled) return 'disabled';
+  if (exhausted) return 'paused';
   if (key.invalid) return 'error';
   return 'active';
 }
@@ -46,7 +49,21 @@ function formatUntil(utc: string | null): string | null {
   if (!utc) return null;
   const date = new Date(utc);
   if (Number.isNaN(date.getTime())) return null;
+  // A cooldown that already ended is history, not state — do not show it next to «Работает».
+  if (date.getTime() <= Date.now()) return null;
+  // More than a day away is a weekly limit reset, not a short pause.
+  if (date.getTime() - Date.now() > 86_400_000) {
+    const day = shortDate(utc);
+    const left = daysLeft(utc);
+    return `лимит до ${day ?? '—'}${left ? ` · ${left}` : ''}`;
+  }
   return `до ${new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' }).format(date)}`;
+}
+
+/** Keeps a paused key's last reason to one line; the full text stays in the tooltip. */
+function truncate(value: string, max = 40): string {
+  const text = value ?? '';
+  return text.length > max ? `${text.slice(0, max).trimEnd()}…` : text;
 }
 
 export function KeysView() {
@@ -61,6 +78,8 @@ export function KeysView() {
   const [editKey, setEditKey] = useState('');
   const [busy, setBusy] = useState(false);
   const [settings, setSettings] = useState<SettingsView | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   const { data: keys, loading, error, reload } = useKeys();
   const settingsState = useSettings();
@@ -73,6 +92,16 @@ export function KeysView() {
   useEffect(() => {
     if (settingsState.data) setSettings(settingsState.data);
   }, [settingsState.data]);
+
+  // Close the bulk-actions popover on any click outside it.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDown = (event: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) setMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [menuOpen]);
 
   const failover = settings?.autoFailover ?? true;
   const strategy = settings?.keyStrategy ?? 'ordered';
@@ -146,6 +175,7 @@ export function KeysView() {
   };
 
   const handleResetCooldowns = async () => {
+    setMenuOpen(false);
     try {
       await resetCooldowns();
       addToast({ title: 'Паузы сброшены', type: 'success' });
@@ -153,6 +183,33 @@ export function KeysView() {
     } catch (err) {
       addToast({ title: 'Не удалось сбросить паузы', description: (err as Error).message, type: 'error' });
     }
+  };
+
+  /** Bulk enable/disable: sequential `toggle_key`, then one reload. */
+  const handleBulkToggle = async (enable: boolean) => {
+    setMenuOpen(false);
+    const targets = items.filter((key) => key.enabled !== enable);
+    if (targets.length === 0) {
+      addToast({ title: enable ? 'Все ключи уже включены' : 'Все ключи уже выключены', type: 'info' });
+      return;
+    }
+    setBusy(true);
+    let ok = 0;
+    for (const key of targets) {
+      try {
+        await toggleKey(key.id);
+        ok += 1;
+      } catch {
+        /* продолжаем со следующим */
+      }
+    }
+    setBusy(false);
+    addToast({
+      title: enable ? 'Ключи включены' : 'Ключи выключены',
+      description: `${ok} из ${targets.length}`,
+      type: ok === targets.length ? 'success' : 'warning',
+    });
+    reload();
   };
 
   const handleCheck = async (id: string) => {
@@ -225,7 +282,7 @@ export function KeysView() {
       await setKeyStrategy(value);
       setSettings((prev) => (prev ? { ...prev, keyStrategy: value } : prev));
     } catch (err) {
-      addToast({ title: 'Не удалось изменить порядок пула', description: (err as Error).message, type: 'error' });
+      addToast({ title: 'Не удалось изменить стратегию', description: (err as Error).message, type: 'error' });
     }
   };
 
@@ -253,12 +310,17 @@ export function KeysView() {
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--muted)]">
             <code className="mono text-[var(--text-2)]">{key.masked}</code>
-            <span>{key.lastStatus}</span>
-            <span className="mono tabular-nums">запросов {new Intl.NumberFormat('ru-RU').format(key.requests)}</span>
-            <span className="mono tabular-nums">ошибок {new Intl.NumberFormat('ru-RU').format(key.failures)}</span>
+            {/* `lastStatus` is the last recorded reason, so it must not contradict the state:
+                a working key shows none, a switched-off one says so, a paused one says why. */}
+            {state === 'active' && null}
+            {state === 'disabled' && <span>выключен вручную</span>}
+            {(state === 'paused' || state === 'error') && (
+              <span className="text-[var(--text-2)]" title={key.lastStatus}>{truncate(key.lastStatus)}</span>
+            )}
+            <span className="mono tabular-nums">{pluralize(key.requests, ['запрос', 'запроса', 'запросов'])}</span>
+            <span className="mono tabular-nums">{pluralize(key.failures, ['ошибка', 'ошибки', 'ошибок'])}</span>
             {key.avgMs > 0 && <span className="mono tabular-nums">ср. {key.avgMs} мс</span>}
             {until && <span className="mono">{until}</span>}
-            {key.invalid && <span className="text-[var(--danger)]">недействителен</span>}
           </div>
           {editing && (
             <div className="mt-3 flex gap-2">
@@ -302,7 +364,7 @@ export function KeysView() {
         </div>
         <span className="inline-flex shrink-0 items-center gap-2 text-xs text-[var(--text-2)]">
           <span className={cn('led size-1.5 rounded-full', total > 0 && working === total ? 'bg-[var(--ok)]' : 'bg-[var(--warn)]')} aria-hidden />
-          {loading ? 'загрузка…' : total === 0 ? 'нет ключей' : `${working} из ${total} работают`}
+          {loading ? 'загрузка…' : total === 0 ? 'нет ключей' : `${pluralize(total, ['ключ', 'ключа', 'ключей'])} · работают ${working}`}
         </span>
       </div>
 
@@ -340,9 +402,47 @@ export function KeysView() {
             <RotateCcw className={cn('mr-2 size-4', busy && 'animate-spin')} strokeWidth={1.5} />
             Проверить все
           </Button>
-          <Button variant="ghost" onClick={handleResetCooldowns} aria-label="Сбросить паузы">
-            <MoreHorizontal className="size-4" strokeWidth={1.5} />
-          </Button>
+          <div className="relative" ref={menuRef}>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => setMenuOpen((value) => !value)}
+              aria-label="Ещё"
+              title="Ещё"
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+            >
+              <MoreHorizontal className="size-[18px]" strokeWidth={1.5} />
+            </Button>
+            {menuOpen && (
+              <div role="menu" className="plate absolute right-0 top-full z-20 mt-1 w-52 rounded-lg p-1">
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={handleResetCooldowns}
+                  className="w-full rounded-md px-3 py-2 text-left text-[13px] text-[var(--text-2)] transition-colors duration-[120ms] ease-out hover:bg-[var(--card-hover)] hover:text-[var(--text)]"
+                >
+                  Сбросить паузы
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => handleBulkToggle(true)}
+                  className="w-full rounded-md px-3 py-2 text-left text-[13px] text-[var(--text-2)] transition-colors duration-[120ms] ease-out hover:bg-[var(--card-hover)] hover:text-[var(--text)]"
+                >
+                  Включить все
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => handleBulkToggle(false)}
+                  className="w-full rounded-md px-3 py-2 text-left text-[13px] text-[var(--text-2)] transition-colors duration-[120ms] ease-out hover:bg-[var(--card-hover)] hover:text-[var(--text)]"
+                >
+                  Выключить все
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </Card>
 
@@ -368,7 +468,7 @@ export function KeysView() {
       {/* Search and sort */}
       <Card padding="none">
         <div className="border-b border-[var(--hairline)] p-4">
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="relative min-w-48 flex-1">
               <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--muted)]" strokeWidth={1.5} />
               <Input
@@ -387,26 +487,33 @@ export function KeysView() {
                 <SelectItem value="active">Работает</SelectItem>
                 <SelectItem value="paused">Пауза</SelectItem>
                 <SelectItem value="error">Ошибка</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select value={sort} onValueChange={setSort}>
-              <SelectTrigger className="w-44">
-                <SelectValue placeholder="Сортировка" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="manual">Порядок пула</SelectItem>
-                <SelectItem value="status">По статусу</SelectItem>
-                <SelectItem value="name">По названию</SelectItem>
+            <SelectItem value="disabled">Выключен</SelectItem>
               </SelectContent>
             </Select>
             <Select value={strategy} onValueChange={handleStrategy}>
-              <SelectTrigger className="w-52">
-                <SelectValue placeholder="Порядок пула" />
+              <SelectTrigger className="w-56">
+                <span className="flex min-w-0 items-center gap-1">
+                  <span className="shrink-0 text-[var(--muted)]">Стратегия</span>
+                  <SelectValue className="truncate" />
+                </span>
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="ordered">По порядку</SelectItem>
                 <SelectItem value="roundRobin">По кругу</SelectItem>
                 <SelectItem value="leastUsed">Меньше всего запросов</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={sort} onValueChange={setSort}>
+              <SelectTrigger className="w-56">
+                <span className="flex min-w-0 items-center gap-1">
+                  <span className="shrink-0 text-[var(--muted)]">Сортировка</span>
+                  <SelectValue className="truncate" />
+                </span>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="manual">По порядку пула</SelectItem>
+                <SelectItem value="status">По статусу</SelectItem>
+                <SelectItem value="name">По названию</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -426,7 +533,7 @@ export function KeysView() {
             onChange={(e) => setNewKey(e.target.value)}
             className="flex-1"
           />
-          <Button onClick={handleAddKey}>
+          <Button variant="outline" onClick={handleAddKey}>
             <Plus className="mr-2 size-4" strokeWidth={1.5} />
             Добавить
           </Button>

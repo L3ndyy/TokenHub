@@ -31,4 +31,19 @@ fn main() {
     println!("autostart after enable: {}", tokenhub::autostart::enabled());
     let _ = tokenhub::autostart::apply(false, &exe);
     println!("autostart after disable: {}", tokenhub::autostart::enabled());
+
+    // Weekly limits: a quota error must park the key for seven days, and a second check must
+    // keep the same date instead of pushing it further.
+    let mut settings = tokenhub::settings::AppSettings::default();
+    let mut entry = tokenhub::settings::ApiKeyEntry::default();
+    entry.id = "test".into();
+    entry.label = "Тест".into();
+    entry.key = "thk_test".into();
+    settings.keys.push(entry);
+    let notice = tokenhub::proxy::pool::mark_key(&mut settings, "test", tokenhub::proxy::pool::Fault::Exhausted, "", 429, None, "");
+    let first = settings.keys[0].exhausted_until_utc.clone().unwrap_or_default();
+    let notice2 = tokenhub::proxy::pool::mark_key(&mut settings, "test", tokenhub::proxy::pool::Fault::Exhausted, "", 429, None, "");
+    let second = settings.keys[0].exhausted_until_utc.clone().unwrap_or_default();
+    println!("weekly: first={first} second={second} stable={}", first == second);
+    println!("weekly notes: {notice} / {notice2}");
 }

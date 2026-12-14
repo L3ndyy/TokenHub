@@ -6,6 +6,7 @@
 use tauri::{
     menu::{Menu, MenuItem},
     tray::TrayIconBuilder,
+    Emitter,
     Manager,
 };
 use tokenhub::{build_app, commands, start_background};
@@ -32,8 +33,10 @@ fn main() {
             }
 
             let show_item = MenuItem::new(app, "Показать", true, None::<&str>)?;
+            let opencode_item = MenuItem::new(app, "Открыть OpenCode", true, None::<&str>)?;
+            let keys_item = MenuItem::new(app, "Резервные ключи", true, None::<&str>)?;
             let quit_item = MenuItem::new(app, "Выйти", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&show_item, &quit_item])?;
+            let menu = Menu::with_items(app, &[&show_item, &opencode_item, &keys_item, &quit_item])?;
 
             TrayIconBuilder::new()
                 .icon(app.default_window_icon().unwrap().clone())
@@ -45,6 +48,17 @@ fn main() {
                             window.show().ok();
                             window.set_focus().ok();
                         }
+                    }
+                    // The app lives in the tray, so the tray is the quick access panel.
+                    "opencode" => {
+                        let _ = tokenhub::opencode::start();
+                    }
+                    "keys" => {
+                        if let Some(window) = app.get_webview_window("main") {
+                            window.show().ok();
+                            window.set_focus().ok();
+                        }
+                        let _ = app.emit("navigate", "keys");
                     }
                     "quit" => app.exit(0),
                     _ => {}

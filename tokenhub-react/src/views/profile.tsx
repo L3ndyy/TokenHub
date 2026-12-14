@@ -10,7 +10,8 @@ import { Input } from '@/components/ui/input';
 import { Calendar, Key, Shield, RefreshCw, LogOut } from 'lucide-react';
 import { useToast } from '@/components/ui/toaster';
 import { openPath, panelActivate, panelForget, isTauri, type PanelMessage } from '@/lib/api';
-import { useAppInfo, usePanel } from '@/lib/hooks';
+import { useAppInfo, useKeys, usePanel, useSkills } from '@/lib/hooks';
+import { pluralize, daysLeft, shortDate } from '@/lib/plural';
 
 const DAY_MS = 86_400_000;
 
@@ -35,11 +36,14 @@ type UpdateState =
   | { kind: 'installing'; latest: string }
   | { kind: 'error'; message: string };
 
+/** One letter for the avatar: «Домашний ПК» → «Н» (punctuation is skipped). */
 function initialsOf(label: string): string {
-  const parts = (label || '').trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'TH';
-  const letters = parts.slice(0, 2).map((part) => part.charAt(0).toUpperCase());
-  return letters.join('');
+  const firstLetter = (label || '')
+    .split(/\s+/)
+    .map((part) => part.replace(/[^\p{L}\p{N}]/gu, ''))
+    .find((part) => part.length > 0);
+  if (!firstLetter) return 'Т';
+  return firstLetter.charAt(0).toUpperCase();
 }
 
 function dateLabel(value: string | null): string | null {
@@ -61,6 +65,8 @@ export function ProfileView() {
   const { addToast } = useToast();
   const panelState = usePanel();
   const info = useAppInfo();
+  const keysState = useKeys();
+  const skillsState = useSkills();
 
   const [accessKey, setAccessKey] = useState('');
   const [activateError, setActivateError] = useState<string | null>(null);
@@ -84,8 +90,24 @@ export function ProfileView() {
   const leftDays = expiresMs ? Math.ceil((expiresMs - Date.now()) / DAY_MS) : null;
 
   const sinceText = dateLabel(since);
-  const expiryText = leftDays === null ? 'срок не ограничен' : leftDays > 0 ? `осталось ${leftDays} дн.` : 'срок истёк';
+  const expiryValue = expires ? shortDate(expires) ?? '—' : 'бессрочно';
+  const remainingText = leftDays === null ? null : leftDays > 0 ? daysLeft(expires) : 'срок истёк';
+  // Accent on «Продлить» only when access actually runs out within a week.
+  const expiringSoon = leftDays !== null && leftDays <= 7;
   const active = !!(app?.accessKeySet || panel?.accessKeySet);
+
+  const panelSkills = panel?.skills.length ?? 0;
+  const panelMessages = panel?.messages.length ?? 0;
+  const poolKeys = keysState.data?.length ?? null;
+  const installedSkills = skillsState.data ? skillsState.data.filter((skill) => skill.installed).length : null;
+  // The «План» cell shows the real date, never the bare word «активен».
+  const planUntil = panel?.plan.enabled && expires ? shortDate(expires) ?? '—' : '—';
+
+  // Real facts only: rows whose number is unknown are omitted, never printed as 0.
+  const factRows: string[] = [];
+  if (poolKeys !== null) factRows.push(`${pluralize(poolKeys, ['ключ', 'ключа', 'ключей'])} в пуле`);
+  if (installedSkills !== null) factRows.push(`${pluralize(installedSkills, ['скилл', 'скилла', 'скиллов'])} установлено`);
+  if (active) factRows.push(`${pluralize(panelMessages, ['сообщение', 'сообщения', 'сообщений'])} панели`);
 
   const error = panelState.error || info.error;
   const reloadAll = () => {
@@ -210,32 +232,34 @@ export function ProfileView() {
           <div>
             <div className="mb-2 flex items-center justify-between gap-4">
               <span className="text-[13px] text-[var(--muted)]">Срок доступа</span>
-              <span className="mono text-[13px] tabular-nums text-[var(--text-2)]">
-                {totalDays !== null ? `${elapsedDays} из ${totalDays} дней` : expiryText}
-              </span>
+              <span className="mono text-[13px] tabular-nums text-[var(--text-2)]">{expiryValue}</span>
             </div>
             {totalDays !== null && <Progress value={elapsedDays ?? 0} max={totalDays} />}
-            <p className="mt-1 text-xs text-[var(--muted)]">{expiryText}</p>
+            {remainingText && <p className="mt-1 text-xs text-[var(--muted)]">{remainingText}</p>}
           </div>
 
-          <div className="flex flex-wrap gap-6">
-            <div>
-              <p className="text-[13px] text-[var(--muted)]">Скиллов в панели</p>
-              <p className="mono text-lg font-medium tabular-nums">{panel?.skills.length ?? 0}</p>
+          {active ? (
+            <div className="space-y-2 text-[13px]">
+              <div className="flex items-center justify-between gap-4">
+                <span className="text-[var(--muted)]">Скиллы в панели</span>
+                <span className="mono tabular-nums text-[var(--text-2)]">{pluralize(panelSkills, ['скилл', 'скилла', 'скиллов'])}</span>
+              </div>
+              <div className="flex items-center justify-between gap-4">
+                <span className="text-[var(--muted)]">Сообщения панели</span>
+                <span className="mono tabular-nums text-[var(--text-2)]">{pluralize(panelMessages, ['сообщение', 'сообщения', 'сообщений'])}</span>
+              </div>
+              <div className="flex items-center justify-between gap-4">
+                <span className="text-[var(--muted)]">План</span>
+                <span className="mono tabular-nums text-[var(--text-2)]">{planUntil}</span>
+              </div>
             </div>
-            <div>
-              <p className="text-[13px] text-[var(--muted)]">Сообщений</p>
-              <p className="mono text-lg font-medium tabular-nums">{panel?.messages.length ?? 0}</p>
-            </div>
-            <div>
-              <p className="text-[13px] text-[var(--muted)]">План</p>
-              <p className="text-lg font-medium">{panel?.plan.enabled ? 'активен' : '—'}</p>
-            </div>
-          </div>
+          ) : (
+            <p className="text-[13px] text-[var(--muted)]">Панель не подключена — данные появятся после активации</p>
+          )}
         </div>
 
         <div className="mt-6 flex flex-wrap gap-2">
-          <Button onClick={openBot}>
+          <Button variant={expiringSoon ? 'default' : 'outline'} onClick={openBot}>
             <Calendar className="mr-2 size-4" strokeWidth={1.5} />
             Продлить
           </Button>
@@ -261,10 +285,10 @@ export function ProfileView() {
             className="min-w-60 flex-1"
             type="password"
           />
-          <Button onClick={handleActivate} loading={activating} disabled={activating}>
+          <Button variant={expiringSoon ? 'outline' : 'default'} onClick={handleActivate} loading={activating} disabled={activating}>
             Активировать
           </Button>
-          <Button variant="outline" onClick={handleForget}>
+          <Button variant="outline" onClick={handleForget} disabled={!active}>
             <LogOut className="mr-2 size-4" strokeWidth={1.5} />
             Выйти из аккаунта
           </Button>
@@ -281,17 +305,17 @@ export function ProfileView() {
       {/* App info and features */}
       <div className="grid gap-4 sm:grid-cols-2">
         <Card>
-          <div className="mb-4 flex items-baseline justify-between gap-4">
+          <div className="mb-4">
             <h3 className="engrave text-[13px] font-medium text-[var(--text-2)]">Приложение</h3>
-            <span className="mono text-xs text-[var(--muted)]">v{app?.version ?? '—'}</span>
           </div>
           <div className="space-y-3 text-[13px]">
             <div className="flex items-center justify-between gap-4">
+              <span className="text-[var(--muted)]">Приложение</span>
+              <span className="text-[var(--text-2)]">{appName}</span>
+            </div>
+            <div className="flex items-center justify-between gap-4">
               <span className="text-[var(--muted)]">Версия</span>
-              <span className="text-right">
-                <span className="block text-xs text-[var(--muted)]">{appName}</span>
-                <span className="mono tabular-nums text-[var(--text-2)]">{app?.version ?? '—'}</span>
-              </span>
+              <span className="mono tabular-nums text-[var(--text-2)]">{app?.version ?? '—'}</span>
             </div>
 
             <div className="flex items-center justify-between gap-4">
@@ -329,13 +353,16 @@ export function ProfileView() {
         </Card>
 
         <Card>
-          <h3 className="engrave mb-4 text-[13px] font-medium text-[var(--text-2)]">Что входит</h3>
-          <ul className="space-y-2 text-[13px] text-[var(--text-2)]">
-            <li>Ключи из панели и переключение</li>
-            <li>Каталог скиллов и обновления</li>
-            <li>Память ассистента между сессиями</li>
-            <li>Оплата и продление в Telegram</li>
-          </ul>
+          <h3 className="engrave mb-4 text-[13px] font-medium text-[var(--text-2)]">Сводка</h3>
+          {factRows.length > 0 ? (
+            <ul className="space-y-2 text-[13px] text-[var(--text-2)]">
+              {factRows.map((row) => (
+                <li key={row}>{row}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-[13px] text-[var(--muted)]">Данные появятся после подключения панели</p>
+          )}
         </Card>
       </div>
 

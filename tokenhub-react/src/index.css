@@ -193,6 +193,9 @@ a:hover { text-decoration: underline; }
 .hairline-r {
   border-right: 1px solid var(--hairline);
 }
+.hairline-t {
+  border-top: 1px solid var(--hairline);
+}
 
 /* Translucent chrome that content scrolls under. No backdrop-filter: blurring the
    full-width bar costs a composite pass on every frame and made the window feel slow. */

@@ -35,6 +35,12 @@ pub struct Pool {
     pub cursor: usize,
     pub stats: stats::Stats,
     pub usage: stats::Usage,
+    /// The files parsed cleanly. When they did not, they are never overwritten.
+    pub stats_ok: bool,
+    pub usage_ok: bool,
+    /// There is something new worth writing.
+    pub stats_dirty: bool,
+    pub usage_dirty: bool,
     pub relay_base: Option<String>,
     pub relay_checked: Option<Instant>,
     pub notices: Vec<String>,
@@ -42,6 +48,8 @@ pub struct Pool {
 
 impl Pool {
     pub fn load(dir: &std::path::Path, port: i32) -> Self {
+        let (stats, stats_ok) = stats::Stats::load(dir);
+        let (usage, usage_ok) = stats::Usage::load(dir);
         Self {
             running: false,
             port: port as u16,
@@ -50,11 +58,31 @@ impl Pool {
             last_error: String::new(),
             active_key_id: None,
             cursor: 0,
-            stats: stats::Stats::load(dir),
-            usage: stats::Usage::load(dir),
+            stats,
+            usage,
+            stats_ok,
+            usage_ok,
+            stats_dirty: false,
+            usage_dirty: false,
             relay_base: None,
             relay_checked: None,
             notices: Vec::new(),
+        }
+    }
+
+    /// Writes only when the file was readable and something actually changed, so a fresh
+    /// instance can never replace another app's counters with an empty map.
+    pub fn save_stats(&mut self, dir: &std::path::Path) {
+        if self.stats_ok && self.stats_dirty {
+            self.stats.save(dir);
+            self.stats_dirty = false;
+        }
+    }
+
+    pub fn save_usage(&mut self, dir: &std::path::Path) {
+        if self.usage_ok && self.usage_dirty {
+            self.usage.save(dir);
+            self.usage_dirty = false;
         }
     }
 
@@ -247,8 +275,8 @@ pub fn stop(app: &SharedApp) {
     }
     let mut pool = app.pool.write().unwrap();
     pool.running = false;
-    pool.stats.save(&app.dir);
-    pool.usage.save(&app.dir);
+    pool.save_stats(&app.dir);
+    pool.save_usage(&app.dir);
 }
 
 fn is_local(headers: &HeaderMap) -> bool {
@@ -303,6 +331,28 @@ fn authorized(app: &SharedApp, headers: &HeaderMap, method: &str, path: &str) ->
         return true;
     }
     settings.keys.iter().any(|k| !k.key.is_empty() && constant_time_eq(value, &k.key))
+}
+
+/// Message for the client when every key is blocked: say when the first one comes back.
+fn exhausted_message(settings: &AppSettings) -> String {
+    let soonest = settings
+        .keys
+        .iter()
+        .filter(|key| key.enabled)
+        .filter_map(|key| pool::parse_utc(&key.exhausted_until_utc))
+        .filter(|moment| *moment > chrono::Utc::now())
+        .min();
+    match soonest {
+        Some(moment) => {
+            let days = (moment - chrono::Utc::now()).num_days().max(1);
+            format!(
+                "Все ключи исчерпаны. Ближайшее восстановление: {} (через {} дн.). Добавьте рабочий ключ в TokenHub.",
+                moment.format("%d.%m.%Y %H:%M"),
+                days
+            )
+        }
+        None => "Все ключи исчерпаны или недействительны. Добавьте рабочий ключ в TokenHub.".to_string(),
+    }
 }
 
 fn error_json(status: StatusCode, kind: &str, message: &str) -> Response {
@@ -425,11 +475,8 @@ async fn handle(State(app): State<SharedApp>, request: Request) -> Response {
         }
         let key = candidate.as_deref().and_then(|id| settings.pool_key(id)).cloned();
         if key.is_none() && attempt == 0 {
-            return error_json(
-                StatusCode::TOO_MANY_REQUESTS,
-                "all_keys_exhausted",
-                "Все ключи исчерпаны или недействительны. Добавьте рабочий ключ в TokenHub.",
-            );
+            let message = exhausted_message(&settings);
+            return error_json(StatusCode::TOO_MANY_REQUESTS, "all_keys_exhausted", &message);
         }
         let url = upstream_url(&settings, relay.as_deref(), provider, &clean_path, &query);
         let started = Instant::now();
@@ -556,7 +603,11 @@ async fn handle(State(app): State<SharedApp>, request: Request) -> Response {
                 if prompt > 0 || completion > 0 {
                     let mut pool = app.pool.write().unwrap();
                     pool.usage.add(prompt, completion);
-                    pool.usage.save(&app.dir);
+                    pool.usage_dirty = true;
+                    // Small file, but not on every request: flush every fifth response.
+                    if pool.usage.responses % 5 == 0 {
+                        pool.save_usage(&app.dir);
+                    }
                 }
             }
             let mut builder = Response::builder().status(status);
@@ -578,6 +629,7 @@ async fn handle(State(app): State<SharedApp>, request: Request) -> Response {
                     if prompt > 0 || completion > 0 {
                         let mut pool = app_for_stream.pool.write().unwrap();
                         pool.usage.add(prompt, completion);
+                        pool.usage_dirty = true;
                     }
                 }
                 Ok::<_, std::io::Error>(bytes)
@@ -596,11 +648,8 @@ async fn handle(State(app): State<SharedApp>, request: Request) -> Response {
         });
     }
 
-    error_json(
-        StatusCode::TOO_MANY_REQUESTS,
-        "all_keys_exhausted",
-        "Все ключи исчерпаны или недействительны. Добавьте рабочий ключ в TokenHub.",
-    )
+    let message = exhausted_message(&settings);
+    error_json(StatusCode::TOO_MANY_REQUESTS, "all_keys_exhausted", &message)
 }
 
 fn record(app: &SharedApp, key: Option<&ApiKeyEntry>, failure: bool, elapsed: Duration) {
@@ -612,7 +661,8 @@ fn record(app: &SharedApp, key: Option<&ApiKeyEntry>, failure: bool, elapsed: Du
         let id = key.id.clone();
         pool.stats.row(&id).record(failure, millis);
     }
+    pool.stats_dirty = true;
     if pool.requests % 25 == 0 {
-        pool.stats.save(&app.dir);
+        pool.save_stats(&app.dir);
     }
 }

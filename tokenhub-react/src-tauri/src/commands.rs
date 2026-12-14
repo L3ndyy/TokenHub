@@ -610,8 +610,13 @@ pub fn reset_stats(app: State<'_, SharedApp>) {
         pool.failovers = 0;
         pool.last_error.clear();
         pool.notices.clear();
-        pool.stats.save(&app.dir);
-        pool.usage.save(&app.dir);
+        // An explicit reset is the one case where empty data is intended.
+        pool.stats_ok = true;
+        pool.usage_ok = true;
+        pool.stats_dirty = true;
+        pool.usage_dirty = true;
+        pool.save_stats(&app.dir);
+        pool.save_usage(&app.dir);
     }
 }
 

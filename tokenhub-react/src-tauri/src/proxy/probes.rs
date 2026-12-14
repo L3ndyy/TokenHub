@@ -164,7 +164,6 @@ pub async fn check_key(app: &SharedApp, id: &str) -> Result<String, String> {
     let _ = direct;
     let (ok, status, _detail, _) = send(app, &url, &entry.key, PROBE_TIMEOUT, true).await;
     let mut guard = app.settings.write().unwrap();
-    let minutes = guard.cooldown_minutes.max(1);
     let (status_text, fault_kind) = {
         let Some(target) = guard.keys.iter_mut().find(|k| k.id == id) else {
             return Err("Ключ не найден".into());
@@ -182,9 +181,11 @@ pub async fn check_key(app: &SharedApp, id: &str) -> Result<String, String> {
                     "недействителен".to_string()
                 }
                 402 | 429 => {
-                    let until = chrono::Utc::now() + chrono::Duration::minutes(minutes as i64);
+                    // Free limits refill weekly: keep the window that is already ticking and
+                    // start a fresh week only when the key was not marked yet.
+                    let until = pool::exhaustion_until(target, None);
                     target.exhausted_until_utc = Some(until.to_rfc3339());
-                    format!("исчерпан (HTTP {status})")
+                    "лимит исчерпан, обновится раз в неделю".to_string()
                 }
                 0 => "ошибка сети".to_string(),
                 other => format!("HTTP {other}"),

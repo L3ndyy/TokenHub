@@ -80,6 +80,39 @@ pub fn cooldown(retry_after: Option<&str>, minutes: i32) -> Duration {
     Duration::minutes(fallback as i64)
 }
 
+/// Token Harbor refills free limits once a week, so a key that hit its quota is unusable
+/// until the reset. Counting down from the moment it ran out is the honest approximation,
+/// and it must not be extended by later checks of the same key.
+pub const WEEKLY_COOLDOWN_DAYS: i64 = 7;
+
+/// Reset moment for an exhausted key: an explicit `Retry-After` wins, then the cooldown that
+/// is already ticking, and only then a fresh week starting now.
+pub fn exhaustion_until(entry: &ApiKeyEntry, retry_after: Option<&str>) -> DateTime<Utc> {
+    if let Some(raw) = retry_after {
+        if let Ok(moment) = DateTime::parse_from_rfc3339(raw.trim()) {
+            let moment = moment.with_timezone(&Utc);
+            if moment > Utc::now() {
+                return moment;
+            }
+        }
+        if let Ok(seconds) = raw.trim().parse::<i64>() {
+            if seconds > 5 {
+                let moment = Utc::now() + Duration::seconds(seconds);
+                // A short retry after a quota error is a rate limit, not the weekly reset.
+                if seconds >= 3600 {
+                    return moment;
+                }
+            }
+        }
+    }
+    if let Some(existing) = parse_utc(&entry.exhausted_until_utc) {
+        if existing > Utc::now() {
+            return existing;
+        }
+    }
+    Utc::now() + Duration::days(WEEKLY_COOLDOWN_DAYS)
+}
+
 /// Human reason from an upstream error body (`error.code` / `error.type`).
 pub fn short_reason(body: &str) -> String {
     let Ok(value) = serde_json::from_str::<serde_json::Value>(body) else {
@@ -116,7 +149,6 @@ pub fn mark_key(
     retry_after: Option<&str>,
     body: &str,
 ) -> String {
-    let minutes = settings.cooldown_minutes;
     let Some(entry) = settings.keys.iter_mut().find(|k| k.id == id) else {
         return String::new();
     };
@@ -135,9 +167,9 @@ pub fn mark_key(
             format!("Ключ «{label}» не подходит для модели {model} — беру следующий")
         }
         _ => {
-            let until = Utc::now() + cooldown(retry_after, minutes);
+            let until = exhaustion_until(entry, retry_after);
             entry.exhausted_until_utc = Some(until.to_rfc3339());
-            entry.last_status = with_suffix(&format!("исчерпан (HTTP {status})"), body);
+            entry.last_status = with_suffix(&format!("лимит исчерпан (HTTP {status}), обновится раз в неделю"), body);
             format!("Ключ «{label}» исчерпан — переключаюсь на следующий")
         }
     };

@@ -11,7 +11,7 @@ import { NetworkView } from '@/views/network';
 import { LaunchView } from '@/views/launch';
 import { SettingsView } from '@/views/settings';
 import { ToastProvider } from '@/components/ui/toaster';
-import { applyAccent } from '@/lib/api';
+import { applyAccent, isTauri } from '@/lib/api';
 import { useSettings } from '@/lib/hooks';
 
 interface ViewProps {
@@ -46,6 +46,34 @@ export function App() {
     if (saved && saved in VIEWS) {
       setCurrentView(saved as ViewId);
     }
+  }, []);
+
+  // The tray menu can ask the UI to open a page; Ctrl+R refreshes like people expect.
+  useEffect(() => {
+    if (!isTauri()) return;
+    let unlisten: (() => void) | undefined;
+    void import('@tauri-apps/api/event')
+      .then(({ listen }) =>
+        listen<string>('navigate', (event) => {
+          if (event.payload in VIEWS) setCurrentView(event.payload as ViewId);
+        })
+      )
+      .then((stop) => {
+        unlisten = stop;
+      })
+      .catch(() => undefined);
+    return () => unlisten?.();
+  }, []);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'r') {
+        event.preventDefault();
+        window.location.reload();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   }, []);
 
   useEffect(() => {
