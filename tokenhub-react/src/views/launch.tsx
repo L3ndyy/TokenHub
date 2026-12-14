@@ -4,13 +4,11 @@ import { useEffect, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Play, RotateCcw, Terminal, Settings, FolderOpen, Download } from 'lucide-react';
 import { useToast } from '@/components/ui/toaster';
 import {
   applyOpenCodeConfig,
   getOpenCodeStatus,
-  importSkillFolder,
   openConfigFile,
   openOpenCode,
   openTerminal,
@@ -25,11 +23,10 @@ export function LaunchView() {
   const { addToast } = useToast();
   const info = useAppInfo();
   const [status, setStatus] = useState<OpenCodeStatus | null>(null);
-  const [importPath, setImportPath] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [creating, setCreating] = useState(false);
 
   const dataDir = info.data?.dataDir ?? '';
-  const configPath = info.data?.configPath ?? null;
+  const configPath = info.data?.configPath ?? status?.configPath ?? null;
 
   const loadStatus = () => {
     getOpenCodeStatus().then(setStatus).catch(() => undefined);
@@ -49,20 +46,19 @@ export function LaunchView() {
     }
   };
 
-  const handleImport = async () => {
-    if (!importPath.trim()) {
-      addToast({ title: 'Укажите путь к папке со скиллом', type: 'warning' });
-      return;
-    }
-    setBusy(true);
+  /** Creates opencode.json when it does not exist yet, then reveals it on disk. */
+  const handleCreateConfig = async () => {
+    setCreating(true);
     try {
-      const copied = await importSkillFolder(importPath.trim());
-      addToast({ title: 'Скилл импортирован', description: `Скопировано файлов: ${copied}`, type: 'success' });
-      setImportPath('');
+      const path = await applyOpenCodeConfig();
+      addToast({ title: 'Конфиг создан', description: path, type: 'success' });
+      info.reload();
+      loadStatus();
+      await revealPath(path).catch(() => undefined);
     } catch (err) {
-      addToast({ title: 'Не удалось импортировать', description: (err as Error).message, type: 'error' });
+      addToast({ title: 'Не удалось создать конфиг', description: (err as Error).message, type: 'error' });
     } finally {
-      setBusy(false);
+      setCreating(false);
     }
   };
 
@@ -71,7 +67,6 @@ export function LaunchView() {
     { id: 'restart', label: 'Перезапустить', desc: 'Подхватить новый конфиг', icon: RotateCcw, action: () => run('OpenCode перезапущен', restartOpenCode) },
     { id: 'terminal', label: 'Терминал', desc: 'В папке данных TokenHub', icon: Terminal, action: () => run('Терминал открыт', () => openTerminal(dataDir)) },
     { id: 'config', label: 'Конфиг OpenCode', desc: 'opencode.json', icon: Settings, action: () => run('Открываю конфиг', openConfigFile) },
-    { id: 'apply', label: 'Применить настройки', desc: 'Записать маршрут в OpenCode', icon: Download, action: () => run('Настройки применены', applyOpenCodeConfig) },
   ];
 
   const RECENT_PROJECTS = [
@@ -105,10 +100,15 @@ export function LaunchView() {
               {status?.running ? 'запущен' : 'не запущен'} · маршрут {safeEndpoint(status?.baseUrl)}
             </p>
           </div>
-          <span className="inline-flex shrink-0 items-center gap-2 text-xs text-[var(--text-2)]">
-            <span className={cn('led size-1.5 rounded-full', status?.running ? 'bg-[var(--ok)]' : 'bg-[var(--muted)]')} aria-hidden />
-            {status?.running ? 'работает' : 'остановлен'}
-          </span>
+          <div className="flex shrink-0 items-center gap-3">
+            <Button variant="outline" size="sm" onClick={() => run('Настройки применены', applyOpenCodeConfig)}>
+              Применить настройки
+            </Button>
+            <span className="inline-flex items-center gap-2 text-xs text-[var(--text-2)]">
+              <span className={cn('led size-1.5 rounded-full', status?.running ? 'bg-[var(--ok)]' : 'bg-[var(--muted)]')} aria-hidden />
+              {status?.running ? 'работает' : 'остановлен'}
+            </span>
+          </div>
         </div>
         <div className="space-y-2 text-[13px]">
           <div className="flex items-center justify-between gap-4">
@@ -117,7 +117,15 @@ export function LaunchView() {
           </div>
           <div className="flex items-center justify-between gap-4">
             <span className="text-[var(--muted)]">Файл конфигурации</span>
-            <span className="mono truncate text-[var(--text-2)]">{status?.configPath ?? '—'}</span>
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="mono truncate text-[var(--text-2)]">{configPath ?? '—'}</span>
+              {!configPath && (
+                <Button variant="outline" size="sm" onClick={handleCreateConfig} loading={creating} disabled={creating}>
+                  <Download className="mr-1 size-4" strokeWidth={1.5} />
+                  Создать конфиг
+                </Button>
+              )}
+            </div>
           </div>
           <div className="flex items-center justify-between gap-4">
             <span className="text-[var(--muted)]">Токен</span>
@@ -191,30 +199,6 @@ export function LaunchView() {
           )}
         </div>
       </Card>
-
-      {/* Import skill */}
-      <Card>
-        <h3 className="engrave mb-4 text-[13px] font-medium text-[var(--text-2)]">Импортировать скилл из папки</h3>
-        <div className="flex flex-wrap gap-2">
-          <Input
-            placeholder="Путь к папке со скиллом"
-            value={importPath}
-            onChange={(e) => setImportPath(e.target.value)}
-            className="min-w-60 flex-1"
-          />
-          <Button onClick={handleImport} loading={busy} disabled={busy}>
-            <Download className="mr-2 size-4" strokeWidth={1.5} />
-            Импортировать
-          </Button>
-        </div>
-        <p className="mt-3 text-[13px] text-[var(--muted)]">
-          Укажите папку с файлом SKILL.md — TokenHub скопирует файлы и не попросит перезапуска.
-        </p>
-      </Card>
-
-      <p className="text-xs text-[var(--muted)]">
-        Папка запоминается, когда вы запускаете в ней агента или терминал.
-      </p>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { cn } from '@/lib/utils';
 import { Card } from '@/components/ui/card';
@@ -61,6 +61,16 @@ export function NetworkView() {
   useEffect(() => {
     if (settingsState.data) setSettings(settingsState.data);
   }, [settingsState.data]);
+
+  // Measure latency once when the page opens, quietly: no toast, failures ignored.
+  const measuredOnce = useRef(false);
+  useEffect(() => {
+    if (measuredOnce.current) return;
+    measuredOnce.current = true;
+    invokeLocal<LatencyEntry[]>('check_latency')
+      .then(setLatency)
+      .catch(() => undefined);
+  }, []);
 
   const proxy = proxyState.data;
   const running = proxy?.running ?? false;
@@ -159,17 +169,17 @@ export function NetworkView() {
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => runChecks()} disabled={checking}>
+          <Button variant="outline" onClick={() => runChecks()} disabled={checking}>
             <Wifi className="mr-2 size-4" strokeWidth={1.5} />
             Проверить подключение
           </Button>
           {usePool ? (
-            <Button variant="outline" onClick={() => toggleProxy(false)}>
+            <Button onClick={() => toggleProxy(false)}>
               <WifiOff className="mr-2 size-4" strokeWidth={1.5} />
               Вернуть напрямую
             </Button>
           ) : (
-            <Button variant="outline" onClick={() => toggleProxy(true)}>
+            <Button onClick={() => toggleProxy(true)}>
               <Wifi className="mr-2 size-4" strokeWidth={1.5} />
               Включить маршрут
             </Button>
@@ -183,6 +193,19 @@ export function NetworkView() {
           <h3 className="engrave text-[13px] font-medium text-[var(--text-2)]">Проверки</h3>
           {lastCheck && <span className="mono text-xs text-[var(--muted)]">последний запуск {lastCheck}</span>}
         </div>
+
+        {/* One quiet line for whatever has not run yet, instead of two stacked placeholders. */}
+        {(!latency || !results) && (
+          <p className="mb-4 text-xs text-[var(--muted)]">
+            {checking
+              ? 'Идёт проверка…'
+              : !latency && !results
+                ? 'Задержка и проверки ещё не запускались'
+                : !latency
+                  ? 'Задержка ещё не измерялась'
+                  : 'Проверки ещё не запускались'}
+          </p>
+        )}
 
         <div className="mb-6">
           <h4 className="engrave mb-2 text-[13px] font-medium text-[var(--text-2)]">Задержка</h4>
@@ -202,24 +225,18 @@ export function NetworkView() {
                 <span className="mono text-[13px] tabular-nums text-[var(--text-2)]">{formatMs(item.ms)} мс</span>
               </div>
             ))}
-
-            {!latency && (
-              <p className="text-xs text-[var(--muted)]">
-                {checking ? 'Измеряю задержку…' : 'Задержка ещё не измерялась'}
-              </p>
-            )}
           </div>
         </div>
 
         <div className="mb-6 flex flex-wrap gap-2">
-          <Button onClick={() => runChecks('Подключение')} disabled={checking}>
+          <Button variant="ghost" size="sm" className="border border-[var(--hairline)]" onClick={() => runChecks('Подключение')} disabled={checking}>
             <RotateCcw className={cn('mr-2 size-4', checking && 'animate-spin')} strokeWidth={1.5} />
             Подключение
           </Button>
-          <Button variant="outline" onClick={() => runChecks('Модели')} disabled={checking}>
+          <Button variant="ghost" size="sm" className="border border-[var(--hairline)]" onClick={() => runChecks('Модели')} disabled={checking}>
             Модели
           </Button>
-          <Button variant="ghost" onClick={() => runChecks('Напрямую')} disabled={checking}>
+          <Button variant="ghost" size="sm" className="border border-[var(--hairline)]" onClick={() => runChecks('Напрямую')} disabled={checking}>
             Напрямую
           </Button>
         </div>
@@ -241,12 +258,6 @@ export function NetworkView() {
               </div>
             </div>
           ))}
-
-          {!results && (
-            <div className="py-8 text-center">
-              <p className="text-[13px] text-[var(--muted)]">{checking ? 'Идёт проверка…' : 'Проверки ещё не запускались'}</p>
-            </div>
-          )}
         </div>
       </Card>
 

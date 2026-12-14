@@ -17,6 +17,7 @@ import {
   type UsageDay,
 } from '@/lib/api';
 import { useAppInfo, useLoader, useProxyStatus } from '@/lib/hooks';
+import { plural, daysLeft, shortDate } from '@/lib/plural';
 
 /** Reference price for the «Экономия» estimate only: $0.55 per 1M tokens at 95 ₽ per dollar. */
 const REFERENCE_USD_PER_MILLION = 0.55;
@@ -149,11 +150,35 @@ export function HomeView(_props: { onNavigate?: (id: string) => void }) {
   const lastLeft = chart.length ? ((chart.length - 0.5) / chart.length) * 100 : 0;
   const maxDayTokens = chart.reduce((max, day) => Math.max(max, day.tokens), 0);
 
+  const poolFailures = usage?.poolFailures ?? 0;
+
   const METRICS = [
-    { label: 'запросов за неделю', value: weekResponses, decimals: 0, suffix: '' },
-    { label: 'токенов за неделю', value: weekTokens / 1_000_000, decimals: 1, suffix: ' млн' },
-    { label: 'переключения', value: usage?.poolFailures ?? 0, decimals: 0, suffix: '' },
+    { label: `${plural(weekResponses, ['запрос', 'запроса', 'запросов'])} за неделю`, value: weekResponses, decimals: 0, suffix: '' },
+    { label: `${plural(weekTokens, ['токен', 'токена', 'токенов'])} за неделю`, value: weekTokens / 1_000_000, decimals: 1, suffix: ' млн' },
+    { label: `${plural(poolFailures, ['сбой', 'сбоя', 'сбоев'])} ключей`, value: poolFailures, decimals: 0, suffix: '' },
   ];
+
+  // What the pool is doing right now — read straight from get_proxy_status, never invented.
+  const proxyKeys = proxy?.keys ?? [];
+  const activeKey = proxyKeys.find((key) => key.id === proxy?.activeKeyId) ?? null;
+  const exhaustedKeys = proxyKeys
+    .filter((key) => !!key.exhaustedUntilUtc && new Date(key.exhaustedUntilUtc).getTime() > Date.now())
+    .sort((a, b) => new Date(a.exhaustedUntilUtc as string).getTime() - new Date(b.exhaustedUntilUtc as string).getTime());
+  const earliestExhausted = exhaustedKeys[0]?.exhaustedUntilUtc ?? null;
+  const poolStatus = (() => {
+    if (activeKey) return `активный ключ: ${activeKey.label}`;
+    if (proxyKeys.length > 0 && exhaustedKeys.length === proxyKeys.length) {
+      const date = shortDate(earliestExhausted);
+      const left = daysLeft(earliestExhausted);
+      return `все ключи в лимите${date ? ` до ${date}` : ''}${left ? ` · ${left}` : ''}`;
+    }
+    if (exhaustedKeys.length > 0) {
+      const date = shortDate(earliestExhausted);
+      const left = daysLeft(earliestExhausted);
+      return `ближайшее восстановление:${date ? ` ${date}` : ''}${left ? ` · ${left}` : ''}`;
+    }
+    return null;
+  })();
 
   const handleOpenOpenCode = async () => {
     try {
@@ -246,6 +271,9 @@ export function HomeView(_props: { onNavigate?: (id: string) => void }) {
                 ? 'Загрузка…'
                 : `OpenCode ${app?.opencodeRunning ? 'запущен' : 'остановлен'}, подключение ${running ? 'активно' : 'не активно'}, ${availableKeys} из ${totalKeys} ключей доступно`}
             </p>
+            {!loading && poolStatus && (
+              <p className="mt-1 text-xs text-[var(--muted)]">{poolStatus}</p>
+            )}
           </div>
           <Button variant="default" onClick={handleOpenOpenCode} className="shrink-0">
             <Play className="mr-2 size-4" strokeWidth={1.5} />
@@ -358,23 +386,13 @@ export function HomeView(_props: { onNavigate?: (id: string) => void }) {
                     ))}
                   </div>
 
-                  {/* Dashed baseline and the accent trend line, drawn over the bars. */}
+                  {/* The accent trend line, drawn over the bars. */}
                   <svg
                     className="pointer-events-none absolute inset-0 h-full w-full"
                     viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
                     preserveAspectRatio="none"
                     aria-hidden
                   >
-                    <line
-                      x1={0}
-                      y1={CHART_HEIGHT - 0.5}
-                      x2={CHART_WIDTH}
-                      y2={CHART_HEIGHT - 0.5}
-                      stroke="var(--hairline)"
-                      strokeWidth={1}
-                      strokeDasharray="2 4"
-                      vectorEffect="non-scaling-stroke"
-                    />
                     <polyline
                       points={linePoints}
                       fill="none"
@@ -404,7 +422,7 @@ export function HomeView(_props: { onNavigate?: (id: string) => void }) {
                         aria-hidden
                       />
                       <span
-                        className="mono absolute -translate-x-1/2 whitespace-nowrap text-[11px] leading-none text-[var(--accent)] tabular-nums"
+                        className="mono absolute translate-x-[-95%] whitespace-nowrap text-[11px] leading-none text-[var(--accent)] tabular-nums"
                         style={{
                           left: `${lastLeft}%`,
                           bottom: `calc(${shareOfMax(lastDay.tokens)}% + 7px)`,
@@ -416,7 +434,10 @@ export function HomeView(_props: { onNavigate?: (id: string) => void }) {
                   )}
                 </div>
 
-                <div className="mt-2 flex">
+                {/* Baseline: a hairline under the bars instead of an invisible dashed line. */}
+                <div className="mt-2 h-px bg-[var(--hairline)]" aria-hidden />
+
+                <div className="mt-1.5 flex">
                   {chart.map((day) => (
                     <span
                       key={day.date}

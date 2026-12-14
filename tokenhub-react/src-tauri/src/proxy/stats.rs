@@ -51,8 +51,17 @@ pub struct Stats {
 }
 
 impl Stats {
-    pub fn load(dir: &Path) -> Self {
-        read_json(&dir.join(STATS_FILE)).unwrap_or_default()
+    pub fn load(dir: &Path) -> (Self, bool) {
+        let path = dir.join(STATS_FILE);
+        match std::fs::read_to_string(&path) {
+            // No file yet: an empty map is a valid starting point.
+            Err(_) => (Stats::default(), true),
+            Ok(raw) => match serde_json::from_str::<Stats>(&raw) {
+                Ok(stats) => (stats, true),
+                // Unreadable file: keep it untouched instead of replacing it with an empty map.
+                Err(_) => (Stats::default(), false),
+            },
+        }
     }
     pub fn save(&self, dir: &Path) {
         write_json(&dir.join(STATS_FILE), self);
@@ -97,10 +106,19 @@ impl Default for Usage {
 }
 
 impl Usage {
-    pub fn load(dir: &Path) -> Self {
-        let mut usage: Usage = read_json(&dir.join(USAGE_FILE)).unwrap_or_default();
-        usage.roll_day();
-        usage
+    pub fn load(dir: &Path) -> (Self, bool) {
+        let path = dir.join(USAGE_FILE);
+        match std::fs::read_to_string(&path) {
+            Err(_) => (Usage::default(), true),
+            Ok(raw) => match serde_json::from_str::<Usage>(&raw) {
+                Ok(mut usage) => {
+                    usage.roll_day();
+                    (usage, true)
+                }
+                // Unreadable history must not be replaced by a blank one.
+                Err(_) => (Usage::default(), false),
+            },
+        }
     }
 
     pub fn save(&self, dir: &Path) {
@@ -182,11 +200,6 @@ fn usage_of(value: &serde_json::Value) -> (i64, i64) {
     let prompt = usage["prompt_tokens"].as_i64().or_else(|| usage["input_tokens"].as_i64()).unwrap_or(0);
     let completion = usage["completion_tokens"].as_i64().or_else(|| usage["output_tokens"].as_i64()).unwrap_or(0);
     (prompt, completion)
-}
-
-fn read_json<T: for<'a> Deserialize<'a>>(path: &PathBuf) -> Option<T> {
-    let raw = std::fs::read_to_string(path).ok()?;
-    serde_json::from_str(&raw).ok()
 }
 
 fn write_json<T: Serialize>(path: &PathBuf, value: &T) {

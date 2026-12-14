@@ -9,7 +9,7 @@ import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
-import { RefreshCw, Trash2, ExternalLink, FolderOpen, FileText, KeyRound } from 'lucide-react';
+import { RefreshCw, ExternalLink, FolderOpen, FileText, KeyRound } from 'lucide-react';
 import { useToast } from '@/components/ui/toaster';
 import { useTheme } from '@/components/providers/theme-provider';
 import {
@@ -34,7 +34,6 @@ import {
 import { useSettings } from '@/lib/hooks';
 
 const ACCENT_COLORS = [
-  { name: 'Системный', value: 'system', color: '#4cc2ff' },
   { name: 'Голубой', value: '#4cc2ff', color: '#4cc2ff' },
   { name: 'Синий', value: '#0078d4', color: '#0078d4' },
   { name: 'Фиолетовый', value: '#8b5cf6', color: '#8b5cf6' },
@@ -271,7 +270,7 @@ export function SettingsView() {
           <Card>
             <h3 className="engrave mb-4 text-[13px] font-medium text-[var(--text-2)]">Акцентный цвет</h3>
             <div className="flex flex-wrap gap-3">
-              {ACCENT_COLORS.filter((a) => a.value.startsWith('#')).map((a) => (
+              {ACCENT_COLORS.map((a) => (
                 <button
                   key={a.value}
                   type="button"
@@ -287,17 +286,6 @@ export function SettingsView() {
                   style={{ backgroundColor: a.color }}
                 />
               ))}
-            </div>
-          </Card>
-
-          {/* Compact mode */}
-          <Card>
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <h3 className="engrave text-[13px] font-medium text-[var(--text-2)]">Компактный режим</h3>
-                <p className="text-[13px] text-[var(--muted)]">Меньше отступов — больше помещается на экране</p>
-              </div>
-              <Switch checked={settings.compactMode} onCheckedChange={(value) => patch({ CompactMode: value })} />
             </div>
           </Card>
         </TabsContent>
@@ -325,26 +313,6 @@ export function SettingsView() {
             </div>
           </Card>
 
-          {/* Notifications */}
-          <Card>
-            <h3 className="engrave mb-4 text-[13px] font-medium text-[var(--text-2)]">Уведомления</h3>
-            <p className="mb-4 text-[13px] text-[var(--muted)]">Всплывающие уведомления Windows, когда окно свёрнуто в трей. Одно и то же не повторяется чаще, чем раз в несколько часов.</p>
-            <div className="space-y-4">
-              <div className="flex items-center justify-between gap-4">
-                <p className="font-medium text-[13px]">Ключи: переключения и исчерпание</p>
-                <Switch checked={settings.notifyEvents} onCheckedChange={(value) => patch({ NotifyEvents: value })} />
-              </div>
-              <div className="flex items-center justify-between gap-4">
-                <p className="font-medium text-[13px]">Сообщения из панели управления</p>
-                <Switch checked={settings.notifyMessages} onCheckedChange={(value) => patch({ NotifyMessages: value })} />
-              </div>
-              <div className="flex items-center justify-between gap-4">
-                <p className="font-medium text-[13px]">Новая версия приложения</p>
-                <Switch checked={settings.notifyUpdates} onCheckedChange={(value) => patch({ NotifyUpdates: value })} />
-              </div>
-            </div>
-          </Card>
-
           {/* Free models only */}
           <Card>
             <div className="flex items-center justify-between gap-4">
@@ -361,37 +329,23 @@ export function SettingsView() {
           {/* Connection tuning */}
           <Card>
             <h3 className="engrave mb-4 text-[13px] font-medium text-[var(--text-2)]">Подключение</h3>
-            <div className="space-y-4">
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <p className="font-medium text-[13px]">Пауза после исчерпания ключа</p>
-                  <p className="text-[13px] text-[var(--muted)]">От 1 до 1440 минут</p>
-                </div>
-                <Input
-                  type="number"
-                  min={1}
-                  max={1440}
-                  value={cooldownInput}
-                  onChange={(e) => setCooldownInput(e.target.value)}
-                  onBlur={() => applyNumber('CooldownMinutes', cooldownInput, 1, 1440)}
-                  className="w-28"
-                />
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <p className="font-medium text-[13px]">Порт локального прокси</p>
+                <p className="text-[13px] text-[var(--muted)]">
+                  От 1024 до 65000. Лимиты Token Harbor обновляются раз в неделю — ключ ждёт восстановления
+                  семь дней от момента исчерпания, эта настройка на них не влияет.
+                </p>
               </div>
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <p className="font-medium text-[13px]">Порт локального прокси</p>
-                  <p className="text-[13px] text-[var(--muted)]">От 1024 до 65000</p>
-                </div>
-                <Input
-                  type="number"
-                  min={1024}
-                  max={65000}
-                  value={portInput}
-                  onChange={(e) => setPortInput(e.target.value)}
-                  onBlur={() => applyNumber('LocalPort', portInput, 1024, 65000)}
-                  className="w-28"
-                />
-              </div>
+              <Input
+                type="number"
+                min={1024}
+                max={65000}
+                value={portInput}
+                onChange={(e) => setPortInput(e.target.value)}
+                onBlur={() => applyNumber('LocalPort', portInput, 1024, 65000)}
+                className="w-28"
+              />
             </div>
           </Card>
         </TabsContent>
@@ -449,20 +403,9 @@ export function SettingsView() {
           <Card>
             <h3 className="engrave mb-4 text-[13px] font-medium text-[var(--text-2)]">Обслуживание</h3>
             <p className="mb-4 text-[13px] text-[var(--muted)]">Сброс обнуляет сегодняшние счётчики и историю по дням — график на главной начнётся заново. Ключи и настройки не затрагиваются.</p>
-            <Button variant="destructive" onClick={handleResetStats}>
-              <Trash2 className="mr-2 size-4" strokeWidth={1.5} />
+            <Button variant="outline" onClick={handleResetStats}>
               Сбросить счётчики статистики
             </Button>
-          </Card>
-
-          <Card>
-            <div className="flex items-start gap-2">
-              <span className="led mt-1.5 size-2 shrink-0 rounded-full bg-[var(--danger)]" aria-hidden />
-              <div>
-                <p className="font-medium text-[13px]">Опасная зона</p>
-                <p className="mt-1 text-[13px] text-[var(--muted)]">Здесь находятся необратимые действия. Используйте с осторожностью.</p>
-              </div>
-            </div>
           </Card>
           <Card>
             <h3 className="engrave mb-4 text-[13px] font-medium text-[var(--text-2)]">Ключи и отчёт</h3>
