@@ -253,10 +253,12 @@ export function HomeView(_props: { onNavigate?: (id: string) => void }) {
       const next = await removeLegacy();
       setLegacy(next);
       const left = next.present || next.service;
-      // The old service owns 8477, so the proxy had to sit on another port; give it back.
+      // The old service owns 8477, so the proxy had to sit on another port; give it back and
+      // rewrite the route, otherwise OpenCode keeps the port that is gone.
       if (!left && heldPort) {
         await stopProxy().catch(() => undefined);
         await startProxy().catch(() => undefined);
+        await applyOpenCodeConfig().catch(() => undefined);
       }
       addToast({
         title: left ? 'Старая версия удалена не полностью' : 'Старая версия удалена',
@@ -315,6 +317,11 @@ export function HomeView(_props: { onNavigate?: (id: string) => void }) {
                 ? 'Загрузка…'
                 : `OpenCode ${app?.opencodeRunning ? 'запущен' : 'остановлен'}, подключение ${running ? 'активно' : 'не активно'}, ${availableKeys} из ${totalKeys} ключей доступно`}
             </p>
+            {legacy?.service && (
+              <p className="mt-1 text-xs text-[var(--danger)]">
+                Порт 8477 держит служба старой версии — OpenCode пока ходит в неё, а не в эту сборку.
+              </p>
+            )}
             {!loading && poolStatus && (
               <p className="mt-1 text-xs text-[var(--muted)]">{poolStatus}</p>
             )}
