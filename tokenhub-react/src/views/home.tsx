@@ -18,6 +18,7 @@ import {
 } from '@/lib/api';
 import { useAppInfo, useLoader, useProxyStatus } from '@/lib/hooks';
 import { plural, daysLeft, shortDate } from '@/lib/plural';
+import { failedChecks } from '@/lib/checks';
 
 /** Reference price for the «Экономия» estimate only: $0.55 per 1M tokens at 95 ₽ per dollar. */
 const REFERENCE_USD_PER_MILLION = 0.55;
@@ -207,7 +208,7 @@ export function HomeView(_props: { onNavigate?: (id: string) => void }) {
       const failed = results.filter((r) => r.status === 'error').length;
       addToast({
         title: failed ? 'Есть проблемы' : 'Всё в порядке',
-        description: failed ? `Не прошли: ${failed}` : 'Все проверки пройдены',
+        description: failed ? failedChecks(results) : 'Все проверки пройдены',
         type: failed ? 'warning' : 'success',
       });
       reloadAll();

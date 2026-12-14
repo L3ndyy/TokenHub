@@ -60,51 +60,15 @@ pub fn classify(status: u16, body: &str) -> Fault {
     Fault::None
 }
 
-/// Cooldown for an exhausted key: honour `Retry-After` when it is usable.
-pub fn cooldown(retry_after: Option<&str>, minutes: i32) -> Duration {
-    let fallback = minutes.clamp(1, 1440);
-    if let Some(raw) = retry_after {
-        let raw = raw.trim();
-        if let Ok(seconds) = raw.parse::<i64>() {
-            if seconds > 0 {
-                return Duration::seconds(seconds.clamp(5, 86400));
-            }
-        }
-        if let Ok(moment) = DateTime::parse_from_rfc3339(raw) {
-            let span = moment.with_timezone(&Utc) - Utc::now();
-            if span > Duration::zero() {
-                return span.min(Duration::hours(24));
-            }
-        }
-    }
-    Duration::minutes(fallback as i64)
-}
-
 /// Token Harbor refills free limits once a week, so a key that hit its quota is unusable
 /// until the reset. Counting down from the moment it ran out is the honest approximation,
 /// and it must not be extended by later checks of the same key.
 pub const WEEKLY_COOLDOWN_DAYS: i64 = 7;
 
-/// Reset moment for an exhausted key: an explicit `Retry-After` wins, then the cooldown that
-/// is already ticking, and only then a fresh week starting now.
-pub fn exhaustion_until(entry: &ApiKeyEntry, retry_after: Option<&str>) -> DateTime<Utc> {
-    if let Some(raw) = retry_after {
-        if let Ok(moment) = DateTime::parse_from_rfc3339(raw.trim()) {
-            let moment = moment.with_timezone(&Utc);
-            if moment > Utc::now() {
-                return moment;
-            }
-        }
-        if let Ok(seconds) = raw.trim().parse::<i64>() {
-            if seconds > 5 {
-                let moment = Utc::now() + Duration::seconds(seconds);
-                // A short retry after a quota error is a rate limit, not the weekly reset.
-                if seconds >= 3600 {
-                    return moment;
-                }
-            }
-        }
-    }
+/// Reset moment for an exhausted key: keep the window that is already ticking, and only start
+/// a fresh week when the key was not marked yet. The upstream `Retry-After` is ignored on
+/// purpose — it answers with an hour, which would keep retrying dead keys all week.
+pub fn exhaustion_until(entry: &ApiKeyEntry) -> DateTime<Utc> {
     if let Some(existing) = parse_utc(&entry.exhausted_until_utc) {
         if existing > Utc::now() {
             return existing;
@@ -146,7 +110,6 @@ pub fn mark_key(
     fault: Fault,
     model: &str,
     status: u16,
-    retry_after: Option<&str>,
     body: &str,
 ) -> String {
     let Some(entry) = settings.keys.iter_mut().find(|k| k.id == id) else {
@@ -167,7 +130,7 @@ pub fn mark_key(
             format!("Ключ «{label}» не подходит для модели {model} — беру следующий")
         }
         _ => {
-            let until = exhaustion_until(entry, retry_after);
+            let until = exhaustion_until(entry);
             entry.exhausted_until_utc = Some(until.to_rfc3339());
             entry.last_status = with_suffix(&format!("лимит исчерпан (HTTP {status}), обновится раз в неделю"), body);
             format!("Ключ «{label}» исчерпан — переключаюсь на следующий")

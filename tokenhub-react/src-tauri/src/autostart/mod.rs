@@ -5,7 +5,7 @@ use std::path::Path;
 use std::process::Command;
 
 const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
-const VALUE_NAME: &str = "TokenHub Preview";
+const VALUE_NAME: &str = "TokenHub";
 
 /// Writes or removes the Run entry. `--minimized` makes the app come up in the tray.
 pub fn apply(enabled: bool, exe: &Path) -> Result<(), String> {
