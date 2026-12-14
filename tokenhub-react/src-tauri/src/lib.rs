@@ -7,6 +7,7 @@ pub mod memory;
 pub mod opencode;
 pub mod panel;
 pub mod proxy;
+pub mod psscript;
 pub mod settings;
 pub mod skills;
 pub mod updates;

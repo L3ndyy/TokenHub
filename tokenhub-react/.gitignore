@@ -9,5 +9,6 @@ src-tauri/gen/schemas/
 # Screenshots and local junk
 *.png
 !src-tauri/icons/*.png
+!logo/*.png
 rustup-init.exe
 tmp.*

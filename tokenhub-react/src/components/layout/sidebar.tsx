@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { clsx } from 'clsx';
 import { cn } from '@/lib/utils';
+import { CloudMark } from '@/components/ui/cloud-mark';
 import { NavItem } from '@/types';
 import {
   Home,
@@ -108,17 +109,13 @@ export function Sidebar({ currentView, onNavigate, collapsed }: {
               transition={{ duration: 0.3, ease: [0.23, 1, 0.32, 1] }}
             >
               <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg flex items-center justify-center bg-[var(--accent)]">
-                  <span className="text-white font-semibold text-xs tracking-wide">TH</span>
-                </div>
+                <CloudMark className="h-7 w-auto shrink-0" />
                 <span className="font-semibold text-lg">Token Hub</span>
               </div>
             </motion.div>
           )}
           {collapsed && (
-            <div className="w-8 h-8 rounded-lg flex items-center justify-center bg-[var(--accent)]">
-              <span className="text-white font-semibold text-xs tracking-wide">TH</span>
-            </div>
+            <CloudMark className="h-7 w-auto" />
           )}
         </div>
 

@@ -125,15 +125,27 @@ pub async fn install(app: &SharedApp) -> Result<String, String> {
         return Err(format!("Скачивание сорвалось: HTTP {}.", response.status().as_u16()));
     }
     let bytes = response.bytes().await.map_err(|_| "Установщик не получен полностью.".to_string())?;
-    let name = info.asset_name.clone().unwrap_or_else(|| "TokenHub-Preview-setup.exe".into());
+    let name = info.asset_name.clone().unwrap_or_else(|| "TokenHub-setup.exe".into());
     let path = std::env::temp_dir().join(name);
     std::fs::write(&path, &bytes).map_err(|e| format!("Не удалось сохранить установщик: {e}"))?;
 
-    // `cmd /c start` detaches the installer so it survives this process exiting.
-    crate::opencode::hidden(std::process::Command::new("cmd"))
-        .args(["/c", "start", "", &path.to_string_lossy(), "/S"])
+    // The installer skips the copy while TokenHub.exe is alive, so a detached helper waits for
+    // this process to be gone, installs silently, then brings the app back. It outlives us:
+    // the installer terminates this process by name, not its children.
+    let app = std::env::current_exe().map_err(|e| e.to_string())?;
+    let quote = |value: &std::path::Path| value.display().to_string().replace('\'', "''");
+    let script = format!(
+        "Start-Sleep -Seconds 3\n\
+         Start-Process -FilePath '{}' -ArgumentList '/S' -Wait\n\
+         Start-Process -FilePath '{}'",
+        quote(&path),
+        quote(&app)
+    );
+    let encoded = crate::psscript::encode(&script);
+    crate::opencode::hidden(std::process::Command::new("powershell"))
+        .args(["-NoProfile", "-WindowStyle", "Hidden", "-EncodedCommand", &encoded])
         .spawn()
         .map_err(|e| format!("Не удалось запустить установщик: {e}"))?;
 
-    Ok(format!("Установщик {} запущен — приложение закроется само", info.latest))
+    Ok(format!("Обновление {} ставится — приложение закроется и вернётся само", info.latest))
 }
