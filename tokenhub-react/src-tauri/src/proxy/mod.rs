@@ -526,11 +526,6 @@ async fn handle(State(app): State<SharedApp>, request: Request) -> Response {
         let is_json = content_type.contains("json") && !is_stream;
 
         if status.as_u16() >= 400 {
-            let retry_after = response
-                .headers()
-                .get("retry-after")
-                .and_then(|v| v.to_str().ok())
-                .map(|s| s.to_string());
             let body_text = response.text().await.unwrap_or_default();
             record(&app, key.as_ref(), true, started.elapsed());
             if let Some(key) = &key {
@@ -543,7 +538,6 @@ async fn handle(State(app): State<SharedApp>, request: Request) -> Response {
                         fault,
                         &model,
                         status.as_u16(),
-                        retry_after.as_deref(),
                         &body_text,
                     );
                     {
@@ -639,9 +633,6 @@ async fn handle(State(app): State<SharedApp>, request: Request) -> Response {
         let mut builder = Response::builder().status(status);
         for (name, value) in response_headers.iter() {
             builder = builder.header(name, value);
-        }
-        if !response_headers.contains_key("content-length") {
-            builder = builder.header("content-length", "");
         }
         return builder.body(Body::from_stream(stream)).unwrap_or_else(|_| {
             error_json(StatusCode::BAD_GATEWAY, "proxy_network_error", "Поток не открыт.")

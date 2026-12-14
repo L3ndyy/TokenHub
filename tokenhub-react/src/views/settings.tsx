@@ -32,6 +32,7 @@ import {
   type SettingsView,
 } from '@/lib/api';
 import { useSettings } from '@/lib/hooks';
+import { failedChecks } from '@/lib/checks';
 
 const ACCENT_COLORS = [
   { name: 'Голубой', value: '#4cc2ff', color: '#4cc2ff' },
@@ -109,7 +110,7 @@ export function SettingsView() {
       const failed = results.filter((r) => r.status === 'error').length;
       addToast({
         title: failed ? 'Связь с проблемами' : 'Связь в порядке',
-        description: results.map((r) => `${r.name}: ${r.status === 'ok' ? 'ok' : r.status === 'warn' ? 'предупреждение' : 'ошибка'}`).join(', '),
+        description: failed ? failedChecks(results) : results.map((r) => `${r.name}: ${r.status === 'ok' ? 'ok' : 'предупреждение'}`).join(', '),
         type: failed ? 'warning' : 'success',
       });
     } catch (err) {

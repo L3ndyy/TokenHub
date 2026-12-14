@@ -107,7 +107,14 @@ pub async fn models_via_relay(app: &SharedApp) -> CheckResult {
         Some(base) => format!("{base}/{}/v1/models", settings.proxy_secret),
         None => format!("{}/v1/models", settings.upstream.trim_end_matches('/')),
     };
-    let (ok, _, detail, ms) = send(app, &url, "", PROBE_TIMEOUT, true).await;
+    // The relay only answers with a real key; without one it is a false alarm.
+    let api_key = settings
+        .keys
+        .iter()
+        .find(|key| pool::available(key) && !key.key.is_empty())
+        .map(|key| key.key.clone())
+        .unwrap_or_default();
+    let (ok, _, detail, ms) = send(app, &url, &api_key, PROBE_TIMEOUT, true).await;
     CheckResult {
         name: "Модели".into(),
         status: if ok { "ok".into() } else { "error".into() },
@@ -130,12 +137,27 @@ pub async fn pool_models(app: &SharedApp) -> CheckResult {
 
 pub async fn direct_upstream(app: &SharedApp) -> CheckResult {
     let settings = app.settings.read().unwrap().clone();
+    // A blocked direct route is the normal case: the relay exists to bypass it.
+    let relay_ready = app.pool.read().unwrap().relay_base.is_some()
+        || !settings.proxy_base.trim().is_empty();
     let url = format!("{}/v1/models", settings.upstream.trim_end_matches('/'));
     let (_, status, detail, ms) = send(app, &url, "", PROBE_TIMEOUT, false).await;
     let ok = status == 200 || status == 401;
+    let status_word = if ok {
+        "warn"
+    } else if relay_ready {
+        "warn"
+    } else {
+        "error"
+    };
+    let detail = if ok || !relay_ready {
+        detail
+    } else {
+        format!("{detail} — работаем через релей")
+    };
     CheckResult {
         name: "Напрямую".into(),
-        status: if ok { "warn".into() } else { "error".into() },
+        status: status_word.into(),
         detail,
         ms,
     }
@@ -183,7 +205,7 @@ pub async fn check_key(app: &SharedApp, id: &str) -> Result<String, String> {
                 402 | 429 => {
                     // Free limits refill weekly: keep the window that is already ticking and
                     // start a fresh week only when the key was not marked yet.
-                    let until = pool::exhaustion_until(target, None);
+                    let until = pool::exhaustion_until(target);
                     target.exhausted_until_utc = Some(until.to_rfc3339());
                     "лимит исчерпан, обновится раз в неделю".to_string()
                 }

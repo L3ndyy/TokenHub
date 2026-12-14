@@ -40,9 +40,9 @@ fn main() {
     entry.label = "Тест".into();
     entry.key = "thk_test".into();
     settings.keys.push(entry);
-    let notice = tokenhub::proxy::pool::mark_key(&mut settings, "test", tokenhub::proxy::pool::Fault::Exhausted, "", 429, None, "");
+    let notice = tokenhub::proxy::pool::mark_key(&mut settings, "test", tokenhub::proxy::pool::Fault::Exhausted, "", 429, "");
     let first = settings.keys[0].exhausted_until_utc.clone().unwrap_or_default();
-    let notice2 = tokenhub::proxy::pool::mark_key(&mut settings, "test", tokenhub::proxy::pool::Fault::Exhausted, "", 429, None, "");
+    let notice2 = tokenhub::proxy::pool::mark_key(&mut settings, "test", tokenhub::proxy::pool::Fault::Exhausted, "", 429, "");
     let second = settings.keys[0].exhausted_until_utc.clone().unwrap_or_default();
     println!("weekly: first={first} second={second} stable={}", first == second);
     println!("weekly notes: {notice} / {notice2}");

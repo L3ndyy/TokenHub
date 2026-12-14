@@ -9,6 +9,7 @@ import { Wifi, WifiOff, RotateCcw } from 'lucide-react';
 import { useToast } from '@/components/ui/toaster';
 import { checkProxy, startProxy, stopProxy, updateSettings, isTauri, type CheckResult, type SettingsView } from '@/lib/api';
 import { useProxyStatus, useSettings } from '@/lib/hooks';
+import { failedChecks } from '@/lib/checks';
 
 /** Latency is measured here: api.ts is owned by another task. */
 async function invokeLocal<T>(name: string): Promise<T> {
@@ -96,7 +97,7 @@ export function NetworkView() {
       } else {
         addToast({
           title: failed ? 'Есть проблемы' : 'Проверки завершены',
-          description: failed ? `Не прошли: ${failed}` : undefined,
+          description: failed ? failedChecks(next) : undefined,
           type: failed ? 'warning' : 'success',
         });
       }
