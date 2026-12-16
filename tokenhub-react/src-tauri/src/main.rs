@@ -11,10 +11,74 @@ use tauri::{
 };
 use tokenhub::{build_app, commands, start_background};
 
+/// Restores the main window whether it was hidden to the tray or minimized.
+fn show_main(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+/// A second launch (pinned taskbar icon, Start menu) only brings the running window back.
+/// Without this, every click started another pool and another tray icon; if "start minimized"
+/// was on, the new window minimized itself and looked like nothing opened.
+#[cfg(target_os = "windows")]
+fn second_instance_activates_first() -> bool {
+    use std::ffi::c_void;
+
+    const ERROR_ALREADY_EXISTS: u32 = 183;
+    const SW_SHOW: i32 = 5;
+    const SW_RESTORE: i32 = 9;
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn CreateMutexW(attrs: *mut c_void, owner: i32, name: *const u16) -> *mut c_void;
+        fn GetLastError() -> u32;
+    }
+    #[link(name = "user32")]
+    extern "system" {
+        fn FindWindowW(class: *const u16, title: *const u16) -> *mut c_void;
+        fn ShowWindow(hwnd: *mut c_void, cmd: i32) -> i32;
+        fn IsIconic(hwnd: *mut c_void) -> i32;
+        fn SetForegroundWindow(hwnd: *mut c_void) -> i32;
+    }
+
+    fn wide(text: &str) -> Vec<u16> {
+        text.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    // Held until the process exits: Windows releases the mutex then.
+    let _mutex = unsafe { CreateMutexW(std::ptr::null_mut(), 0, wide("Local\\TokenHub.SingleInstance").as_ptr()) };
+    if unsafe { GetLastError() } != ERROR_ALREADY_EXISTS {
+        return false;
+    }
+    let class = wide("Tauri Window");
+    let title = wide("Token Hub");
+    for _ in 0..40 {
+        let hwnd = unsafe { FindWindowW(class.as_ptr(), title.as_ptr()) };
+        if !hwnd.is_null() {
+            unsafe {
+                ShowWindow(hwnd, if IsIconic(hwnd) != 0 { SW_RESTORE } else { SW_SHOW });
+                SetForegroundWindow(hwnd);
+            }
+            return true;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    // The first instance exists even if its window is not up yet: never start a second pool.
+    true
+}
+
 fn main() {
     // `TokenHub.exe --mcp-memory` runs the stdio MCP server for OpenCode instead of the UI.
     if std::env::args().any(|arg| arg == "--mcp-memory") {
         tokenhub::memory::mcp::run(tokenhub::data_dir());
+        return;
+    }
+
+    #[cfg(target_os = "windows")]
+    if second_instance_activates_first() {
         return;
     }
 
@@ -23,12 +87,25 @@ fn main() {
             let state = build_app();
             app.manage(state.clone());
 
-            // Start minimized when the user asked for it, or when Windows started us at logon
-            // (the Run entry passes --minimized) so the pool keeps running with no window.
+            // Only the Run entry passes `--minimized` (and only when the user turned on "start
+            // minimized"): a manual launch must always show the window.
             let from_logon = std::env::args().any(|arg| arg == "--minimized");
-            if from_logon || state.settings.read().unwrap().start_minimized {
+            if from_logon {
                 if let Some(window) = app.get_webview_window("main") {
                     let _ = window.minimize();
+                }
+            }
+            // Older builds always wrote `--minimized` into the Run entry: keep it in sync with
+            // the "start minimized" switch.
+            {
+                let (autostart, minimized) = {
+                    let settings = state.settings.read().unwrap();
+                    (settings.autostart, settings.start_minimized)
+                };
+                if autostart && tokenhub::autostart::enabled() {
+                    if let Ok(exe) = std::env::current_exe() {
+                        let _ = tokenhub::autostart::apply(true, minimized, &exe);
+                    }
                 }
             }
 
@@ -45,21 +122,13 @@ fn main() {
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
-                    "show" => {
-                        if let Some(window) = app.get_webview_window("main") {
-                            window.show().ok();
-                            window.set_focus().ok();
-                        }
-                    }
+                    "show" => show_main(app),
                     // The app lives in the tray, so the tray is the quick access panel.
                     "opencode" => {
                         let _ = tokenhub::opencode::start();
                     }
                     "keys" => {
-                        if let Some(window) = app.get_webview_window("main") {
-                            window.show().ok();
-                            window.set_focus().ok();
-                        }
+                        show_main(app);
                         let _ = app.emit("navigate", "keys");
                     }
                     "quit" => app.exit(0),
@@ -75,11 +144,12 @@ fn main() {
                     } = event
                     {
                         if let Some(window) = tray.app_handle().get_webview_window("main") {
-                            if window.is_visible().unwrap_or(false) {
+                            // A minimized window still counts as visible: restore it instead of
+                            // hiding it on the first tray click.
+                            if window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false) {
                                 window.hide().ok();
                             } else {
-                                window.show().ok();
-                                window.set_focus().ok();
+                                show_main(tray.app_handle());
                             }
                         }
                     }
