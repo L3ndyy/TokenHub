@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils';
 import { useTheme } from '@/components/providers/theme-provider';
 import { useToast } from '@/components/ui/toaster';
 import { panelForget } from '@/lib/api';
-import { usePanel } from '@/lib/hooks';
+import { refreshAll, usePanel } from '@/lib/hooks';
 
 type WinAction = 'minimize' | 'toggleMaximize' | 'close';
 
@@ -81,7 +81,8 @@ export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, title, 
     try {
       await panelForget();
       addToast({ title: 'Панель отключена', type: 'success' });
-      panelState.reload();
+      // The whole app must notice: App switches to the key screen as soon as the panel is gone.
+      refreshAll();
     } catch (err) {
       addToast({ title: 'Не удалось отключить панель', description: (err as Error).message, type: 'error' });
     }

@@ -11,8 +11,9 @@ import { NetworkView } from '@/views/network';
 import { LaunchView } from '@/views/launch';
 import { SettingsView } from '@/views/settings';
 import { ToastProvider } from '@/components/ui/toaster';
+import { ActivationGate } from '@/components/activation-gate';
 import { applyAccent, isTauri } from '@/lib/api';
-import { useSettings } from '@/lib/hooks';
+import { usePanel, useSettings } from '@/lib/hooks';
 
 interface ViewProps {
   onNavigate?: (id: string) => void;
@@ -35,6 +36,10 @@ export function App() {
   const [currentView, setCurrentView] = useState<ViewId>('home');
   const [mounted, setMounted] = useState(false);
   const settingsState = useSettings();
+  const panelState = usePanel();
+  // Until the answer arrives the app is shown: a spinner that flashes a blocking screen would be
+  // worse than a moment of the normal UI.
+  const locked = panelState.data ? !panelState.data.accessKeySet : false;
 
   useEffect(() => {
     applyAccent(settingsState.data?.accent);
@@ -85,6 +90,14 @@ export function App() {
       <div className="min-h-screen bg-[var(--bg)] flex items-center justify-center">
         <div className="w-10 h-10 border-3 border-[var(--accent)] border-t-transparent rounded-full animate-spin" />
       </div>
+    );
+  }
+
+  if (locked) {
+    return (
+      <ToastProvider>
+        <ActivationGate />
+      </ToastProvider>
     );
   }
 

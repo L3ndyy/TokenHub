@@ -197,7 +197,12 @@ impl AppSettings {
     }
 
     /// Atomic-ish save: temp file, then replace with a `.bak` of the previous good file.
-    pub fn save(&self, path: &Path) -> Result<(), String> {
+    ///
+    /// Takes the app directory, not the file: every caller passes `app.dir`, and treating that as
+    /// a file wrote `TokenHub.json.tmp` next to the directory and then failed to rename it over
+    /// the directory, so nothing was ever stored — keys and the panel key vanished on restart.
+    pub fn save(&self, app_dir: &Path) -> Result<(), String> {
+        let path = &settings_path(app_dir);
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         }

@@ -26,6 +26,14 @@ export interface AsyncState<T> {
   reload: () => void;
 }
 
+/* A successful activation changes data every screen reads (the header, the profile, the keys),
+   so one signal tells all mounted loaders to refetch instead of only the caller's own copy. */
+const refreshers = new Set<() => void>();
+
+export function refreshAll(): void {
+  for (const refresh of refreshers) refresh();
+}
+
 function message(err: unknown): string {
   if (err instanceof Error) return err.message;
   return String(err ?? 'Неизвестная ошибка');
@@ -124,6 +132,12 @@ export function useLoader<T>(
   }, [key, tick, ...deps]);
 
   const reload = useCallback(() => setTick((value) => value + 1), []);
+  useEffect(() => {
+    refreshers.add(reload);
+    return () => {
+      refreshers.delete(reload);
+    };
+  }, [reload]);
   return { data, loading, error, reload };
 }
 
