@@ -313,9 +313,13 @@ export function KeysView() {
             {/* `lastStatus` is the last recorded reason, so it must not contradict the state:
                 a working key shows none, a switched-off one says so, a paused one says why. */}
             {state === 'active' && null}
-            {state === 'disabled' && <span>выключен вручную</span>}
+            {state === 'disabled' && (
+              <span className="text-[var(--text-2)]" title={key.lastStatus}>
+                {/панел/i.test(key.lastStatus) ? 'выключен в панели' : 'выключен вручную'}
+              </span>
+            )}
             {(state === 'paused' || state === 'error') && (
-              <span className="text-[var(--text-2)]" title={key.lastStatus}>{truncate(key.lastStatus)}</span>
+              <span className="text-[var(--text-2)]" title={key.lastStatus}>{truncate(key.lastStatus || 'причина не записана')}</span>
             )}
             <span className="mono tabular-nums">{pluralize(key.requests, ['запрос', 'запроса', 'запросов'])}</span>
             <span className="mono tabular-nums">{pluralize(key.failures, ['ошибка', 'ошибки', 'ошибок'])}</span>

@@ -346,7 +346,7 @@ pub async fn sync(app: &SharedApp) -> PanelSnapshot {
             settings.panel_blocked = true;
             let snapshot_settings = settings.clone();
             drop(settings);
-            let _ = snapshot_settings.save(&app.dir);
+            let _ = app.save_settings(&snapshot_settings);
         }
         write_snapshot(app, snapshot.clone());
         return snapshot;
@@ -379,7 +379,7 @@ pub async fn sync(app: &SharedApp) -> PanelSnapshot {
         apply_handed(&mut settings, &handed);
         let snapshot_settings = settings.clone();
         drop(settings);
-        let _ = snapshot_settings.save(&app.dir);
+        let _ = app.save_settings(&snapshot_settings);
     }
 
     let snapshot = PanelSnapshot {
@@ -430,7 +430,7 @@ pub fn forget(app: &SharedApp) {
         settings.panel_blocked = false;
         let snapshot = settings.clone();
         drop(settings);
-        let _ = snapshot.save(&app.dir);
+        let _ = app.save_settings(&snapshot);
     }
     write_snapshot(app, PanelSnapshot::default());
 }

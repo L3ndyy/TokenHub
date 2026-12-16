@@ -229,7 +229,7 @@ pub async fn check_key(app: &SharedApp, id: &str) -> Result<String, String> {
     let _ = fault_kind;
     let snapshot = guard.clone();
     drop(guard);
-    let _ = snapshot.save(&app.dir);
+    let _ = app.save_settings(&snapshot);
     Ok(status_text)
 }
 

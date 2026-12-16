@@ -20,9 +20,15 @@
   ; error, and the old version stays on disk while the installer reports success. The script is
   ; base64 so no quoting can break it: it polls `Get-Process` and a read-write open for 15 s.
   nsExec::ExecToLog 'powershell -NoProfile -WindowStyle Hidden -EncodedCommand JABlAHgAZQAgAD0AIABKAG8AaQBuAC0AUABhAHQAaAAgACQAZQBuAHYAOgBMAE8AQwBBAEwAQQBQAFAARABBAFQAQQAgACcAVABvAGsAZQBuAEgAdQBiAFwAdABvAGsAZQBuAGgAdQBiAC4AZQB4AGUAJwAKAGYAbwByACAAKAAkAGkAIAA9ACAAMAA7ACAAJABpACAALQBsAHQAIAA2ADAAOwAgACQAaQArACsAKQAgAHsACgAgACAAaQBmACAAKAAtAG4AbwB0ACAAKABHAGUAdAAtAFAAcgBvAGMAZQBzAHMAIAAtAE4AYQBtAGUAIABUAG8AawBlAG4ASAB1AGIAIAAtAEUAcgByAG8AcgBBAGMAdABpAG8AbgAgAFMAaQBsAGUAbgB0AGwAeQBDAG8AbgB0AGkAbgB1AGUAKQApACAAewAKACAAIAAgACAAdAByAHkAIAB7ACAAJABmACAAPQAgAFsASQBPAC4ARgBpAGwAZQBdADoAOgBPAHAAZQBuACgAJABlAHgAZQAsACAAJwBPAHAAZQBuACcALAAgACcAUgBlAGEAZABXAHIAaQB0AGUAJwAsACAAJwBOAG8AbgBlACcAKQA7ACAAJABmAC4AQwBsAG8AcwBlACgAKQA7ACAAYgByAGUAYQBrACAAfQAgAGMAYQB0AGMAaAAgAHsAIAB9AAoAIAAgAH0ACgAgACAAUwB0AGEAcgB0AC0AUwBsAGUAZQBwACAALQBNAGkAbABsAGkAcwBlAGMAbwBuAGQAcwAgADIANQAwAAoAfQA='
+  ; Only touch the old WPF shortcuts when the old WPF install is actually present: every
+  ; current install recreates its own shortcuts, and deleting them on a machine without the
+  ; legacy build would unexpectedly remove a shortcut the user chose to keep.
+  IfFileExists "$LOCALAPPDATA\Programs\TokenHub\TokenHub.exe" 0 tokenhub_legacy_cleanup_done
   RMDir /r "$LOCALAPPDATA\Programs\TokenHub"
   Delete "$APPDATA\Microsoft\Windows\Start Menu\Programs\TokenHub.lnk"
   Delete "$DESKTOP\TokenHub.lnk"
+  tokenhub_legacy_cleanup_done:
+  ; The old pool service is harmless to delete when absent, so it is safe to always ask.
   nsExec::ExecToLog 'sc.exe delete TokenHubPool'
 !macroend
 

@@ -3,11 +3,11 @@
 import { motion, AnimatePresence } from 'framer-motion';
 import { useEffect, useState } from 'react';
 import { clsx } from 'clsx';
-import { PanelLeft, Sun, Moon, Monitor, Bell, ChevronDown, LogOut, User, Minus, Square, X } from 'lucide-react';
+import { PanelLeft, Sun, Moon, Monitor, Bell, ChevronDown, LogOut, User, Minus, Square, X, Download } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useTheme } from '@/components/providers/theme-provider';
 import { useToast } from '@/components/ui/toaster';
-import { panelForget } from '@/lib/api';
+import { checkUpdates, installUpdate, isTauri, panelForget } from '@/lib/api';
 import { refreshAll, usePanel } from '@/lib/hooks';
 
 type WinAction = 'minimize' | 'toggleMaximize' | 'close';
@@ -46,11 +46,46 @@ export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, title, 
   const { theme, setTheme, resolvedTheme } = useTheme();
   const { addToast } = useToast();
   const [openMenu, setOpenMenu] = useState<'theme' | 'profile' | 'messages' | null>(null);
+  const [update, setUpdate] = useState<{ latest: string } | null>(null);
+  const [updating, setUpdating] = useState(false);
   const panelState = usePanel();
 
   // No panel means no account: say so instead of showing the app name as a user name.
   const label = panelState.data?.label?.trim() || 'Не подключено';
   const messages = panelState.data?.messages ?? [];
+
+  // Background update check: once shortly after opening the app, then every six hours.
+  useEffect(() => {
+    if (!isTauri()) return;
+    let alive = true;
+    const check = async () => {
+      try {
+        const info = await checkUpdates();
+        if (alive) setUpdate(info.newer ? { latest: info.latest } : null);
+      } catch {
+        /* offline or GitHub unreachable — not worth bothering the user */
+      }
+    };
+    const first = window.setTimeout(check, 8000);
+    const timer = window.setInterval(check, 6 * 60 * 60 * 1000);
+    return () => {
+      alive = false;
+      window.clearTimeout(first);
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  const handleUpdate = async () => {
+    if (!update || updating) return;
+    setUpdating(true);
+    try {
+      const status = await installUpdate();
+      addToast({ title: status || `Обновление ${update.latest} загружается`, type: 'success' });
+    } catch (err) {
+      setUpdating(false);
+      addToast({ title: 'Не удалось обновить', description: (err as Error).message, type: 'error' });
+    }
+  };
 
   useEffect(() => {
     if (!openMenu) return;
@@ -115,6 +150,18 @@ export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, title, 
 
       <div className="flex items-center gap-2">
         {actions}
+
+        {update && (
+          <button
+            onClick={handleUpdate}
+            disabled={updating}
+            title={`Доступно обновление ${update.latest}`}
+            className="flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-2.5 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-60"
+          >
+            <Download className={cn('size-4', updating && 'animate-pulse')} strokeWidth={1.5} />
+            <span className="hidden sm:inline">{updating ? 'Обновляю…' : 'Обновить'}</span>
+          </button>
+        )}
 
         <div className="relative">
           <button

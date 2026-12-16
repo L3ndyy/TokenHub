@@ -246,6 +246,23 @@ export interface ActivateResult {
   error: string | null;
 }
 
+export interface UpdateInfo {
+  current: string;
+  latest: string;
+  newer: boolean;
+  tag: string;
+  url: string;
+  notes: string;
+  publishedAt: string | null;
+  assetName: string | null;
+  assetUrl: string | null;
+  assetSize: number;
+  channel: string;
+}
+
+export const checkUpdates = () => call<UpdateInfo>('check_updates');
+export const installUpdate = () => call<string>('install_update');
+
 export interface OpenCodeStatus {
   running: boolean;
   exePath: string | null;
@@ -285,6 +302,7 @@ export interface MemoryStats {
 /* -------------------------------- settings --------------------------------- */
 
 export const getSettings = () => call<SettingsView>('get_settings');
+export const getSettingsError = () => call<string | null>('get_settings_error');
 export const updateSettings = (updates: SettingsUpdates) => call<SettingsView>('update_settings', { updates });
 export const getAppInfo = () => call<AppInfo>('get_app_info');
 export const resetStats = () => call<void>('reset_stats');

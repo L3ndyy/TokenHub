@@ -27,7 +27,23 @@ pub struct App {
     /// every render (checking OpenCode, scanning the skills folders).
     pub running_cache: Mutex<Option<(bool, std::time::Instant)>>,
     pub skills_cache: Mutex<Option<(Vec<skills::SkillEntry>, std::time::Instant)>>,
+    /// Last settings write failure, cleared by the next successful save; the UI polls it.
+    pub save_error: Mutex<Option<String>>,
     pub http: reqwest::Client,
+}
+
+impl App {
+    /// Persist settings and remember the last failure so the UI can tell the user instead of
+    /// silently losing changes on the next start.
+    pub fn save_settings(&self, snapshot: &settings::AppSettings) -> Result<(), String> {
+        let result = snapshot.save(&self.dir);
+        let mut slot = self.save_error.lock().unwrap();
+        match &result {
+            Ok(()) => *slot = None,
+            Err(err) => *slot = Some(err.clone()),
+        }
+        result
+    }
 }
 
 pub type SharedApp = Arc<App>;
@@ -64,6 +80,7 @@ pub fn build_app() -> SharedApp {
         panel_base: Mutex::new(None),
         running_cache: Mutex::new(None),
         skills_cache: Mutex::new(None),
+        save_error: Mutex::new(None),
         http,
     })
 }
@@ -78,7 +95,7 @@ pub fn start_background(app: SharedApp) {
             }
             let snapshot = settings.clone();
             drop(settings);
-            let _ = snapshot.save(&app.dir);
+            let _ = app.save_settings(&snapshot);
         }
         if app.settings.read().unwrap().use_pool {
             let _ = proxy::start(app.clone(), None).await;
@@ -91,7 +108,7 @@ pub fn start_background(app: SharedApp) {
                 tokio::time::sleep(std::time::Duration::from_secs(15 * 60)).await;
                 panel::heartbeat(&heartbeat).await;
                 let settings = heartbeat.settings.read().unwrap().clone();
-                let _ = settings.save(&heartbeat.dir);
+                let _ = heartbeat.save_settings(&settings);
             }
         });
     });

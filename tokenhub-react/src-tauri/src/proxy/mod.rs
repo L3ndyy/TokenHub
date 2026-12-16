@@ -257,9 +257,12 @@ pub async fn start(app: SharedApp, fixed_port: Option<i32>) -> Result<u16, Strin
             // to the next free one without rewriting the user's setting.
             let current = app.settings.read().unwrap().local_port;
             if !(1024..65000).contains(&current) {
-                let mut settings = app.settings.write().unwrap();
-                settings.local_port = port as i32;
-                let _ = settings.save(&app.dir);
+                let snapshot = {
+                    let mut settings = app.settings.write().unwrap();
+                    settings.local_port = port as i32;
+                    settings.clone()
+                };
+                let _ = app.save_settings(&snapshot);
             }
         }
         return Ok(port);
@@ -552,7 +555,7 @@ async fn handle(State(app): State<SharedApp>, request: Request) -> Response {
                     }
                     let snapshot = guard.clone();
                     drop(guard);
-                    let _ = snapshot.save(&app.dir);
+                    let _ = app.save_settings(&snapshot);
                     tried.push(key.id.clone());
                     continue;
                 }
@@ -572,7 +575,7 @@ async fn handle(State(app): State<SharedApp>, request: Request) -> Response {
             pool::mark_healthy(&mut guard, &key.id);
             let snapshot = guard.clone();
             drop(guard);
-            let _ = snapshot.save(&app.dir);
+            let _ = app.save_settings(&snapshot);
             app.pool.write().unwrap().active_key_id = Some(key.id.clone());
         }
         record(&app, key.as_ref(), false, started.elapsed());
