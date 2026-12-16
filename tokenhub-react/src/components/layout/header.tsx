@@ -48,7 +48,8 @@ export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, title, 
   const [openMenu, setOpenMenu] = useState<'theme' | 'profile' | 'messages' | null>(null);
   const panelState = usePanel();
 
-  const label = panelState.data?.label?.trim() || 'Token Hub';
+  // No panel means no account: say so instead of showing the app name as a user name.
+  const label = panelState.data?.label?.trim() || 'Не подключено';
   const messages = panelState.data?.messages ?? [];
 
   useEffect(() => {
@@ -221,7 +222,9 @@ export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, title, 
             </div>
             <div className="hidden md:block text-left">
               <p className="text-sm font-medium">{label}</p>
-              <p className="text-xs text-[var(--muted)]">Администратор</p>
+              <p className="text-xs text-[var(--muted)]">
+                {panelState.data?.label ? 'Панель подключена' : 'Аккаунт не активирован'}
+              </p>
             </div>
             <ChevronDown className="size-4 text-[var(--muted)]" />
           </button>

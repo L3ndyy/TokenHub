@@ -77,7 +77,7 @@ export function ProfileView() {
   const app = info.data;
   const appName = (app as unknown as { appName?: string } | null)?.appName ?? 'TokenHub';
 
-  const label = panel?.label?.trim() || 'Token Hub';
+  const label = panel?.label?.trim() || 'Не подключено';
   const since = panel?.plan.createdAt ?? app?.accessSince ?? null;
   const expires = panel?.plan.expiresAt ?? app?.planExpiresAt ?? null;
 
@@ -90,11 +90,12 @@ export function ProfileView() {
   const leftDays = expiresMs ? Math.ceil((expiresMs - Date.now()) / DAY_MS) : null;
 
   const sinceText = dateLabel(since);
-  const expiryValue = expires ? shortDate(expires) ?? '—' : 'бессрочно';
+  const active = !!(app?.accessKeySet || panel?.accessKeySet);
+  // «Бессрочно» is only true once a key is actually active; before that the date is unknown.
+  const expiryValue = expires ? shortDate(expires) ?? '—' : active ? 'бессрочно' : '—';
   const remainingText = leftDays === null ? null : leftDays > 0 ? daysLeft(expires) : 'срок истёк';
   // Accent on «Продлить» only when access actually runs out within a week.
   const expiringSoon = leftDays !== null && leftDays <= 7;
-  const active = !!(app?.accessKeySet || panel?.accessKeySet);
 
   const panelSkills = panel?.skills.length ?? 0;
   const panelMessages = panel?.messages.length ?? 0;
@@ -219,10 +220,12 @@ export function ProfileView() {
           <div className="flex-1 pt-1">
             <div className="mb-2 flex items-center gap-3">
               <h2 className="text-[22px] font-semibold">{label}</h2>
-              <span className="inline-flex items-center gap-2 text-xs text-[var(--text-2)]">
-                <span className={cn('led size-1.5 rounded-full', active ? 'bg-[var(--ok)]' : 'bg-[var(--warn)]')} aria-hidden />
-                {active ? 'активен' : 'не активирован'}
-              </span>
+              {active && (
+                <span className="inline-flex items-center gap-2 text-xs text-[var(--text-2)]">
+                  <span className="led size-1.5 rounded-full bg-[var(--ok)]" aria-hidden />
+                  активен
+                </span>
+              )}
             </div>
             <p className="text-[13px] text-[var(--muted)]">{sinceText ? `с ${sinceText}` : 'дата активации неизвестна'}</p>
           </div>
@@ -391,11 +394,13 @@ export function ProfileView() {
         </div>
       </Card>
 
-      {/* Key info */}
-      <Card>
-        <p className="font-medium text-[13px]">Ключ доступа скрыт</p>
-        <p className="mt-1 text-[13px] text-[var(--muted)]">Посмотреть или скопировать его нельзя — только заменить на новый через «Сменить ключ».</p>
-      </Card>
+      {/* Key info: only true when a key actually exists on this computer. */}
+      {active && (
+        <Card>
+          <p className="font-medium text-[13px]">Ключ доступа скрыт</p>
+          <p className="mt-1 text-[13px] text-[var(--muted)]">Посмотреть или скопировать его нельзя — только заменить на новый через «Сменить ключ».</p>
+        </Card>
+      )}
     </div>
   );
 }
