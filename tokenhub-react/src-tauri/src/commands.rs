@@ -30,25 +30,46 @@ pub fn get_settings_error(app: State<'_, SharedApp>) -> Option<String> {
 }
 
 #[tauri::command]
-pub fn update_settings(app: State<'_, SharedApp>, updates: Value) -> Result<SettingsView, String> {
+pub async fn update_settings(app: State<'_, SharedApp>, updates: Value) -> Result<SettingsView, String> {
     let autostart = updates.get("Autostart").and_then(|value| value.as_bool());
+    let previous_port = app.settings.read().unwrap().local_port;
+    let previous_use_pool = app.settings.read().unwrap().use_pool;
     {
         let mut settings = app.settings.write().unwrap();
         settings.apply_patch(&updates)?;
         settings.ensure_proxy_token();
     }
-    persist(&app);
-    // The registry is the real switch; the settings flag alone does nothing.
-    if let Some(enabled) = autostart {
+    if updates.get("Autostart").is_some() || updates.get("StartMinimized").is_some() {
+        let minimized = app.settings.read().unwrap().start_minimized;
+        // The registry is the real switch; the settings flag alone does nothing.
         if let Ok(exe) = std::env::current_exe() {
-            let minimized = app.settings.read().unwrap().start_minimized;
-            let _ = crate::autostart::apply(enabled, minimized, &exe);
+            if let Some(enabled) = autostart {
+                let _ = crate::autostart::apply(enabled, minimized, &exe);
+            } else if crate::autostart::enabled() {
+                // Autostart is on: its Run entry carries `--minimized` only while the switch is on.
+                let _ = crate::autostart::apply(true, minimized, &exe);
+            }
         }
-    } else if updates.get("StartMinimized").is_some() && crate::autostart::enabled() {
-        // Autostart is on: its Run entry carries `--minimized` only while the switch is on.
-        if let Ok(exe) = std::env::current_exe() {
-            let minimized = app.settings.read().unwrap().start_minimized;
-            let _ = crate::autostart::apply(true, minimized, &exe);
+    }
+    let port_changed = app.settings.read().unwrap().local_port != previous_port;
+    let pool_started = !previous_use_pool && app.settings.read().unwrap().use_pool;
+    persist(&app);
+    // A new port must take effect at once: restart the server and follow it in opencode.json.
+    if port_changed || pool_started {
+        let use_pool = app.settings.read().unwrap().use_pool;
+        if use_pool {
+            proxy::stop(&app);
+            if let Err(err) = proxy::start(app.inner().clone(), None).await {
+                crate::logs::error(&app.dir, "update_settings", &err);
+                return Err(err);
+            }
+            if let Err(err) = crate::sync_opencode(&app) {
+                crate::logs::error(&app.dir, "update_settings", &format!("opencode.json: {err}"));
+            }
+        } else if port_changed {
+            if let Err(err) = crate::sync_opencode(&app) {
+                crate::logs::error(&app.dir, "update_settings", &format!("opencode.json: {err}"));
+            }
         }
     }
     Ok(SettingsView::from(&*app.settings.read().unwrap()))
@@ -98,9 +119,9 @@ pub async fn check_updates(app: State<'_, SharedApp>) -> Result<crate::updates::
 }
 
 #[tauri::command]
-pub async fn install_update(app: State<'_, SharedApp>) -> Result<String, String> {
-    let handle = app.inner().clone();
-    crate::updates::install(&handle).await
+pub async fn install_update(app: State<'_, SharedApp>, handle: tauri::AppHandle) -> Result<String, String> {
+    let state = app.inner().clone();
+    crate::updates::install(&state, Some(&handle)).await
 }
 
 /* --------------------------------- latency --------------------------------- */
@@ -152,6 +173,14 @@ pub fn get_proxy_status(app: State<'_, SharedApp>) -> ProxyStatus {
 pub async fn start_proxy(app: State<'_, SharedApp>) -> Result<u16, String> {
     let handle = app.inner().clone();
     proxy::start(handle, None).await
+}
+
+#[tauri::command]
+pub async fn restart_proxy(app: State<'_, SharedApp>) -> Result<ProxyStatus, String> {
+    let handle = app.inner().clone();
+    proxy::stop(&handle);
+    proxy::start(handle.clone(), None).await?;
+    Ok(proxy::status_of(&handle))
 }
 
 #[tauri::command]
@@ -425,26 +454,7 @@ pub async fn get_opencode_status(app: State<'_, SharedApp>) -> Result<OpenCodeSt
 
 #[tauri::command]
 pub fn apply_opencode_config(app: State<'_, SharedApp>) -> Result<String, String> {
-    let (base, api_key, model) = {
-        let mut settings = app.settings.write().unwrap();
-        if settings.proxy_token.is_empty() {
-            settings.ensure_proxy_token();
-        }
-        // Whatever port the pool actually listens on — the preferred one may be taken.
-        let running_port = app.pool.read().unwrap().running.then(|| app.pool.read().unwrap().port);
-        let base = match running_port {
-            Some(port) if settings.use_pool => settings.local_base_url_port(port),
-            _ => settings.active_base_url(),
-        };
-        let api_key = if settings.use_pool { settings.proxy_token.clone() } else { settings.access_key.clone() };
-        (base, api_key, settings.default_model.clone())
-    };
-    persist(&app);
-    let path = opencode::set_provider(&app.dir, &base, &api_key, &model)?;
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let guide = app.dir.join("memory-guide.md");
-    let _ = opencode::ensure_memory(&app.dir, &exe, &guide);
-    Ok(path.to_string_lossy().to_string())
+    crate::sync_opencode(&app)
 }
 
 #[tauri::command]
@@ -470,6 +480,11 @@ pub fn reveal_path(path: String) -> Result<(), String> {
 #[tauri::command]
 pub fn open_terminal(path: String) -> Result<(), String> {
     opencode::open_terminal(std::path::Path::new(&path))
+}
+
+#[tauri::command]
+pub fn open_url(url: String) -> Result<(), String> {
+    opencode::open_url(&url)
 }
 
 #[tauri::command]

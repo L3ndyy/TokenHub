@@ -1,19 +1,15 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { MotionConfig } from 'framer-motion';
 import { AppLayout } from '@/components/layout/app-layout';
 import { HomeView } from '@/views/home';
-import { ProfileView } from '@/views/profile';
-import { KeysView } from '@/views/keys';
-import { SkillsView } from '@/views/skills';
-import { MemoryView } from '@/views/memory';
-import { NetworkView } from '@/views/network';
-import { LaunchView } from '@/views/launch';
-import { SettingsView } from '@/views/settings';
 import { ToastProvider } from '@/components/ui/toaster';
-import { CloudMark } from '@/components/ui/cloud-mark';
 import { ActivationGate } from '@/components/activation-gate';
 import { SaveErrorWatcher } from '@/components/save-error-watcher';
+import { BootScreen } from '@/components/boot-screen';
+import { Onboarding } from '@/components/onboarding';
+import { Skeleton } from '@/components/ui/skeleton';
 import { applyAccent, isTauri } from '@/lib/api';
 import { usePanel, useSettings } from '@/lib/hooks';
 
@@ -21,7 +17,16 @@ interface ViewProps {
   onNavigate?: (id: string) => void;
 }
 
-const VIEWS = {
+// Heavy screens are split out: the first paint only needs the home page.
+const ProfileView = lazy(() => import('@/views/profile').then((m) => ({ default: m.ProfileView })));
+const KeysView = lazy(() => import('@/views/keys').then((m) => ({ default: m.KeysView })));
+const SkillsView = lazy(() => import('@/views/skills').then((m) => ({ default: m.SkillsView })));
+const MemoryView = lazy(() => import('@/views/memory').then((m) => ({ default: m.MemoryView })));
+const NetworkView = lazy(() => import('@/views/network').then((m) => ({ default: m.NetworkView })));
+const LaunchView = lazy(() => import('@/views/launch').then((m) => ({ default: m.LaunchView })));
+const SettingsView = lazy(() => import('@/views/settings').then((m) => ({ default: m.SettingsView })));
+
+const VIEWS: Record<string, React.ComponentType<ViewProps>> = {
   home: HomeView,
   profile: ProfileView,
   keys: KeysView,
@@ -30,13 +35,28 @@ const VIEWS = {
   network: NetworkView,
   launch: LaunchView,
   settings: SettingsView,
-} satisfies Record<string, React.ComponentType<ViewProps>>;
+};
 
 type ViewId = keyof typeof VIEWS;
+
+function ViewLoading() {
+  return (
+    <div className="space-y-4" role="status" aria-label="Загрузка раздела">
+      <Skeleton className="h-6 w-48" />
+      <div className="plate rounded-xl p-6 space-y-3">
+        <Skeleton className="h-4 w-1/3" />
+        <Skeleton className="h-3 w-2/3" />
+        <Skeleton className="h-3 w-1/2" />
+      </div>
+    </div>
+  );
+}
 
 export function App() {
   const [currentView, setCurrentView] = useState<ViewId>('home');
   const [mounted, setMounted] = useState(false);
+  const [onboardingDone, setOnboardingDone] = useState(false);
+  const bootedAt = useRef<number | null>(null);
   const settingsState = useSettings();
   const panelState = usePanel();
   // Until get_panel answers, show neither the app nor the key screen: a flash of either is wrong.
@@ -46,9 +66,23 @@ export function App() {
   const lockedRef = useRef(locked);
   lockedRef.current = locked;
 
+  const settings = settingsState.data;
+  const showOnboarding =
+    tauri &&
+    !locked &&
+    !onboardingDone &&
+    settings !== null &&
+    !settings.firstRunDone &&
+    !settings.introSeen;
+
   useEffect(() => {
-    applyAccent(settingsState.data?.accent);
-  }, [settingsState.data]);
+    applyAccent(settings?.accent);
+  }, [settings]);
+
+  useEffect(() => {
+    const compact = !!settings?.compactMode;
+    document.documentElement.dataset.compact = compact ? 'true' : 'false';
+  }, [settings?.compactMode]);
 
   useEffect(() => {
     setMounted(true);
@@ -57,6 +91,21 @@ export function App() {
       setCurrentView(saved as ViewId);
     }
   }, []);
+
+  // Boot timing: how long from script start to the first usable screen.
+  useEffect(() => {
+    if (bootedAt.current !== null || deciding) return;
+    bootedAt.current = performance.now();
+    try {
+      const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+      const since = nav && nav.responseStart > 0 ? nav.responseStart : 0;
+      const total = Math.round(performance.now() - since);
+      console.debug(`[TokenHub] готовность UI: ${total} мс`);
+      (window as unknown as { __tokenhubReadyMs?: number }).__tokenhubReadyMs = total;
+    } catch {
+      /* timing is diagnostic only */
+    }
+  }, [deciding]);
 
   // The tray menu can ask the UI to open a page; Ctrl+R refreshes like people expect.
   useEffect(() => {
@@ -94,17 +143,26 @@ export function App() {
   }, [currentView]);
 
   if (!mounted || deciding) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-[var(--bg)]">
-        <CloudMark className="h-10 w-auto opacity-50" />
-      </div>
-    );
+    return <BootScreen version={undefined} />;
   }
 
   if (locked) {
     return (
       <ToastProvider>
-        <ActivationGate />
+        <MotionConfig reducedMotion="user">
+          <ActivationGate />
+        </MotionConfig>
+        <SaveErrorWatcher />
+      </ToastProvider>
+    );
+  }
+
+  if (showOnboarding) {
+    return (
+      <ToastProvider>
+        <MotionConfig reducedMotion="user">
+          <Onboarding onDone={() => setOnboardingDone(true)} />
+        </MotionConfig>
         <SaveErrorWatcher />
       </ToastProvider>
     );
@@ -117,11 +175,15 @@ export function App() {
       <SaveErrorWatcher />
       {/* The layout lives outside the keyed view: switching tabs must not remount the
           sidebar or the header, or every switch re-runs their data fetches. */}
-      <AppLayout currentView={currentView} onNavigate={(id: string) => setCurrentView(id as ViewId)}>
-        <div key={currentView} className="animate-fade-in">
-          <ViewComponent onNavigate={(id: string) => setCurrentView(id as ViewId)} />
-        </div>
-      </AppLayout>
+      <MotionConfig reducedMotion="user">
+        <AppLayout currentView={currentView} onNavigate={(id: string) => setCurrentView(id as ViewId)}>
+          <div key={currentView} className="animate-fade-in">
+            <Suspense fallback={<ViewLoading />}>
+              <ViewComponent onNavigate={(id: string) => setCurrentView(id as ViewId)} />
+            </Suspense>
+          </div>
+        </AppLayout>
+      </MotionConfig>
     </ToastProvider>
   );
 }

@@ -6,6 +6,8 @@ import { cn } from '@/lib/utils';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Tooltip } from '@/components/ui/tooltip';
+import { RowsSkeleton } from '@/components/ui/skeleton';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Plus, Search, MoreHorizontal, RotateCcw, Trash2, Edit, Clock, CheckCircle } from 'lucide-react';
 import { useToast } from '@/components/ui/toaster';
@@ -80,6 +82,7 @@ export function KeysView() {
   const [settings, setSettings] = useState<SettingsView | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const newKeyRef = useRef<HTMLInputElement>(null);
 
   const { data: keys, loading, error, reload } = useKeys();
   const settingsState = useSettings();
@@ -314,12 +317,16 @@ export function KeysView() {
                 a working key shows none, a switched-off one says so, a paused one says why. */}
             {state === 'active' && null}
             {state === 'disabled' && (
-              <span className="text-[var(--text-2)]" title={key.lastStatus}>
-                {/панел/i.test(key.lastStatus) ? 'выключен в панели' : 'выключен вручную'}
-              </span>
+              <Tooltip label={key.lastStatus || 'причина не записана'}>
+                <span className="text-[var(--text-2)]">
+                  {/панел/i.test(key.lastStatus) ? 'выключен в панели' : 'выключен вручную'}
+                </span>
+              </Tooltip>
             )}
             {(state === 'paused' || state === 'error') && (
-              <span className="text-[var(--text-2)]" title={key.lastStatus}>{truncate(key.lastStatus || 'причина не записана')}</span>
+              <Tooltip label={key.lastStatus || 'причина не записана'}>
+                <span className="text-[var(--text-2)]">{truncate(key.lastStatus || 'причина не записана')}</span>
+              </Tooltip>
             )}
             <span className="mono tabular-nums">{pluralize(key.requests, ['запрос', 'запроса', 'запросов'])}</span>
             <span className="mono tabular-nums">{pluralize(key.failures, ['ошибка', 'ошибки', 'ошибок'])}</span>
@@ -407,17 +414,18 @@ export function KeysView() {
             Проверить все
           </Button>
           <div className="relative" ref={menuRef}>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => setMenuOpen((value) => !value)}
-              aria-label="Ещё"
-              title="Ещё"
-              aria-haspopup="menu"
-              aria-expanded={menuOpen}
-            >
-              <MoreHorizontal className="size-[18px]" strokeWidth={1.5} />
-            </Button>
+            <Tooltip label="Ещё действия">
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setMenuOpen((value) => !value)}
+                aria-label="Ещё действия"
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+              >
+                <MoreHorizontal className="size-[18px]" strokeWidth={1.5} />
+              </Button>
+            </Tooltip>
             {menuOpen && (
               <div role="menu" className="plate absolute right-0 top-full z-20 mt-1 w-52 rounded-lg p-1">
                 <button
@@ -532,6 +540,7 @@ export function KeysView() {
             className="max-w-56"
           />
           <Input
+            ref={newKeyRef}
             placeholder="Вставьте новый ключ доступа"
             value={newKey}
             onChange={(e) => setNewKey(e.target.value)}
@@ -545,9 +554,7 @@ export function KeysView() {
 
         {/* Keys list */}
         {loading && items.length === 0 ? (
-          <div className="p-8 text-center">
-            <p className="text-[13px] text-[var(--muted)]">Загрузка…</p>
-          </div>
+          <RowsSkeleton rows={3} />
         ) : canReorder && filteredKeys.length > 0 ? (
           <Reorder.Group
             as="div"
@@ -579,8 +586,27 @@ export function KeysView() {
             ))}
 
             {filteredKeys.length === 0 && (
-              <div className="p-8 text-center">
-                <p className="text-[13px] text-[var(--muted)]">{items.length === 0 ? 'Пока нет ключей' : 'Ключи не найдены'}</p>
+              <div className="flex flex-col items-center gap-3 p-8 text-center">
+                <p className="text-[13px] text-[var(--muted)]">
+                  {items.length === 0 ? 'Пока нет ключей — добавьте первый, чтобы пул заработал' : 'Ключи не найдены'}
+                </p>
+                {items.length === 0 ? (
+                  <Button variant="outline" size="sm" onClick={() => newKeyRef.current?.focus()}>
+                    <Plus className="mr-2 size-4" strokeWidth={1.5} />
+                    Добавить ключ
+                  </Button>
+                ) : (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setSearch('');
+                      setStatusFilter('all');
+                    }}
+                  >
+                    Сбросить поиск и фильтр
+                  </Button>
+                )}
               </div>
             )}
           </div>

@@ -7,6 +7,7 @@ import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { Input } from '@/components/ui/input';
+import { RowsSkeleton } from '@/components/ui/skeleton';
 import { Calendar, Key, Shield, RefreshCw, LogOut } from 'lucide-react';
 import { useToast } from '@/components/ui/toaster';
 import { openPath, panelActivate, panelForget, isTauri, type PanelMessage } from '@/lib/api';
@@ -388,9 +389,13 @@ export function ProfileView() {
             </div>
           ))}
           {(panel?.messages.length ?? 0) === 0 && (
-            <div className="py-8 text-center">
-              <p className="text-[13px] text-[var(--muted)]">{panelState.loading ? 'Загрузка…' : 'Сообщений пока нет'}</p>
-            </div>
+            panelState.loading ? (
+              <RowsSkeleton rows={2} />
+            ) : (
+              <div className="py-8 text-center">
+                <p className="text-[13px] text-[var(--muted)]">Сообщений пока нет</p>
+              </div>
+            )
           )}
         </div>
       </Card>

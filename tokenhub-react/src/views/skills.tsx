@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { RowsSkeleton } from '@/components/ui/skeleton';
 import { Search, ChevronDown, Download, RefreshCw, FolderPlus, FileArchive, Star } from 'lucide-react';
 import { useToast } from '@/components/ui/toaster';
 import {
@@ -267,11 +268,19 @@ export function SkillsView() {
         <div className="space-y-2">
           {totalSkills === 0 ? (
             /* One honest empty state instead of two empty group cards. */
-            <div className="rounded-xl border border-[var(--hairline)] p-8 text-center">
-              <p className="text-[13px] text-[var(--muted)]">
-                {loading ? 'Загрузка…' : 'Скиллов пока нет. Обновите каталог из панели или импортируйте папку с SKILL.md'}
-              </p>
-            </div>
+            loading ? (
+              <RowsSkeleton rows={3} />
+            ) : (
+              <div className="flex flex-col items-center gap-3 rounded-xl border border-[var(--hairline)] p-8 text-center">
+                <p className="text-[13px] text-[var(--muted)]">
+                  Скиллов пока нет. Обновите каталог из панели или импортируйте папку с SKILL.md
+                </p>
+                <Button variant="outline" size="sm" onClick={handleRefresh}>
+                  <RefreshCw className="mr-2 size-4" strokeWidth={1.5} />
+                  Обновить установленные
+                </Button>
+              </div>
+            )
           ) : (
             <>
               {groups.map((group) => {

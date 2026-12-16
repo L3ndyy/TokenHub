@@ -24,6 +24,7 @@ import {
   UserRound,
 } from 'lucide-react';
 import { useToast } from '@/components/ui/toaster';
+import { Tooltip } from '@/components/ui/tooltip';
 import { getEvents } from '@/lib/api';
 import { useAppInfo, useKeys, useProxyStatus, useSkills } from '@/lib/hooks';
 
@@ -297,30 +298,31 @@ function NavItemComponent({ item, active, collapsed, onClick }: {
         animate={{ opacity: 1, x: 0 }}
         exit={{ opacity: 0, x: -10 }}
       >
-        <button
-          onClick={() => onClick(item.id)}
-          className={clsx(
-            'relative mx-auto flex items-center justify-center w-9 h-9 rounded-lg',
-            'transition-colors duration-150',
-            active
-              ? 'row-active text-[var(--accent)]'
-              : 'text-[var(--text-2)] hover:bg-[var(--card-hover)] hover:text-[var(--text)]',
-            'press'
-          )}
-          aria-label={item.badge ? `${item.label}: ${item.badge} ${item.badgeLabel ?? ''}`.trim() : item.label}
-          aria-current={active ? 'page' : undefined}
-          title={item.badge ? `${item.label}: ${item.badge} ${item.badgeLabel ?? ''}`.trim() : item.label}
+        <Tooltip
+          label={item.badge ? `${item.label}: ${item.badge} ${item.badgeLabel ?? ''}`.trim() : item.label}
+          side="bottom"
         >
-          {renderIcon('18px')}
-          {item.badge && (
-            <span
-              className="absolute -top-1 -right-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[var(--accent)] text-white text-[10px] font-medium px-1"
-              title={item.badgeLabel}
-            >
-              {item.badge > 9 ? '9+' : item.badge}
-            </span>
-          )}
-        </button>
+          <button
+            onClick={() => onClick(item.id)}
+            className={clsx(
+              'relative mx-auto flex items-center justify-center w-9 h-9 rounded-lg',
+              'transition-colors duration-150',
+              active
+                ? 'row-active text-[var(--accent)]'
+                : 'text-[var(--text-2)] hover:bg-[var(--card-hover)] hover:text-[var(--text)]',
+              'press'
+            )}
+            aria-label={item.badge ? `${item.label}: ${item.badge} ${item.badgeLabel ?? ''}`.trim() : item.label}
+            aria-current={active ? 'page' : undefined}
+          >
+            {renderIcon('18px')}
+            {item.badge && (
+              <span className="absolute -top-1 -right-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[var(--accent)] text-white text-[10px] font-medium px-1">
+                {item.badge > 9 ? '9+' : item.badge}
+              </span>
+            )}
+          </button>
+        </Tooltip>
       </motion.li>
     );
   }
@@ -346,9 +348,11 @@ function NavItemComponent({ item, active, collapsed, onClick }: {
         {renderIcon('18px')}
         <span className="flex-1 truncate font-medium">{item.label}</span>
         {item.badge && (
-          <span className="flex-shrink-0 mono text-[11px] text-[var(--muted)]" title={item.badgeLabel}>
-            {item.badge > 9 ? '9+' : item.badge}
-          </span>
+          <Tooltip label={item.badgeLabel ?? 'новых'} side="bottom">
+            <span className="flex-shrink-0 mono text-[11px] text-[var(--muted)]">
+              {item.badge > 9 ? '9+' : item.badge}
+            </span>
+          </Tooltip>
         )}
       </button>
     </motion.li>

@@ -9,8 +9,21 @@ import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
-import { RefreshCw, ExternalLink, FolderOpen, FileText, KeyRound } from 'lucide-react';
+import {
+  RefreshCw,
+  ExternalLink,
+  FolderOpen,
+  FileText,
+  KeyRound,
+  Search,
+  CheckCircle2,
+  AlertTriangle,
+  Loader2,
+  RotateCcw,
+  X,
+} from 'lucide-react';
 import { useToast } from '@/components/ui/toaster';
+import { RowsSkeleton } from '@/components/ui/skeleton';
 import { useTheme } from '@/components/providers/theme-provider';
 import {
   applyAccent,
@@ -33,6 +46,7 @@ import {
 } from '@/lib/api';
 import { useSettings } from '@/lib/hooks';
 import { failedChecks } from '@/lib/checks';
+import { Tooltip } from '@/components/ui/tooltip';
 
 const ACCENT_COLORS = [
   { name: 'Голубой', value: '#4cc2ff', color: '#4cc2ff' },
@@ -57,6 +71,10 @@ export function SettingsView() {
   const [portInput, setPortInput] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [importPath, setImportPath] = useState('');
+  const [query, setQuery] = useState('');
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [saveAt, setSaveAt] = useState<number | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!settingsState.data) return;
@@ -74,6 +92,26 @@ export function SettingsView() {
     };
   }, [settingsState.data]);
 
+  // Searching across tabs should not leave the user on a tab with no matches.
+  useEffect(() => {
+    const search = query.trim().toLowerCase();
+    if (!search) return;
+    const has = (parts: string[]) => parts.join(' ').toLowerCase().includes(search);
+    const matchesByTab = {
+      appearance: has(['Тема оформления системная тёмная светлая', 'Акцентный цвет палитра', 'Компактный режим отступы плотнее интерфейс']),
+      behavior: has(['Запуск автозапуск Windows свернутым в трей', 'Только бесплатные модели', 'Порт локального прокси подключение соединение']),
+      advanced: has([
+        'Диагностика отчёт проверить связь сервер',
+        'Файлы приложения папка данных конфиг OpenCode',
+        'Обслуживание сбросить счётчики статистики',
+        'Ключи и отчёт резервная копия экспорт импорт файл',
+      ]),
+    };
+    if (matchesByTab[activeTab]) return;
+    const next = (['appearance', 'behavior', 'advanced'] as const).find((tab) => matchesByTab[tab]);
+    if (next) setActiveTab(next);
+  }, [query, activeTab]);
+
   const accent = normalizeAccent(settings?.accent ?? '');
   const theme = (settings?.theme ?? 'system') as 'light' | 'dark' | 'system';
 
@@ -82,15 +120,45 @@ export function SettingsView() {
   }, [accent]);
 
   const patch = async (updates: SettingsUpdates) => {
+    setSaveState('saving');
+    setSaveError(null);
     try {
       const next = await updateSettings(updates);
       setSettings(next);
       setCooldownInput(String(next.cooldownMinutes));
       setPortInput(String(next.localPort));
+      setSaveState('saved');
+      setSaveAt(Date.now());
       return next;
     } catch (err) {
-      addToast({ title: 'Не удалось сохранить настройку', description: (err as Error).message, type: 'error' });
+      const text = (err as Error).message;
+      setSaveState('error');
+      setSaveError(text);
+      addToast({ title: 'Ошибка записи', description: text, type: 'error' });
       return null;
+    }
+  };
+
+  const handleCompactMode = async (value: boolean) => {
+    // The next start reads the flag from settings; update the live DOM right away too.
+    document.documentElement.dataset.compact = value ? 'true' : 'false';
+    const next = await patch({ CompactMode: value });
+    if (!next) document.documentElement.dataset.compact = settings?.compactMode ? 'true' : 'false';
+  };
+
+  const handleResetSection = async (section: 'appearance' | 'behavior') => {
+    const message =
+      section === 'appearance'
+        ? 'Сбросить раздел «Вид»? Тема станет системной, акцент — голубым, компактный режим выключится.'
+        : 'Сбросить раздел «Поведение»? Автозапуск и «только бесплатные модели» вернутся к значениям по умолчанию, порт — 8477.';
+    if (!window.confirm(message)) return;
+    if (section === 'appearance') {
+      setTheme('system');
+      applyAccent('#8b5cf6');
+      document.documentElement.dataset.compact = 'false';
+      await patch({ Theme: 'system', Accent: '#8b5cf6', CompactMode: false });
+    } else {
+      await patch({ Autostart: false, StartMinimized: false, FreeOnly: true, LocalPort: 8477 });
     }
   };
 
@@ -195,6 +263,15 @@ export function SettingsView() {
       }
       return;
     }
+    if (field === 'LocalPort' && settings && parsed !== settings.localPort) {
+      const ok = window.confirm(
+        `Сменить порт локального пула на ${parsed}? Прокси перезапустится, OpenCode получит новый адрес автоматически.`
+      );
+      if (!ok) {
+        setPortInput(String(settings.localPort));
+        return;
+      }
+    }
     await patch({ [field]: parsed } as SettingsUpdates);
   };
 
@@ -214,7 +291,7 @@ export function SettingsView() {
           </Card>
         ) : (
           <Card>
-            <p className="text-center text-[13px] text-[var(--muted)]">Загрузка…</p>
+            <RowsSkeleton rows={3} />
           </Card>
         )}
       </div>
@@ -230,12 +307,83 @@ export function SettingsView() {
     { label: 'Токен прокси', value: appInfo?.proxyTokenSet ? 'установлен' : 'не задан', path: null },
   ];
 
+  const needle = query.trim().toLowerCase();
+  const matches = (...parts: string[]) => !needle || parts.join(' ').toLowerCase().includes(needle);
+  const showTheme = matches('Тема оформления системная тёмная светлая');
+  const showAccent = matches('Акцентный цвет палитра');
+  const showCompact = matches('Компактный режим отступы плотнее интерфейс');
+  const showStartup = matches('Запуск автозапуск Windows свернутым в трей');
+  const showFree = matches('Только бесплатные модели');
+  const showPort = matches('Порт локального прокси подключение соединение');
+  const showDiag = matches('Диагностика отчёт проверить связь сервер');
+  const showFiles = matches('Файлы приложения папка данных конфиг OpenCode');
+  const showMaint = matches('Обслуживание сбросить счётчики статистики');
+  const showKeys = matches('Ключи и отчёт резервная копия экспорт импорт файл');
+  const anyAppearance = showTheme || showAccent || showCompact;
+  const anyBehavior = showStartup || showFree || showPort;
+  const anyAdvanced = showDiag || showFiles || showMaint || showKeys;
+  const savedTime = saveAt
+    ? new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(saveAt)
+    : null;
+
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div>
-        <h1 className="text-[22px] font-semibold engrave">Настройки</h1>
-        <p className="text-[13px] text-[var(--muted)]">Внешний вид и поведение</p>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-[22px] font-semibold engrave">Настройки</h1>
+          <p className="text-[13px] text-[var(--muted)]">Внешний вид и поведение</p>
+        </div>
+        <div className="flex items-center gap-3">
+          <div className="relative">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--muted)]"
+              strokeWidth={1.5}
+            />
+            <Input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Поиск по настройкам"
+              aria-label="Поиск по настройкам"
+              className="w-56 pl-9 pr-9"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                aria-label="Очистить поиск"
+                className="absolute right-1.5 top-1/2 rounded-md p-1.5 text-[var(--muted)] transition-colors hover:bg-[var(--card-hover)] hover:text-[var(--text)] -translate-y-1/2"
+              >
+                <X className="size-3.5" />
+              </button>
+            )}
+          </div>
+          <Tooltip label={saveError ?? 'Настройки сохраняются на этом компьютере сразу после изменения'}>
+            <span
+              role="status"
+              aria-live="polite"
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px]',
+                saveState === 'error'
+                  ? 'border-[var(--danger-bd)] bg-[var(--danger-bg)] text-[var(--danger)]'
+                  : saveState === 'saved'
+                    ? 'border-[var(--ok-bd)] bg-[var(--ok-bg)] text-[var(--ok)]'
+                    : 'border-[var(--border)] bg-[var(--bg-subtle)] text-[var(--muted)]'
+              )}
+            >
+              {saveState === 'saving' && <Loader2 className="size-3 animate-spin" strokeWidth={1.5} />}
+              {saveState === 'saved' && <CheckCircle2 className="size-3" strokeWidth={1.5} />}
+              {saveState === 'error' && <AlertTriangle className="size-3" strokeWidth={1.5} />}
+              {saveState === 'saving'
+                ? 'Сохраняем…'
+                : saveState === 'saved'
+                  ? `Сохранено${savedTime ? ` в ${savedTime}` : ''}`
+                  : saveState === 'error'
+                    ? 'Ошибка записи'
+                    : 'Изменения сохраняются сразу'}
+            </span>
+          </Tooltip>
+        </div>
       </div>
 
       {/* Tabs */}
@@ -248,111 +396,206 @@ export function SettingsView() {
 
         {/* Appearance Tab */}
         <TabsContent value="appearance" className="space-y-6">
+          {!anyAppearance && (
+            <Card>
+              <div className="flex items-center justify-between gap-4">
+                <p className="text-[13px] text-[var(--muted)]">В разделе «Вид» ничего не найдено.</p>
+                <Button variant="outline" size="sm" onClick={() => setQuery('')}>Сбросить поиск</Button>
+              </div>
+            </Card>
+          )}
+
           {/* Theme */}
-          <Card>
-            <h3 className="engrave mb-4 text-[13px] font-medium text-[var(--text-2)]">Тема</h3>
-            <RadioGroup value={theme} onValueChange={(v) => handleTheme(v as 'light' | 'dark' | 'system')} className="flex gap-6">
-              <label className="flex cursor-pointer items-center gap-2">
-                <RadioGroupItem value="system" className="size-4 border-[var(--border)] bg-[var(--bg)] text-[var(--accent)] focus:ring-[var(--accent)]" />
-                <span>Как в системе</span>
-              </label>
-              <label className="flex cursor-pointer items-center gap-2">
-                <RadioGroupItem value="dark" className="size-4 border-[var(--border)] bg-[var(--bg)] text-[var(--accent)] focus:ring-[var(--accent)]" />
-                <span>Тёмная</span>
-              </label>
-              <label className="flex cursor-pointer items-center gap-2">
-                <RadioGroupItem value="light" className="size-4 border-[var(--border)] bg-[var(--bg)] text-[var(--accent)] focus:ring-[var(--accent)]" />
-                <span>Светлая</span>
-              </label>
-            </RadioGroup>
-          </Card>
+          {showTheme && (
+            <Card>
+              <h3 className="engrave mb-4 text-[13px] font-medium text-[var(--text-2)]">Тема</h3>
+              <RadioGroup value={theme} onValueChange={(v) => handleTheme(v as 'light' | 'dark' | 'system')} className="flex gap-6">
+                <label className="flex cursor-pointer items-center gap-2">
+                  <RadioGroupItem value="system" className="size-4 border-[var(--border)] bg-[var(--bg)] text-[var(--accent)] focus:ring-[var(--accent)]" />
+                  <span>Как в системе</span>
+                </label>
+                <label className="flex cursor-pointer items-center gap-2">
+                  <RadioGroupItem value="dark" className="size-4 border-[var(--border)] bg-[var(--bg)] text-[var(--accent)] focus:ring-[var(--accent)]" />
+                  <span>Тёмная</span>
+                </label>
+                <label className="flex cursor-pointer items-center gap-2">
+                  <RadioGroupItem value="light" className="size-4 border-[var(--border)] bg-[var(--bg)] text-[var(--accent)] focus:ring-[var(--accent)]" />
+                  <span>Светлая</span>
+                </label>
+              </RadioGroup>
+            </Card>
+          )}
 
           {/* Accent */}
-          <Card>
-            <h3 className="engrave mb-4 text-[13px] font-medium text-[var(--text-2)]">Акцентный цвет</h3>
-            <div className="flex flex-wrap gap-3">
-              {ACCENT_COLORS.map((a) => (
-                <button
-                  key={a.value}
-                  type="button"
-                  aria-label={a.name}
-                  title={a.name}
-                  onClick={() => handleAccent(a.value)}
-                  className={cn(
-                    'size-10 rounded-full border transition-colors duration-[120ms] ease-out',
-                    accent.toLowerCase() === a.value.toLowerCase()
-                      ? 'border-[var(--accent)] ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--bg)]'
-                      : 'border-[var(--border)]'
-                  )}
-                  style={{ backgroundColor: a.color }}
+          {showAccent && (
+            <Card>
+              <h3 className="engrave mb-4 text-[13px] font-medium text-[var(--text-2)]">Акцентный цвет</h3>
+              <div className="flex flex-wrap gap-3">
+                {ACCENT_COLORS.map((a) => (
+                  <Tooltip key={a.value} label={a.name}>
+                    <button
+                      type="button"
+                      aria-label={a.name}
+                      aria-pressed={accent.toLowerCase() === a.value.toLowerCase()}
+                      onClick={() => handleAccent(a.value)}
+                      className={cn(
+                        'size-10 rounded-full border transition-colors duration-[120ms] ease-out',
+                        accent.toLowerCase() === a.value.toLowerCase()
+                          ? 'border-[var(--accent)] ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--bg)]'
+                          : 'border-[var(--border)]'
+                      )}
+                      style={{ backgroundColor: a.color }}
+                    />
+                  </Tooltip>
+                ))}
+              </div>
+            </Card>
+          )}
+
+          {/* Compact mode */}
+          {showCompact && (
+            <Card>
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <h3 className="engrave text-[13px] font-medium text-[var(--text-2)]">Компактный режим</h3>
+                  <p className="text-[13px] text-[var(--muted)]">
+                    Меньше отступов между блоками и внутри карточек — на экране помещается больше настроек.
+                  </p>
+                </div>
+                <Switch
+                  checked={settings.compactMode}
+                  onCheckedChange={handleCompactMode}
+                  aria-label="Компактный режим"
                 />
-              ))}
-            </div>
-          </Card>
+              </div>
+            </Card>
+          )}
+
+          <div className="flex justify-end">
+            <Button variant="ghost" size="sm" onClick={() => handleResetSection('appearance')}>
+              <RotateCcw className="mr-2 size-3.5" strokeWidth={1.5} />
+              Сбросить раздел «Вид»
+            </Button>
+          </div>
         </TabsContent>
 
         {/* Behavior Tab */}
         <TabsContent value="behavior" className="space-y-6">
+          {!anyBehavior && (
+            <Card>
+              <div className="flex items-center justify-between gap-4">
+                <p className="text-[13px] text-[var(--muted)]">В разделе «Поведение» ничего не найдено.</p>
+                <Button variant="outline" size="sm" onClick={() => setQuery('')}>Сбросить поиск</Button>
+              </div>
+            </Card>
+          )}
+
           {/* Startup */}
-          <Card>
-            <h3 className="engrave mb-4 text-[13px] font-medium text-[var(--text-2)]">Запуск</h3>
-            <div className="space-y-4">
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <p className="font-medium text-[13px]">Запускать при входе в Windows</p>
-                  <p className="text-[13px] text-[var(--muted)]">TokenHub откроется сразу после входа в систему</p>
+          {showStartup && (
+            <Card>
+              <h3 className="engrave mb-4 text-[13px] font-medium text-[var(--text-2)]">Запуск</h3>
+              <div className="space-y-4">
+                <div className="flex items-center justify-between gap-4">
+                  <div>
+                    <p className="font-medium text-[13px]">Запускать при входе в Windows</p>
+                    <p className="text-[13px] text-[var(--muted)]">TokenHub откроется сразу после входа в систему</p>
+                  </div>
+                  <Switch
+                    checked={settings.autostart}
+                    onCheckedChange={(value) =>
+                      patch(value ? { Autostart: true } : { Autostart: false, StartMinimized: false })
+                    }
+                    aria-label="Запускать при входе в Windows"
+                  />
                 </div>
-                <Switch checked={settings.autostart} onCheckedChange={(value) => patch({ Autostart: value })} />
-              </div>
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <p className="font-medium text-[13px]">При автозапуске открывать свёрнутым в трей</p>
-                  <p className="text-[13px] text-[var(--muted)]">При входе в Windows окно не появится — сразу заработает только значок у часов. При ручном запуске окно открывается как обычно</p>
+                <div className="flex items-center justify-between gap-4">
+                  <div>
+                    <p className={cn('font-medium text-[13px]', !settings.autostart && 'text-[var(--muted)]')}>
+                      При автозапуске открывать свёрнутым в трей
+                    </p>
+                    <p className="text-[13px] text-[var(--muted)]">
+                      {settings.autostart
+                        ? 'При входе в Windows окно не появится — сразу заработает только значок у часов. При ручном запуске окно открывается как обычно'
+                        : 'Зависит от автозапуска: сначала включите «Запускать при входе в Windows»'}
+                    </p>
+                  </div>
+                  <Switch
+                    checked={settings.startMinimized}
+                    onCheckedChange={(value) => patch({ StartMinimized: value })}
+                    disabled={!settings.autostart}
+                    aria-label="При автозапуске открывать свёрнутым в трей"
+                  />
                 </div>
-                <Switch checked={settings.startMinimized} onCheckedChange={(value) => patch({ StartMinimized: value })} />
               </div>
-            </div>
-          </Card>
+            </Card>
+          )}
 
           {/* Free models only */}
-          <Card>
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <h3 className="engrave text-[13px] font-medium text-[var(--text-2)]">Только бесплатные модели</h3>
-                <p className="text-[13px] text-[var(--muted)]">
-                  В списке останутся только DeepSeek V4.1 Flash и DeepSeek V4 — платные модели не появятся даже по ошибке.
-                </p>
+          {showFree && (
+            <Card>
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <h3 className="engrave text-[13px] font-medium text-[var(--text-2)]">Только бесплатные модели</h3>
+                  <p className="text-[13px] text-[var(--muted)]">
+                    В списке останутся только DeepSeek V4.1 Flash и DeepSeek V4 — платные модели не появятся даже по ошибке.
+                  </p>
+                </div>
+                <Switch
+                  checked={settings.freeOnly}
+                  onCheckedChange={(value) => patch({ FreeOnly: value })}
+                  aria-label="Только бесплатные модели"
+                />
               </div>
-              <Switch checked={settings.freeOnly} onCheckedChange={(value) => patch({ FreeOnly: value })} />
-            </div>
-          </Card>
+            </Card>
+          )}
 
           {/* Connection tuning */}
-          <Card>
-            <h3 className="engrave mb-4 text-[13px] font-medium text-[var(--text-2)]">Подключение</h3>
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <p className="font-medium text-[13px]">Порт локального прокси</p>
-                <p className="text-[13px] text-[var(--muted)]">
-                  От 1024 до 65000. Лимиты Token Harbor обновляются раз в неделю — ключ ждёт восстановления
-                  семь дней от момента исчерпания, эта настройка на них не влияет.
-                </p>
+          {showPort && (
+            <Card>
+              <h3 className="engrave mb-4 text-[13px] font-medium text-[var(--text-2)]">Подключение</h3>
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <p className="font-medium text-[13px]">Порт локального прокси</p>
+                  <p className="text-[13px] text-[var(--muted)]">
+                    От 1024 до 65000. При смене порт сразу перезапустится, а OpenCode получит новый адрес.
+                    Лимиты Token Harbor обновляются раз в неделю — ключ ждёт восстановления
+                    семь дней от момента исчерпания, эта настройка на них не влияет.
+                  </p>
+                </div>
+                <Input
+                  type="number"
+                  min={1024}
+                  max={65000}
+                  value={portInput}
+                  onChange={(e) => setPortInput(e.target.value)}
+                  onBlur={() => applyNumber('LocalPort', portInput, 1024, 65000)}
+                  className="w-28"
+                  aria-label="Порт локального прокси"
+                />
               </div>
-              <Input
-                type="number"
-                min={1024}
-                max={65000}
-                value={portInput}
-                onChange={(e) => setPortInput(e.target.value)}
-                onBlur={() => applyNumber('LocalPort', portInput, 1024, 65000)}
-                className="w-28"
-              />
-            </div>
-          </Card>
+            </Card>
+          )}
+
+          <div className="flex justify-end">
+            <Button variant="ghost" size="sm" onClick={() => handleResetSection('behavior')}>
+              <RotateCcw className="mr-2 size-3.5" strokeWidth={1.5} />
+              Сбросить раздел «Поведение»
+            </Button>
+          </div>
         </TabsContent>
 
         {/* Advanced Tab */}
         <TabsContent value="advanced" className="space-y-6">
+          {!anyAdvanced && (
+            <Card>
+              <div className="flex items-center justify-between gap-4">
+                <p className="text-[13px] text-[var(--muted)]">В разделе «Ещё» ничего не найдено.</p>
+                <Button variant="outline" size="sm" onClick={() => setQuery('')}>Сбросить поиск</Button>
+              </div>
+            </Card>
+          )}
+
+          {showDiag && (
           <Card>
             <h3 className="engrave mb-4 text-[13px] font-medium text-[var(--text-2)]">Диагностика</h3>
             <p className="mb-4 text-[13px] text-[var(--muted)]">Версия, служба пула, доступность сервера подключения и последние события — чтобы понять «почему не работает» за один экран.</p>
@@ -387,7 +630,9 @@ export function SettingsView() {
               ))}
             </div>
           </Card>
+          )}
 
+          {showFiles && (
           <Card>
             <h3 className="engrave mb-4 text-[13px] font-medium text-[var(--text-2)]">Файлы приложения</h3>
             <p className="mb-4 text-[13px] text-[var(--muted)]">Настройки и конфигурация OpenCode лежат в папке данных. Их можно открыть напрямую.</p>
@@ -400,7 +645,9 @@ export function SettingsView() {
               </Button>
             </div>
           </Card>
+          )}
 
+          {showMaint && (
           <Card>
             <h3 className="engrave mb-4 text-[13px] font-medium text-[var(--text-2)]">Обслуживание</h3>
             <p className="mb-4 text-[13px] text-[var(--muted)]">Сброс обнуляет сегодняшние счётчики и историю по дням — график на главной начнётся заново. Ключи и настройки не затрагиваются.</p>
@@ -408,6 +655,9 @@ export function SettingsView() {
               Сбросить счётчики статистики
             </Button>
           </Card>
+          )}
+
+          {showKeys && (
           <Card>
             <h3 className="engrave mb-4 text-[13px] font-medium text-[var(--text-2)]">Ключи и отчёт</h3>
             <p className="mb-4 text-[13px] text-[var(--muted)]">
@@ -438,6 +688,7 @@ export function SettingsView() {
               </Button>
             </div>
           </Card>
+          )}
         </TabsContent>
       </Tabs>
     </div>

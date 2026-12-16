@@ -110,6 +110,7 @@ pub struct AppSettings {
     pub window_maximized: bool,
     pub local_port: i32,
     pub pool_reset_utc: Option<String>,
+    pub update_channel: String,
 }
 
 impl Default for AppSettings {
@@ -153,6 +154,7 @@ impl Default for AppSettings {
             window_maximized: false,
             local_port: 8477,
             pool_reset_utc: None,
+            update_channel: "stable".into(),
         }
     }
 }
@@ -168,15 +170,23 @@ impl AppSettings {
         let mut settings = match Self::read_settings(path) {
             Some(settings) => settings,
             None => {
-                // A broken main file must not silently reset everything: fall back to the last
-                // good save and heal the main file from it.
+                // A broken main file must not silently reset everything: fall back to the
+                // recovery copy first, then to the previous save, and heal the main file.
+                let dir = path.parent().unwrap_or_else(|| Path::new("."));
+                let recovery = recovery_path(dir);
                 let bak = path.with_extension("json.bak");
-                match Self::read_settings(&bak) {
+                match Self::read_settings(&recovery) {
                     Some(settings) => {
-                        let _ = std::fs::copy(&bak, path);
+                        let _ = std::fs::copy(&recovery, path);
                         settings
                     }
-                    None => AppSettings::default(),
+                    None => match Self::read_settings(&bak) {
+                        Some(settings) => {
+                            let _ = std::fs::copy(&bak, path);
+                            settings
+                        }
+                        None => AppSettings::default(),
+                    },
                 }
             }
         };
@@ -231,7 +241,12 @@ impl AppSettings {
             let bak = path.with_extension("json.bak");
             let _ = std::fs::copy(path, &bak);
         }
-        std::fs::rename(&tmp, path).map_err(|e| e.to_string())
+        std::fs::rename(&tmp, path).map_err(|e| e.to_string())?;
+        // Last known good copy and one dated copy per day (14 days kept).
+        let dir = app_dir;
+        let _ = std::fs::copy(path, recovery_path(dir));
+        daily_backup(dir, path);
+        Ok(())
     }
 
     /// Runtime pool token, created on first use (`thk_pool_` + 24 hex, like WPF).
@@ -340,6 +355,9 @@ pub struct SettingsView {
     pub access_key_set: bool,
     pub active_base_url: String,
     pub upstream: String,
+    pub update_channel: String,
+    pub first_run_done: bool,
+    pub intro_seen: bool,
 }
 
 impl From<&AppSettings> for SettingsView {
@@ -368,12 +386,55 @@ impl From<&AppSettings> for SettingsView {
             access_key_set: !s.access_key.trim().is_empty(),
             active_base_url: s.active_base_url(),
             upstream: s.upstream.clone(),
+            update_channel: if s.update_channel == "preview" { "preview".into() } else { "stable".into() },
+            first_run_done: s.first_run_done,
+            intro_seen: s.intro_seen,
         }
     }
 }
 
 pub fn settings_path(app_dir: &Path) -> PathBuf {
     app_dir.join(SETTINGS_FILE)
+}
+
+pub fn recovery_path(app_dir: &Path) -> PathBuf {
+    app_dir.join("settings.recovery.json")
+}
+
+pub fn backups_dir(app_dir: &Path) -> PathBuf {
+    app_dir.join("backups")
+}
+
+/// One copy per local day, never overwritten, pruned to the newest 14 files.
+fn daily_backup(app_dir: &Path, source: &Path) {
+    let dir = backups_dir(app_dir);
+    if std::fs::create_dir_all(&dir).is_err() {
+        return;
+    }
+    let stamp = chrono::Local::now().format("%Y-%m-%d");
+    let target = dir.join(format!("settings-{stamp}.json"));
+    if !target.exists() {
+        let _ = std::fs::copy(source, &target);
+    }
+    let mut days: Vec<PathBuf> = std::fs::read_dir(&dir)
+        .map(|entries| {
+            entries
+                .flatten()
+                .map(|entry| entry.path())
+                .filter(|path| {
+                    path.file_name()
+                        .and_then(|name| name.to_str())
+                        .map(|name| name.starts_with("settings-") && name.ends_with(".json"))
+                        .unwrap_or(false)
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    days.sort();
+    while days.len() > 14 {
+        let oldest = days.remove(0);
+        let _ = std::fs::remove_file(oldest);
+    }
 }
 
 #[cfg(test)]
@@ -445,12 +506,74 @@ mod tests {
         let path = settings_path(&dir);
         std::fs::write(&path, "{ broken").unwrap();
         let loaded = AppSettings::load(&path);
-        assert_eq!(loaded.access_label, "первая");
+        // The recovery copy holds the newest good save, the .bak one the save before it.
+        assert_eq!(loaded.access_label, "вторая");
         assert_eq!(loaded.keys.len(), 1);
         // Saving after recovery must keep the backup readable, not overwrite it with junk.
         loaded.save(&dir).unwrap();
         let healed = AppSettings::load(&path);
-        assert_eq!(healed.access_label, "первая");
+        assert_eq!(healed.access_label, "вторая");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn corrupt_main_falls_back_to_recovery_copy() {
+        let dir = temp_dir("recovery");
+        sample("первая").save(&dir).unwrap();
+        sample("последняя").save(&dir).unwrap();
+        let path = settings_path(&dir);
+        std::fs::write(&path, "{ broken").unwrap();
+        let loaded = AppSettings::load(&path);
+        assert_eq!(loaded.access_label, "последняя");
+        assert!(recovery_path(&dir).exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn save_creates_daily_backup() {
+        let dir = temp_dir("daily");
+        sample("суточная").save(&dir).unwrap();
+        let stamp = chrono::Local::now().format("%Y-%m-%d");
+        let daily = backups_dir(&dir).join(format!("settings-{stamp}.json"));
+        assert!(daily.exists());
+        let loaded = AppSettings::load(&daily);
+        assert_eq!(loaded.access_label, "суточная");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn apply_patch_keeps_secrets_intact() {
+        let mut settings = sample("Секреты");
+        settings.proxy_token = "thk_pool_deadbeef".into();
+        settings.proxy_secret = "relay-secret".into();
+        settings.proxy_base = "https://relay.example".into();
+        let patch = serde_json::json!({
+            "AccessLabel": "Новое имя",
+            "Keys": [],
+            "ProxyToken": "hacked",
+            "ProxySecret": "",
+            "ProxyBase": "",
+            "AccessKey": "",
+            "CompactMode": true,
+            "UpdateChannel": "preview"
+        });
+        settings.apply_patch(&patch).unwrap();
+        assert_eq!(settings.access_label, "Новое имя");
+        assert_eq!(settings.keys.len(), 1);
+        assert_eq!(settings.proxy_token, "thk_pool_deadbeef");
+        assert_eq!(settings.proxy_secret, "relay-secret");
+        assert_eq!(settings.proxy_base, "https://relay.example");
+        assert_eq!(settings.access_key, "thk_access_test");
+        assert!(settings.compact_mode);
+        assert_eq!(settings.update_channel, "preview");
+    }
+
+    #[test]
+    fn settings_view_hides_secrets() {
+        let settings = sample("Вид");
+        let text = serde_json::to_string(&SettingsView::from(&settings)).unwrap();
+        assert!(!text.contains("sk-test-secret"));
+        assert!(!text.contains("thk_access_test"));
+        assert!(text.contains("\"updateChannel\":\"stable\""));
     }
 }

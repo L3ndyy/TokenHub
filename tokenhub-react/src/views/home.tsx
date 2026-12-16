@@ -6,6 +6,8 @@ import { cn } from '@/lib/utils';
 import { Play, Zap, Activity, Clock } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Tooltip } from '@/components/ui/tooltip';
+import { RowsSkeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/components/ui/toaster';
 import {
   applyOpenCodeConfig,
@@ -345,9 +347,11 @@ export function HomeView(_props: { onNavigate?: (id: string) => void }) {
                   : 'Она больше не нужна: файлы и ярлыки можно убрать.'}{' '}
                 Ключи, настройки и память останутся на месте.
               </p>
-              <p className="mono mt-1 truncate text-xs text-[var(--muted)]" title={legacy.path}>
-                {legacy.path}
-              </p>
+              <Tooltip label={legacy.path} side="top">
+                <p className="mono mt-1 max-w-full truncate text-xs text-[var(--muted)]">
+                  {legacy.path}
+                </p>
+              </Tooltip>
             </div>
             <Button
               variant="outline"
@@ -388,7 +392,8 @@ export function HomeView(_props: { onNavigate?: (id: string) => void }) {
       {/* Statistics */}
       <Card>
         <h3 className="engrave mb-5 text-[12px] font-medium text-[var(--muted)]">Статистика</h3>
-
+        {loading && !usage && !proxy && <RowsSkeleton rows={3} />}
+        {!(loading && !usage && !proxy) && (<>
         {/* Hero: money saved this week, with the week-over-week delta. */}
         <div>
           <p className="mono text-[34px] font-medium leading-none tabular-nums">
@@ -535,6 +540,7 @@ export function HomeView(_props: { onNavigate?: (id: string) => void }) {
             )}
           </div>
         </div>
+        </>)}
       </Card>
     </div>
   );

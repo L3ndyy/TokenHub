@@ -27,9 +27,9 @@ fn main() {
 
     let exe = std::env::current_exe().expect("exe path");
     println!("autostart before: {}", tokenhub::autostart::enabled());
-    let _ = tokenhub::autostart::apply(true, &exe);
+    let _ = tokenhub::autostart::apply(true, false, &exe);
     println!("autostart after enable: {}", tokenhub::autostart::enabled());
-    let _ = tokenhub::autostart::apply(false, &exe);
+    let _ = tokenhub::autostart::apply(false, false, &exe);
     println!("autostart after disable: {}", tokenhub::autostart::enabled());
 
     // Weekly limits: a quota error must park the key for seven days, and a second check must

@@ -28,6 +28,9 @@ const JSON_CAP: usize = 4 * 1024 * 1024;
 pub struct Pool {
     pub running: bool,
     pub port: u16,
+    /// The port the user asked for; `port_busy` means it was taken and `port` is a neighbour.
+    pub preferred_port: u16,
+    pub port_busy: bool,
     pub requests: u64,
     pub failovers: u64,
     pub last_error: String,
@@ -53,6 +56,8 @@ impl Pool {
         Self {
             running: false,
             port: port as u16,
+            preferred_port: port as u16,
+            port_busy: false,
             requests: 0,
             failovers: 0,
             last_error: String::new(),
@@ -126,6 +131,8 @@ pub struct KeyStatus {
 pub struct ProxyStatus {
     pub running: bool,
     pub port: u16,
+    pub preferred_port: u16,
+    pub port_busy: bool,
     pub use_pool: bool,
     pub auto_failover: bool,
     pub key_strategy: String,
@@ -179,6 +186,8 @@ pub fn status_of(app: &SharedApp) -> ProxyStatus {
     ProxyStatus {
         running: pool.running,
         port: pool.port,
+        preferred_port: pool.preferred_port,
+        port_busy: pool.port_busy,
         use_pool: settings.use_pool,
         auto_failover: settings.auto_failover,
         key_strategy: settings.key_strategy.clone(),
@@ -250,7 +259,24 @@ pub async fn start(app: SharedApp, fixed_port: Option<i32>) -> Result<u16, Strin
             let mut pool = app.pool.write().unwrap();
             pool.running = true;
             pool.port = port;
+            pool.preferred_port = preferred as u16;
+            pool.port_busy = port != preferred as u16;
             pool.last_error.clear();
+        }
+        if port != preferred as u16 {
+            crate::logs::info(
+                &app.dir,
+                "proxy::start",
+                &format!("порт {preferred} занят — прокси слушает {port}"),
+            );
+            // OpenCode must follow the port that actually answered, otherwise it would keep
+            // talking to whatever else sits on the preferred one.
+            if app.settings.read().unwrap().use_pool {
+                match crate::sync_opencode(&app) {
+                    Ok(path) => crate::logs::info(&app.dir, "proxy::start", &format!("opencode.json обновлён: {path}")),
+                    Err(err) => crate::logs::error(&app.dir, "proxy::start", &format!("opencode.json не обновлён: {err}")),
+                }
+            }
         }
         if fixed_port.is_none() {
             // The port is only pinned when the preference was invalid; a busy port falls back
@@ -267,7 +293,9 @@ pub async fn start(app: SharedApp, fixed_port: Option<i32>) -> Result<u16, Strin
         }
         return Ok(port);
     }
-    Err(format!("Не удалось занять порт {preferred}…{}", preferred + attempts - 1))
+    let message = format!("Не удалось занять порт {preferred}…{}", preferred + attempts - 1);
+    crate::logs::error(&app.dir, "proxy::start", &message);
+    Err(message)
 }
 
 pub fn stop(app: &SharedApp) {
@@ -278,6 +306,7 @@ pub fn stop(app: &SharedApp) {
     }
     let mut pool = app.pool.write().unwrap();
     pool.running = false;
+    pool.port_busy = false;
     pool.save_stats(&app.dir);
     pool.save_usage(&app.dir);
 }
@@ -413,12 +442,42 @@ async fn handle(State(app): State<SharedApp>, request: Request) -> Response {
     let query = parts.uri.query().map(|q| format!("?{q}")).unwrap_or_default();
     let headers = parts.headers.clone();
 
-    if !is_local(&headers) || !authorized(&app, &headers, &method, &path) {
+    if !is_local(&headers) {
         return error_json(
             StatusCode::FORBIDDEN,
             "forbidden",
             "Запрос отклонён локальным прокси TokenHub.",
         );
+    }
+    if !authorized(&app, &headers, &method, &path) {
+        // Wrong keys are counted: twenty misses in ten seconds throttle the caller instead
+        // of letting it hammer the endpoint forever.
+        if headers.get("authorization").is_some() {
+            let limited = {
+                let mut guard = app.auth_failures.lock().unwrap();
+                if guard.0.elapsed() > Duration::from_secs(10) {
+                    *guard = (Instant::now(), 0);
+                }
+                guard.1 = guard.1.saturating_add(1);
+                guard.1 > 20
+            };
+            if limited {
+                return error_json(
+                    StatusCode::TOO_MANY_REQUESTS,
+                    "too_many_attempts",
+                    "Слишком много неверных ключей. Подождите несколько секунд.",
+                );
+            }
+        }
+        return error_json(
+            StatusCode::FORBIDDEN,
+            "forbidden",
+            "Запрос отклонён локальным прокси TokenHub.",
+        );
+    }
+    if headers.get("authorization").is_some() {
+        let mut guard = app.auth_failures.lock().unwrap();
+        guard.1 = 0;
     }
     if path == "/status" || path == "/__status" || path == "/nvidia/status" {
         return axum::Json(status_of(&app)).into_response();

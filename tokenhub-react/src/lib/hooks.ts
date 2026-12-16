@@ -219,6 +219,8 @@ export async function refreshProxyStatus(): Promise<void> {
     const payload = JSON.stringify({
       running: data.running,
       port: data.port,
+      preferredPort: data.preferredPort,
+      portBusy: data.portBusy,
       activeKeyId: data.activeKeyId,
       requests: data.requests,
       failovers: data.failovers,
