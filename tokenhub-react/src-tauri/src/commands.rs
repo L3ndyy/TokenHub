@@ -41,7 +41,14 @@ pub fn update_settings(app: State<'_, SharedApp>, updates: Value) -> Result<Sett
     // The registry is the real switch; the settings flag alone does nothing.
     if let Some(enabled) = autostart {
         if let Ok(exe) = std::env::current_exe() {
-            let _ = crate::autostart::apply(enabled, &exe);
+            let minimized = app.settings.read().unwrap().start_minimized;
+            let _ = crate::autostart::apply(enabled, minimized, &exe);
+        }
+    } else if updates.get("StartMinimized").is_some() && crate::autostart::enabled() {
+        // Autostart is on: its Run entry carries `--minimized` only while the switch is on.
+        if let Ok(exe) = std::env::current_exe() {
+            let minimized = app.settings.read().unwrap().start_minimized;
+            let _ = crate::autostart::apply(true, minimized, &exe);
         }
     }
     Ok(SettingsView::from(&*app.settings.read().unwrap()))

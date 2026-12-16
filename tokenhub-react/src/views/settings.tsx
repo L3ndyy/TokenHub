@@ -306,8 +306,8 @@ export function SettingsView() {
               </div>
               <div className="flex items-center justify-between gap-4">
                 <div>
-                  <p className="font-medium text-[13px]">Запускать свёрнутым в трей</p>
-                  <p className="text-[13px] text-[var(--muted)]">Окно не появится — сразу заработает только значок у часов</p>
+                  <p className="font-medium text-[13px]">При автозапуске открывать свёрнутым в трей</p>
+                  <p className="text-[13px] text-[var(--muted)]">При входе в Windows окно не появится — сразу заработает только значок у часов. При ручном запуске окно открывается как обычно</p>
                 </div>
                 <Switch checked={settings.startMinimized} onCheckedChange={(value) => patch({ StartMinimized: value })} />
               </div>

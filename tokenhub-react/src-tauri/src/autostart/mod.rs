@@ -7,10 +7,15 @@ use std::process::Command;
 const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
 const VALUE_NAME: &str = "TokenHub";
 
-/// Writes or removes the Run entry. `--minimized` makes the app come up in the tray.
-pub fn apply(enabled: bool, exe: &Path) -> Result<(), String> {
+/// Writes or removes the Run entry. `--minimized` (only when the user asked for it) makes the
+/// app come up in the tray at logon; a manual launch never sees that flag.
+pub fn apply(enabled: bool, minimized: bool, exe: &Path) -> Result<(), String> {
     if enabled {
-        let value = format!("\"{}\" --minimized", exe.display());
+        let value = if minimized {
+            format!("\"{}\" --minimized", exe.display())
+        } else {
+            format!("\"{}\"", exe.display())
+        };
         let output = hidden(Command::new("reg"))
             .args(["add", RUN_KEY, "/v", VALUE_NAME, "/t", "REG_SZ", "/d", &value, "/f"])
             .output()
