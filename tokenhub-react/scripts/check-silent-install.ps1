@@ -1,25 +1,53 @@
+param(
+  [string]$Setup = ''
+)
 $ErrorActionPreference = 'Stop'
+
+$project = Split-Path -Parent $PSScriptRoot
+if (-not $Setup) {
+  $Setup = (Get-ChildItem (Join-Path $project 'src-tauri\target\release\bundle\nsis\TokenHub_*_x64-setup.exe') |
+    Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName
+}
+if (-not $Setup -or -not (Test-Path $Setup)) { throw 'Setup executable not found' }
+
 $exe = Join-Path $env:LOCALAPPDATA 'TokenHub\tokenhub.exe'
 $uninst = Join-Path $env:LOCALAPPDATA 'TokenHub\uninstall.exe'
-$setup = Join-Path (Get-Location).Path 'tokenhub-react\src-tauri\target\release\bundle\nsis\TokenHub_1.14.3_x64-setup.exe'
+$expected = if ((Split-Path -Leaf $Setup) -match '^TokenHub_(.+)_x64-setup\.exe$') { $Matches[1] } else { $null }
+"setup: $Setup"
+"expected version: $expected"
 
-$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
-$p = Start-Process -FilePath $exe -PassThru
-"started pid=$($p.Id)"
-Start-Sleep -Seconds 14
+$platform = @(Get-CimInstance Win32_Process -Filter "Name='tokenhub.exe'" |
+  Where-Object { $_.CommandLine -notlike '*mcp-memory*' })
+if ($platform.Count -eq 0) {
+  $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
+  $started = Start-Process -FilePath $exe -PassThru
+  "started app pid=$($started.Id)"
+  Start-Sleep -Seconds 14
+  $platform = @(Get-CimInstance Win32_Process -Filter "Name='tokenhub.exe'" |
+    Where-Object { $_.CommandLine -notlike '*mcp-memory*' })
+}
+$beforeVersion = (Get-Item $exe).VersionInfo.ProductVersion
+$beforeUninstall = (Get-Item $uninst).LastWriteTime
+"running before install: $($platform.Count)  version: $beforeVersion  uninstall: $beforeUninstall"
 
-$running = @(Get-CimInstance Win32_Process -Filter "Name='tokenhub.exe'" | Where-Object { $_.CommandLine -notlike '*mcp-memory*' })
-"running before install: $($running.Count)"
-$before = (Get-Item $uninst).LastWriteTime
-"uninstall.exe before: $before"
-
-$r = Start-Process -FilePath $setup -ArgumentList '/S' -PassThru -Wait
+$r = Start-Process -FilePath $Setup -ArgumentList '/S' -PassThru -Wait
 "install exit=$($r.ExitCode)"
-Start-Sleep -Seconds 4
+Start-Sleep -Seconds 3
 
-$after = (Get-Item $uninst).LastWriteTime
-"uninstall.exe after:  $after"
-"installer really ran: $($before -ne $after)"
-"installed version:    $((Get-Item $exe).VersionInfo.ProductVersion)"
-$still = @(Get-CimInstance Win32_Process -Filter "Name='tokenhub.exe'" | Where-Object { $_.CommandLine -notlike '*mcp-memory*' })
-"app processes left:   $($still.Count)"
+$afterVersion = (Get-Item $exe).VersionInfo.ProductVersion
+$afterUninstall = (Get-Item $uninst).LastWriteTime
+"installed version:    $afterVersion"
+"uninstaller updated:  $($beforeUninstall -ne $afterUninstall)"
+
+$checks = @(
+  @{ name = 'exit code 0'; ok = ($r.ExitCode -eq 0) },
+  @{ name = 'installer really ran'; ok = ($beforeUninstall -ne $afterUninstall) },
+  @{ name = 'version changed to expected'; ok = (-not $expected) -or ($afterVersion -eq $expected) }
+)
+$failed = $false
+foreach ($check in $checks) {
+  "  [$($check.ok)] $($check.name)"
+  if (-not $check.ok) { $failed = $true }
+}
+
+if ($failed) { exit 1 }

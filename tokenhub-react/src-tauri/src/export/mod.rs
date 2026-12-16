@@ -99,7 +99,7 @@ pub fn import_keys(app: &SharedApp, path: &str) -> Result<usize, String> {
         }
     }
     let snapshot = app.settings.read().unwrap().clone();
-    snapshot.save(&app.dir)?;
+    app.save_settings(&snapshot)?;
     Ok(added)
 }
 

@@ -158,11 +158,28 @@ impl Default for AppSettings {
 }
 
 impl AppSettings {
+    /// Reads one settings file, ignoring a UTF-8 BOM and returning None on any parse error.
+    fn read_settings(path: &Path) -> Option<AppSettings> {
+        let raw = std::fs::read_to_string(path).ok()?;
+        serde_json::from_str(raw.trim_start_matches('\u{feff}')).ok()
+    }
+
     pub fn load(path: &Path) -> Self {
-        let mut settings: AppSettings = std::fs::read_to_string(path)
-            .ok()
-            .and_then(|raw| serde_json::from_str(&raw).ok())
-            .unwrap_or_default();
+        let mut settings = match Self::read_settings(path) {
+            Some(settings) => settings,
+            None => {
+                // A broken main file must not silently reset everything: fall back to the last
+                // good save and heal the main file from it.
+                let bak = path.with_extension("json.bak");
+                match Self::read_settings(&bak) {
+                    Some(settings) => {
+                        let _ = std::fs::copy(&bak, path);
+                        settings
+                    }
+                    None => AppSettings::default(),
+                }
+            }
+        };
         settings.decrypt();
         settings
     }
@@ -209,7 +226,8 @@ impl AppSettings {
         let tmp = path.with_extension("json.tmp");
         let text = serde_json::to_string_pretty(&self.clone().encrypted()).map_err(|e| e.to_string())?;
         std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
-        if path.exists() {
+        // Never replace a good backup with a corrupt primary file.
+        if path.exists() && Self::read_settings(path).is_some() {
             let bak = path.with_extension("json.bak");
             let _ = std::fs::copy(path, &bak);
         }
@@ -356,4 +374,83 @@ impl From<&AppSettings> for SettingsView {
 
 pub fn settings_path(app_dir: &Path) -> PathBuf {
     app_dir.join(SETTINGS_FILE)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "tokenhub-settings-test-{}-{}-{}",
+            name,
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn sample(label: &str) -> AppSettings {
+        let mut settings = AppSettings::default();
+        settings.access_key = "thk_access_test".into();
+        settings.access_label = label.into();
+        settings.keys.push(ApiKeyEntry {
+            id: "k1".into(),
+            provider: "tokenharbor".into(),
+            key: "sk-test-secret".into(),
+            label: "Ключ".into(),
+            enabled: true,
+            ..Default::default()
+        });
+        settings
+    }
+
+    #[test]
+    fn save_round_trips_inside_the_app_dir() {
+        let dir = temp_dir("roundtrip");
+        sample("Проверка").save(&dir).unwrap();
+        assert!(settings_path(&dir).exists());
+        let loaded = AppSettings::load(&settings_path(&dir));
+        assert_eq!(loaded.access_key, "thk_access_test");
+        assert_eq!(loaded.access_label, "Проверка");
+        assert_eq!(loaded.keys.len(), 1);
+        assert_eq!(loaded.keys[0].key, "sk-test-secret");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn load_ignores_utf8_bom() {
+        let dir = temp_dir("bom");
+        sample("С BOM").save(&dir).unwrap();
+        let path = settings_path(&dir);
+        let mut bytes = vec![0xEF, 0xBB, 0xBF];
+        bytes.extend(std::fs::read(&path).unwrap());
+        std::fs::write(&path, bytes).unwrap();
+        let loaded = AppSettings::load(&path);
+        assert_eq!(loaded.access_label, "С BOM");
+        assert_eq!(loaded.keys.len(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn corrupt_main_falls_back_to_backup() {
+        let dir = temp_dir("backup");
+        sample("первая").save(&dir).unwrap();
+        sample("вторая").save(&dir).unwrap();
+        let path = settings_path(&dir);
+        std::fs::write(&path, "{ broken").unwrap();
+        let loaded = AppSettings::load(&path);
+        assert_eq!(loaded.access_label, "первая");
+        assert_eq!(loaded.keys.len(), 1);
+        // Saving after recovery must keep the backup readable, not overwrite it with junk.
+        loaded.save(&dir).unwrap();
+        let healed = AppSettings::load(&path);
+        assert_eq!(healed.access_label, "первая");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

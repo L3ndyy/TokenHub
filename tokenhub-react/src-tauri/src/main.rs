@@ -100,6 +100,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             // Settings & app info
             commands::get_settings,
+            commands::get_settings_error,
             commands::update_settings,
             commands::get_app_info,
             commands::get_usage,

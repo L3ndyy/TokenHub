@@ -13,7 +13,7 @@ use tauri::State;
 
 fn persist(app: &SharedApp) {
     let snapshot = app.settings.read().unwrap().clone();
-    let _ = snapshot.save(&app.dir);
+    let _ = app.save_settings(&snapshot);
 }
 
 /* --------------------------------- settings -------------------------------- */
@@ -21,6 +21,12 @@ fn persist(app: &SharedApp) {
 #[tauri::command]
 pub fn get_settings(app: State<'_, SharedApp>) -> SettingsView {
     SettingsView::from(&*app.settings.read().unwrap())
+}
+
+/// None after a successful save; the last write error otherwise.
+#[tauri::command]
+pub fn get_settings_error(app: State<'_, SharedApp>) -> Option<String> {
+    app.save_error.lock().unwrap().clone()
 }
 
 #[tauri::command]
@@ -359,7 +365,10 @@ pub async fn panel_activate(app: State<'_, SharedApp>, access_key: String) -> Re
             }
             // A key that cannot be written to disk would silently disappear on the next start,
             // so say so instead of reporting a successful activation.
-            let saved = app.settings.read().unwrap().clone().save(&app.dir);
+            let saved = {
+                let snapshot = app.settings.read().unwrap().clone();
+                app.save_settings(&snapshot)
+            };
             if let Err(err) = saved {
                 return Ok(ActivateResult {
                     ok: false,

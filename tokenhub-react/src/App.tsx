@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { AppLayout } from '@/components/layout/app-layout';
 import { HomeView } from '@/views/home';
 import { ProfileView } from '@/views/profile';
@@ -11,7 +11,9 @@ import { NetworkView } from '@/views/network';
 import { LaunchView } from '@/views/launch';
 import { SettingsView } from '@/views/settings';
 import { ToastProvider } from '@/components/ui/toaster';
+import { CloudMark } from '@/components/ui/cloud-mark';
 import { ActivationGate } from '@/components/activation-gate';
+import { SaveErrorWatcher } from '@/components/save-error-watcher';
 import { applyAccent, isTauri } from '@/lib/api';
 import { usePanel, useSettings } from '@/lib/hooks';
 
@@ -37,9 +39,12 @@ export function App() {
   const [mounted, setMounted] = useState(false);
   const settingsState = useSettings();
   const panelState = usePanel();
-  // Until the answer arrives the app is shown: a spinner that flashes a blocking screen would be
-  // worse than a moment of the normal UI.
-  const locked = panelState.data ? !panelState.data.accessKeySet : false;
+  // Until get_panel answers, show neither the app nor the key screen: a flash of either is wrong.
+  const tauri = isTauri();
+  const deciding = tauri && panelState.data === null && !panelState.error;
+  const locked = tauri && !deciding && (panelState.data ? !panelState.data.accessKeySet : true);
+  const lockedRef = useRef(locked);
+  lockedRef.current = locked;
 
   useEffect(() => {
     applyAccent(settingsState.data?.accent);
@@ -60,6 +65,8 @@ export function App() {
     void import('@tauri-apps/api/event')
       .then(({ listen }) =>
         listen<string>('navigate', (event) => {
+          // While no key is entered the gate owns the window: tray navigation is ignored.
+          if (lockedRef.current) return;
           if (event.payload in VIEWS) setCurrentView(event.payload as ViewId);
         })
       )
@@ -74,6 +81,7 @@ export function App() {
     const onKey = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'r') {
         event.preventDefault();
+        if (lockedRef.current) return;
         window.location.reload();
       }
     };
@@ -85,10 +93,10 @@ export function App() {
     localStorage.setItem('currentView', currentView);
   }, [currentView]);
 
-  if (!mounted) {
+  if (!mounted || deciding) {
     return (
-      <div className="min-h-screen bg-[var(--bg)] flex items-center justify-center">
-        <div className="w-10 h-10 border-3 border-[var(--accent)] border-t-transparent rounded-full animate-spin" />
+      <div className="flex min-h-screen items-center justify-center bg-[var(--bg)]">
+        <CloudMark className="h-10 w-auto opacity-50" />
       </div>
     );
   }
@@ -97,6 +105,7 @@ export function App() {
     return (
       <ToastProvider>
         <ActivationGate />
+        <SaveErrorWatcher />
       </ToastProvider>
     );
   }
@@ -105,6 +114,7 @@ export function App() {
 
   return (
     <ToastProvider>
+      <SaveErrorWatcher />
       {/* The layout lives outside the keyed view: switching tabs must not remount the
           sidebar or the header, or every switch re-runs their data fetches. */}
       <AppLayout currentView={currentView} onNavigate={(id: string) => setCurrentView(id as ViewId)}>
