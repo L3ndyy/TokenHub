@@ -357,7 +357,16 @@ pub async fn panel_activate(app: State<'_, SharedApp>, access_key: String) -> Re
                 settings.panel_blocked = false;
                 settings.access_since = Some(crate::now_iso());
             }
-            persist(&app);
+            // A key that cannot be written to disk would silently disappear on the next start,
+            // so say so instead of reporting a successful activation.
+            let saved = app.settings.read().unwrap().clone().save(&app.dir);
+            if let Err(err) = saved {
+                return Ok(ActivateResult {
+                    ok: false,
+                    label: String::new(),
+                    error: Some(format!("Ключ принят, но не сохранился на диск: {err}")),
+                });
+            }
             let snapshot = panel::sync(&handle).await;
             Ok(ActivateResult {
                 ok: true,

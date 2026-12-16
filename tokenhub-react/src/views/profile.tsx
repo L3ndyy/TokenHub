@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Calendar, Key, Shield, RefreshCw, LogOut } from 'lucide-react';
 import { useToast } from '@/components/ui/toaster';
 import { openPath, panelActivate, panelForget, isTauri, type PanelMessage } from '@/lib/api';
-import { useAppInfo, useKeys, usePanel, useSkills } from '@/lib/hooks';
+import { refreshAll, useAppInfo, useKeys, usePanel, useSkills } from '@/lib/hooks';
 import { pluralize, daysLeft, shortDate } from '@/lib/plural';
 
 const DAY_MS = 86_400_000;
@@ -112,8 +112,9 @@ export function ProfileView() {
 
   const error = panelState.error || info.error;
   const reloadAll = () => {
-    panelState.reload();
-    info.reload();
+    // Every screen reads the same panel data: refresh all of them, not just this one, or the
+    // header keeps showing «Не подключено» after a successful activation.
+    refreshAll();
   };
 
   const openBot = async () => {
