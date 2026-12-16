@@ -82,6 +82,9 @@ export interface SettingsView {
   accessKeySet: boolean;
   activeBaseUrl: string;
   upstream: string;
+  updateChannel: string;
+  firstRunDone: boolean;
+  introSeen: boolean;
 }
 
 /** PascalCase keys, exactly as they live in settings.json. Secrets are refused by the backend. */
@@ -102,6 +105,9 @@ export interface SettingsUpdates {
   NotifyMessages?: boolean;
   NotifyUpdates?: boolean;
   LocalPort?: number;
+  UpdateChannel?: string;
+  FirstRunDone?: boolean;
+  IntroSeen?: boolean;
 }
 
 export interface LegacyStatus {
@@ -176,6 +182,8 @@ export interface KeyStatus {
 export interface ProxyStatus {
   running: boolean;
   port: number;
+  preferredPort: number;
+  portBusy: boolean;
   usePool: boolean;
   autoFailover: boolean;
   keyStrategy: string;
@@ -257,7 +265,16 @@ export interface UpdateInfo {
   assetName: string | null;
   assetUrl: string | null;
   assetSize: number;
+  assetDigest: string | null;
   channel: string;
+}
+
+export interface UpdateProgress {
+  stage: 'download' | 'verify' | 'installing' | 'error' | string;
+  downloaded: number;
+  total: number;
+  percent: number;
+  message: string;
 }
 
 export const checkUpdates = () => call<UpdateInfo>('check_updates');
@@ -316,6 +333,7 @@ export const getEvents = () => call<AppEvent[]>('get_events');
 
 export const getProxyStatus = () => call<ProxyStatus>('get_proxy_status');
 export const startProxy = () => call<number>('start_proxy');
+export const restartProxy = () => call<ProxyStatus>('restart_proxy');
 export const stopProxy = () => call<ProxyStatus>('stop_proxy');
 export const checkProxy = () => call<CheckResult[]>('check_proxy');
 export const resetCooldowns = () => call<ProxyStatus>('reset_cooldowns');
@@ -391,6 +409,7 @@ export const importKeys = (path: string) => call<number>('import_keys', { path }
 /** Writes a readable diagnostics report into Documents and returns its path. */
 export const exportDiagnostics = () => call<string>('export_diagnostics');
 export const openTerminal = (path: string) => call<void>('open_terminal', { path });
+export const openUrl = (url: string) => call<void>('open_url', { url });
 export const openConfigFile = () => call<void>('open_config_file');
 
 /* ---------------------------------- skills --------------------------------- */

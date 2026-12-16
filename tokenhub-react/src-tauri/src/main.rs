@@ -81,6 +81,7 @@ fn main() {
     if second_instance_activates_first() {
         return;
     }
+    tokenhub::logs::install_panic_hook();
 
     tauri::Builder::default()
         .setup(|app| {
@@ -186,6 +187,7 @@ fn main() {
             // Proxy
             commands::get_proxy_status,
             commands::start_proxy,
+            commands::restart_proxy,
             commands::stop_proxy,
             commands::check_proxy,
             commands::reset_cooldowns,
@@ -214,6 +216,7 @@ fn main() {
             commands::open_path,
             commands::reveal_path,
             commands::open_terminal,
+            commands::open_url,
             commands::open_config_file,
             // Skills
             commands::list_skills,

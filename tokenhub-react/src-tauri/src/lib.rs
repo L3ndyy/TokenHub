@@ -3,6 +3,7 @@ pub mod commands;
 pub mod dpapi;
 pub mod export;
 pub mod legacy;
+pub mod logs;
 pub mod memory;
 pub mod opencode;
 pub mod panel;
@@ -29,6 +30,8 @@ pub struct App {
     pub skills_cache: Mutex<Option<(Vec<skills::SkillEntry>, std::time::Instant)>>,
     /// Last settings write failure, cleared by the next successful save; the UI polls it.
     pub save_error: Mutex<Option<String>>,
+    /// Failed authorization attempts on the local proxy: (window start, count).
+    pub auth_failures: Mutex<(std::time::Instant, u32)>,
     pub http: reqwest::Client,
 }
 
@@ -40,10 +43,40 @@ impl App {
         let mut slot = self.save_error.lock().unwrap();
         match &result {
             Ok(()) => *slot = None,
-            Err(err) => *slot = Some(err.clone()),
+            Err(err) => {
+                *slot = Some(err.clone());
+                logs::error(&self.dir, "settings::save", err);
+            }
         }
         result
     }
+}
+
+/// Writes the `tokenharbor` provider into `opencode.json` for the port the pool really
+/// listens on (the preferred one may be taken). Used by the apply command, port fallback
+/// and port changes in settings.
+pub fn sync_opencode(app: &SharedApp) -> Result<String, String> {
+    let (base, api_key, model) = {
+        let mut settings = app.settings.write().unwrap();
+        if settings.proxy_token.is_empty() {
+            settings.ensure_proxy_token();
+        }
+        let recorded_port = app.pool.read().unwrap().running.then(|| app.pool.read().unwrap().port);
+        let base = match recorded_port {
+            Some(port) if settings.use_pool => settings.local_base_url_port(port),
+            _ => settings.active_base_url(),
+        };
+        let api_key = if settings.use_pool { settings.proxy_token.clone() } else { settings.access_key.clone() };
+        (base, api_key, settings.default_model.clone())
+    };
+    let snapshot = app.settings.read().unwrap().clone();
+    app.save_settings(&snapshot)?;
+    let path = opencode::set_provider(&app.dir, &base, &api_key, &model)?;
+    if let Ok(exe) = std::env::current_exe() {
+        let guide = app.dir.join("memory-guide.md");
+        let _ = opencode::ensure_memory(&app.dir, &exe, &guide);
+    }
+    Ok(path.to_string_lossy().to_string())
 }
 
 pub type SharedApp = Arc<App>;
@@ -81,6 +114,7 @@ pub fn build_app() -> SharedApp {
         running_cache: Mutex::new(None),
         skills_cache: Mutex::new(None),
         save_error: Mutex::new(None),
+        auth_failures: Mutex::new((std::time::Instant::now(), 0)),
         http,
     })
 }
@@ -98,7 +132,9 @@ pub fn start_background(app: SharedApp) {
             let _ = app.save_settings(&snapshot);
         }
         if app.settings.read().unwrap().use_pool {
-            let _ = proxy::start(app.clone(), None).await;
+            if let Err(err) = proxy::start(app.clone(), None).await {
+                logs::error(&app.dir, "startup::proxy", &err);
+            }
         }
         let _ = panel::sync(&app).await;
 

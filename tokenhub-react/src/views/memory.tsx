@@ -5,6 +5,8 @@ import { cn } from '@/lib/utils';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Tooltip } from '@/components/ui/tooltip';
+import { RowsSkeleton } from '@/components/ui/skeleton';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Search, Plus, FileText, FolderOpen, Trash2, X, MoreHorizontal } from 'lucide-react';
 import { useToast } from '@/components/ui/toaster';
@@ -233,17 +235,18 @@ export function MemoryView() {
             Сохранить
           </Button>
           <div className="relative" ref={menuRef}>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => setMenuOpen((value) => !value)}
-              aria-label="Ещё"
-              title="Ещё"
-              aria-haspopup="menu"
-              aria-expanded={menuOpen}
-            >
-              <MoreHorizontal className="size-[18px]" strokeWidth={1.5} />
-            </Button>
+            <Tooltip label="Ещё действия">
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setMenuOpen((value) => !value)}
+                aria-label="Ещё действия"
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+              >
+                <MoreHorizontal className="size-[18px]" strokeWidth={1.5} />
+              </Button>
+            </Tooltip>
             {menuOpen && (
               <div role="menu" className="plate absolute left-0 top-full z-20 mt-1 w-52 rounded-lg p-1">
                 <button
@@ -338,7 +341,9 @@ export function MemoryView() {
                 <div className="min-w-0 flex-1">
                   <p className="font-medium">{note.text}</p>
                   <div className="mono mt-1 flex flex-wrap items-center gap-2 text-xs text-[var(--muted)]">
-                    <span title={note.scope || undefined}>{lastSegment(note.scope)}</span>
+                    <Tooltip label={note.scope || 'без проекта'} side="top">
+                      <span>{lastSegment(note.scope)}</span>
+                    </Tooltip>
                     <span>·</span>
                     <span className="tabular-nums">{dateLabel(note.at)}</span>
                     {note.tags.map((tag) => (
@@ -354,16 +359,25 @@ export function MemoryView() {
           })}
 
           {!loading && visible.length === 0 && (
-            <div className="py-8 text-center">
+            <div className="flex flex-col items-center gap-3 py-8 text-center">
               <p className="text-[13px] text-[var(--muted)]">{query || filtered ? 'Ничего не найдено' : 'Пока пусто — память наполнится сама'}</p>
+              {(query || filtered) && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setSearchInput('');
+                    setProjectFilter('all');
+                    setKindFilter('all');
+                  }}
+                >
+                  Сбросить поиск и фильтр
+                </Button>
+              )}
             </div>
           )}
 
-          {loading && list.length === 0 && (
-            <div className="py-8 text-center">
-              <p className="text-[13px] text-[var(--muted)]">Загрузка…</p>
-            </div>
-          )}
+          {loading && list.length === 0 && <RowsSkeleton rows={3} />}
         </div>
       </Card>
 

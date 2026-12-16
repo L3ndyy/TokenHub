@@ -362,3 +362,69 @@ a:hover { text-decoration: underline; }
   background: transparent;
   pointer-events: none;
 }
+
+/* Quiet loading skeleton: a slow neutral sweep, still under reduced motion. */
+.skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--bg-subtle) 0%,
+    var(--card-hover) 50%,
+    var(--bg-subtle) 100%
+  );
+  background-size: 200% 100%;
+  animation: skeletonPulse 1500ms linear infinite;
+}
+@keyframes skeletonPulse {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+/* First frame before the backend answers. */
+.boot-screen {
+  background-image: radial-gradient(
+    circle at 50% 38%,
+    color-mix(in srgb, var(--accent) 10%, transparent) 0%,
+    transparent 46%
+  );
+}
+.boot-mark {
+  animation: bootBob 2800ms var(--ease) infinite;
+}
+.boot-track {
+  background: var(--border);
+}
+.boot-bar {
+  animation: bootSlide 1300ms var(--ease) infinite;
+}
+@keyframes bootBob {
+  0%, 100% { transform: translateY(0); opacity: 1; }
+  50% { transform: translateY(-4px); opacity: 0.82; }
+}
+@keyframes bootSlide {
+  from { transform: translateX(-110%); }
+  to { transform: translateX(220%); }
+}
+
+/* Compact mode: tighter vertical rhythm and denser cards, same materials. */
+[data-compact="true"] .space-y-6 > :not([hidden]) ~ :not([hidden]) {
+  margin-top: 1rem;
+}
+[data-compact="true"] .plate.p-6 {
+  padding: 1rem 1.25rem;
+}
+[data-compact="true"] .plate.p-8 {
+  padding: 1.5rem;
+}
+[data-compact="true"] main {
+  padding-top: 1.25rem;
+  padding-bottom: 1.25rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton, .boot-mark, .boot-bar {
+    animation: none;
+  }
+  .skeleton {
+    background: var(--bg-subtle);
+  }
+}

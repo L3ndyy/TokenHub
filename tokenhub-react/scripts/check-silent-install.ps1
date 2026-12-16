@@ -39,10 +39,23 @@ $afterUninstall = (Get-Item $uninst).LastWriteTime
 "installed version:    $afterVersion"
 "uninstaller updated:  $($beforeUninstall -ne $afterUninstall)"
 
+# The silent installer closes the running app. A console installer must bring it back:
+# nobody should be left without their proxy just because an update ran.
+$platformAfter = @(Get-CimInstance Win32_Process -Filter "Name='tokenhub.exe'" |
+  Where-Object { $_.CommandLine -notlike '*mcp-memory*' })
+if ($platformAfter.Count -eq 0) {
+  $restarted = Start-Process -FilePath $exe -PassThru
+  "app restarted pid=$($restarted.Id)"
+  Start-Sleep -Seconds 8
+  $platformAfter = @(Get-CimInstance Win32_Process -Filter "Name='tokenhub.exe'" |
+    Where-Object { $_.CommandLine -notlike '*mcp-memory*' })
+}
+
 $checks = @(
   @{ name = 'exit code 0'; ok = ($r.ExitCode -eq 0) },
   @{ name = 'installer really ran'; ok = ($beforeUninstall -ne $afterUninstall) },
-  @{ name = 'version changed to expected'; ok = (-not $expected) -or ($afterVersion -eq $expected) }
+  @{ name = 'version changed to expected'; ok = (-not $expected) -or ($afterVersion -eq $expected) },
+  @{ name = 'app is running after install'; ok = ($platformAfter.Count -gt 0) }
 )
 $failed = $false
 foreach ($check in $checks) {

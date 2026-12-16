@@ -41,6 +41,24 @@ fn documents() -> PathBuf {
     dirs::document_dir().or_else(|| dirs::home_dir().map(|home| home.join("Documents"))).unwrap_or_else(|| PathBuf::from("."))
 }
 
+/// Encrypted envelope written by `export_keys`: the payload is DPAPI-protected, so the
+/// file is readable only by this Windows user on this machine. `import_keys` still reads
+/// the plain v1 bundle written by older builds.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct EncryptedBundle {
+    pub format: String,
+    pub version: i32,
+    pub protected: bool,
+    pub data: String,
+}
+
+impl Default for EncryptedBundle {
+    fn default() -> Self {
+        Self { format: "TokenHub-Keys-Protected".into(), version: 2, protected: true, data: String::new() }
+    }
+}
+
 /// Writes the bundle next to the user's documents and returns the file path.
 pub fn export_keys(app: &SharedApp) -> Result<String, String> {
     let settings = app.settings.read().unwrap().clone();
@@ -60,20 +78,51 @@ pub fn export_keys(app: &SharedApp) -> Result<String, String> {
             .collect(),
         profiles: settings.profiles.clone(),
     };
+    let plain = serde_json::to_string(&bundle).map_err(|e| e.to_string())?;
+    let sealed = crate::dpapi::protect(&plain);
+    if !sealed.starts_with("enc:v1:") {
+        crate::logs::error(&app.dir, "export_keys", "DPAPI не зашифровал резервную копию");
+        return Err("Не удалось зашифровать файл ключей средствами Windows.".into());
+    }
+    let envelope = EncryptedBundle { data: sealed, ..Default::default() };
     let stamp = chrono::Local::now().format("%Y%m%d-%H%M");
     let path = documents().join(format!("TokenHub-keys-{stamp}.json"));
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
-    let text = serde_json::to_string_pretty(&bundle).map_err(|e| e.to_string())?;
+    let text = serde_json::to_string_pretty(&envelope).map_err(|e| e.to_string())?;
     std::fs::write(&path, text).map_err(|e| format!("Не удалось записать файл: {e}"))?;
+    crate::logs::info(&app.dir, "export_keys", &format!("резервная копия ключей зашифрована: {}", path.display()));
     Ok(path.to_string_lossy().to_string())
 }
 
 /// Adds the keys from a bundle that are not in the pool yet. Returns how many were added.
 pub fn import_keys(app: &SharedApp, path: &str) -> Result<usize, String> {
     let raw = std::fs::read_to_string(path).map_err(|_| "Файл не найден или недоступен.".to_string())?;
-    let bundle: KeyBundle = serde_json::from_str(&raw).map_err(|_| "Это не файл резервных ключей TokenHub.".to_string())?;
+    let value: serde_json::Value =
+        serde_json::from_str(&raw).map_err(|_| "Это не файл резервных ключей TokenHub.".to_string())?;
+    // The encrypted envelope also deserializes as an empty KeyBundle (every field has a
+    // default), so the format marker must be checked before parsing the plain bundle.
+    let encrypted = value
+        .get("Format")
+        .and_then(|format| format.as_str())
+        .map(|format| format == "TokenHub-Keys-Protected")
+        .unwrap_or(false)
+        || value.get("Data").is_some();
+    let bundle: KeyBundle = if encrypted {
+        let envelope: EncryptedBundle = serde_json::from_value(value)
+            .map_err(|_| "Это не файл резервных ключей TokenHub.".to_string())?;
+        if envelope.format != "TokenHub-Keys-Protected" {
+            return Err("Это не файл резервных ключей TokenHub.".into());
+        }
+        let plain = crate::dpapi::unprotect(&envelope.data)
+            .ok_or("Файл ключей зашифрован для другого пользователя или компьютера.")?;
+        serde_json::from_str(&plain)
+            .map_err(|_| "Файл ключей повреждён или имеет неверный формат.".to_string())?
+    } else {
+        serde_json::from_value(value)
+            .map_err(|_| "Это не файл резервных ключей TokenHub.".to_string())?
+    };
     let mut added = 0usize;
     {
         let mut settings = app.settings.write().unwrap();
@@ -202,6 +251,16 @@ pub fn diagnostics(app: &SharedApp, latency: &[(String, u64, bool)]) -> Result<S
     report.push_str("\n--- последние события\n");
     for notice in pool_state.notices.iter().rev().take(40) {
         report.push_str(&format!("{notice}\n"));
+    }
+
+    let journal = crate::logs::tail(&app.dir, 40);
+    report.push_str("\n--- журнал ошибок\n");
+    if journal.is_empty() {
+        report.push_str("ошибок не записано\n");
+    } else {
+        for line in journal {
+            report.push_str(&format!("{line}\n"));
+        }
     }
 
     pool_state.stats_dirty = true;

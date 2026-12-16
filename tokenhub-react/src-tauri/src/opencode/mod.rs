@@ -297,6 +297,14 @@ pub fn reveal(path: &Path) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+pub fn open_url(url: &str) -> Result<(), String> {
+    let trimmed = url.trim();
+    if !(trimmed.starts_with("https://") || trimmed.starts_with("http://")) {
+        return Err("Ссылка должна начинаться с https://".into());
+    }
+    hidden(Command::new("cmd")).args(["/C", "start", "", trimmed]).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
 pub fn open_terminal(dir: &Path) -> Result<(), String> {
     std::fs::create_dir_all(dir).ok();
     // The terminal must be visible, so this one is spawned normally on purpose.

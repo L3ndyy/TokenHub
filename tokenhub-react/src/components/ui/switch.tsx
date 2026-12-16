@@ -9,6 +9,8 @@ interface SwitchProps {
   onCheckedChange: (checked: boolean) => void;
   disabled?: boolean;
   className?: string;
+  'aria-label'?: string;
+  title?: string;
 }
 
 export const Switch = forwardRef<HTMLButtonElement, SwitchProps>(
