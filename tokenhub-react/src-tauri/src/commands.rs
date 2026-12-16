@@ -63,7 +63,7 @@ pub async fn get_app_info(app: State<'_, SharedApp>) -> Result<AppInfo, String> 
     let settings = app.settings.read().unwrap();
     Ok(AppInfo {
         version: env!("CARGO_PKG_VERSION").to_string(),
-        app_name: "TokenHub Preview".to_string(),
+        app_name: "TokenHub".to_string(),
         data_dir: app.dir.to_string_lossy().to_string(),
         config_path: opencode::config_path().map(|p| p.to_string_lossy().to_string()),
         memory_file: memory::file_path(&app.dir).to_string_lossy().to_string(),

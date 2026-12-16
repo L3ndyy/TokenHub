@@ -285,7 +285,7 @@ export function HomeView(_props: { onNavigate?: (id: string) => void }) {
     <div className="space-y-6">
       <div>
         <h1 className="text-[22px] font-semibold engrave">Главная</h1>
-        <p className="text-[13px] text-[var(--muted)]">Состояние сервисов и быстрый запуск</p>
+        <p className="text-[13px] text-[var(--muted)]">Состояние сервисов и запуск OpenCode</p>
       </div>
 
       {error && (

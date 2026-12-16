@@ -78,7 +78,7 @@ export function LaunchView() {
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h1 className="text-[22px] font-semibold engrave">Быстрый запуск</h1>
+        <h1 className="text-[22px] font-semibold engrave">Запуск OpenCode</h1>
         <p className="text-[13px] text-[var(--muted)]">Открытие OpenCode, терминала и файлов</p>
       </div>
 

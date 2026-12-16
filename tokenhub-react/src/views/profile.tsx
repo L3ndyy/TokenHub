@@ -75,7 +75,7 @@ export function ProfileView() {
 
   const panel = panelState.data;
   const app = info.data;
-  const appName = (app as unknown as { appName?: string } | null)?.appName ?? 'TokenHub Preview';
+  const appName = (app as unknown as { appName?: string } | null)?.appName ?? 'TokenHub';
 
   const label = panel?.label?.trim() || 'Token Hub';
   const since = panel?.plan.createdAt ?? app?.accessSince ?? null;
@@ -162,13 +162,13 @@ export function ProfileView() {
   };
 
   const handleForget = async () => {
-    if (!window.confirm('Выйти из аккаунта? Ключ доступа будет удалён с этого компьютера.')) return;
+    if (!window.confirm('Отключить панель? Ключ доступа будет удалён с этого компьютера.')) return;
     try {
       await panelForget();
-      addToast({ title: 'Вы вышли из аккаунта', type: 'success' });
+      addToast({ title: 'Панель отключена', type: 'success' });
       reloadAll();
     } catch (err) {
-      addToast({ title: 'Не удалось выйти', description: (err as Error).message, type: 'error' });
+      addToast({ title: 'Не удалось отключить панель', description: (err as Error).message, type: 'error' });
     }
   };
 
@@ -290,7 +290,7 @@ export function ProfileView() {
           </Button>
           <Button variant="outline" onClick={handleForget} disabled={!active}>
             <LogOut className="mr-2 size-4" strokeWidth={1.5} />
-            Выйти из аккаунта
+            Отключить панель
           </Button>
         </div>
         {activateError && <p className="mt-3 text-[13px] text-[var(--danger)]">{activateError}</p>}

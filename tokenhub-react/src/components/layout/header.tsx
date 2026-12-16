@@ -76,13 +76,13 @@ export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, title, 
 
   const handleLogout = async () => {
     setOpenMenu(null);
-    if (!window.confirm('Выйти из аккаунта? Ключ доступа будет удалён с этого компьютера.')) return;
+    if (!window.confirm('Отключить панель? Ключ доступа будет удалён с этого компьютера.')) return;
     try {
       await panelForget();
-      addToast({ title: 'Вы вышли из аккаунта', type: 'success' });
+      addToast({ title: 'Панель отключена', type: 'success' });
       panelState.reload();
     } catch (err) {
-      addToast({ title: 'Не удалось выйти', description: (err as Error).message, type: 'error' });
+      addToast({ title: 'Не удалось отключить панель', description: (err as Error).message, type: 'error' });
     }
   };
 
@@ -242,7 +242,7 @@ export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, title, 
                 </button>
                 <button onClick={handleLogout} className="w-full flex items-center gap-3 px-3 py-2 text-sm text-[var(--text-2)] hover:bg-[var(--card-hover)] hover:text-[var(--text)] transition-colors">
                   <LogOut className="size-4" />
-                  Выйти
+                  Отключить панель
                 </button>
               </motion.div>
             )}

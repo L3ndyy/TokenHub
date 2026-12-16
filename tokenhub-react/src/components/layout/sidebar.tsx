@@ -19,9 +19,9 @@ import {
   Bell,
   MessageSquare,
   Shield,
-  HardDrive,
   Wrench,
   FolderOpen,
+  UserRound,
 } from 'lucide-react';
 import { useToast } from '@/components/ui/toaster';
 import { getEvents } from '@/lib/api';
@@ -30,15 +30,15 @@ import { useAppInfo, useKeys, useProxyStatus, useSkills } from '@/lib/hooks';
 const NAV_ITEMS: NavItem[] = [
   { id: 'home', label: 'Главная', icon: Home },
   { id: 'skills', label: 'Скиллы', icon: Brain },
-  { id: 'profile', label: 'Профиль', icon: Database },
+  { id: 'profile', label: 'Профиль', icon: UserRound },
   { id: 'settings', label: 'Настройки', icon: Settings },
 ];
 
 const ADVANCED_ITEMS: NavItem[] = [
   { id: 'network', label: 'Подключение', icon: Wifi },
   { id: 'keys', label: 'Резервные ключи', icon: Key },
-  { id: 'memory', label: 'Память ассистента', icon: HardDrive },
-  { id: 'launch', label: 'Быстрый запуск', icon: Zap },
+  { id: 'memory', label: 'Память ассистента', icon: Database },
+  { id: 'launch', label: 'Запуск OpenCode', icon: Zap },
 ];
 
 export function Sidebar({ currentView, onNavigate, collapsed }: {
@@ -307,13 +307,16 @@ function NavItemComponent({ item, active, collapsed, onClick }: {
               : 'text-[var(--text-2)] hover:bg-[var(--card-hover)] hover:text-[var(--text)]',
             'press'
           )}
-          aria-label={item.label}
+          aria-label={item.badge ? `${item.label}: ${item.badge} ${item.badgeLabel ?? ''}`.trim() : item.label}
           aria-current={active ? 'page' : undefined}
-          title={item.label}
+          title={item.badge ? `${item.label}: ${item.badge} ${item.badgeLabel ?? ''}`.trim() : item.label}
         >
           {renderIcon('18px')}
           {item.badge && (
-            <span className="absolute -top-1 -right-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[var(--accent)] text-white text-[10px] font-medium px-1">
+            <span
+              className="absolute -top-1 -right-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[var(--accent)] text-white text-[10px] font-medium px-1"
+              title={item.badgeLabel}
+            >
               {item.badge > 9 ? '9+' : item.badge}
             </span>
           )}
@@ -343,7 +346,7 @@ function NavItemComponent({ item, active, collapsed, onClick }: {
         {renderIcon('18px')}
         <span className="flex-1 truncate font-medium">{item.label}</span>
         {item.badge && (
-          <span className="flex-shrink-0 mono text-[11px] text-[var(--muted)]">
+          <span className="flex-shrink-0 mono text-[11px] text-[var(--muted)]" title={item.badgeLabel}>
             {item.badge > 9 ? '9+' : item.badge}
           </span>
         )}
