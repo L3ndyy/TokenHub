@@ -15,29 +15,29 @@ import {
   Brain,
   Wifi,
   Zap,
-  HardDrive,
+  UserRound,
 } from 'lucide-react';
 
 const ALL_NAV_ITEMS: NavItem[] = [
   { id: 'home', label: 'Главная', icon: Home },
   { id: 'skills', label: 'Скиллы', icon: Brain, badge: 3, badgeLabel: 'новых' },
-  { id: 'profile', label: 'Профиль', icon: Database },
+  { id: 'profile', label: 'Профиль', icon: UserRound },
   { id: 'settings', label: 'Настройки', icon: Settings },
   { id: 'network', label: 'Подключение', icon: Wifi },
   { id: 'keys', label: 'Резервные ключи', icon: Key, badge: 2, badgeLabel: 'с ошибкой' },
-  { id: 'memory', label: 'Память ассистента', icon: HardDrive },
-  { id: 'launch', label: 'Быстрый запуск', icon: Zap },
+  { id: 'memory', label: 'Память ассистента', icon: Database },
+  { id: 'launch', label: 'Запуск OpenCode', icon: Zap },
 ];
 
 const VIEW_TITLES: Record<string, { title: string; subtitle?: string }> = {
-  home: { title: 'Главная', subtitle: 'Состояние сервисов и быстрый запуск' },
+  home: { title: 'Главная', subtitle: 'Состояние сервисов и запуск OpenCode' },
   skills: { title: 'Скиллы', subtitle: 'Готовые наборы инструкций для OpenCode' },
   profile: { title: 'Профиль', subtitle: 'Ключ доступа, тариф и приложение' },
   settings: { title: 'Настройки', subtitle: 'Внешний вид и поведение' },
   network: { title: 'Подключение', subtitle: 'Маршрут запросов' },
   keys: { title: 'Резервные ключи', subtitle: 'Пул с автопереключением' },
   memory: { title: 'Память', subtitle: 'Что ассистент уже знает о ваших проектах' },
-  launch: { title: 'Быстрый запуск', subtitle: 'Один клик — и всё открыто' },
+  launch: { title: 'Запуск OpenCode', subtitle: 'Один клик — и всё открыто' },
 };
 
 interface AppLayoutProps {

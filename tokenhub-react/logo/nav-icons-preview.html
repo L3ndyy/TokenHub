@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Token Hub — иконки навигации</title>
+<style>
+  :root { --page:#0a0a0b; --surface:#141416; --line:rgba(255,255,255,.09); --text:#f3f3f5; --muted:#94949c; --accent:#5e5ce6; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--page); color:var(--text); font:15px/1.5 -apple-system,"Segoe UI Variable Text","Segoe UI",Inter,system-ui,sans-serif; -webkit-font-smoothing:antialiased; }
+  .wrap { max-width:1100px; margin:0 auto; padding:40px 28px 90px; }
+  h1 { font-size:26px; font-weight:600; letter-spacing:-.4px; margin:0 0 6px; }
+  .sub { color:var(--muted); font-size:14px; margin:0 0 30px; max-width:72ch; }
+  .cols { display:flex; gap:22px; flex-wrap:wrap; }
+  .col { flex:1 1 320px; background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:14px; }
+  .col h2 { font-size:11px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin:2px 0 12px 6px; }
+  .col.now h2 { color:#ff9f6e; }
+  .col.next h2 { color:#7ee0a1; }
+  ul { list-style:none; margin:0; padding:0; }
+  li { display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:10px; color:#c9c9d1; font-weight:500; font-size:14px; }
+  li.active { background:rgba(94,92,230,.14); color:#b9b7ff; }
+  li.dim { color:#8a8a92; }
+  .group { font-size:10.5px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); padding:14px 10px 6px; }
+  svg { width:18px; height:18px; flex:none; }
+  .swap { border-top:1px solid var(--line); margin:26px 0 0; padding-top:22px; }
+  .pair { display:flex; align-items:center; gap:26px; flex-wrap:wrap; }
+  .item { display:flex; flex-direction:column; align-items:center; gap:8px; }
+  .item .tag { font-size:11px; color:var(--muted); }
+  .bad { color:#ff9f6e; } .good { color:#7ee0a1; }
+  .big { width:40px; height:40px; padding:9px; border-radius:12px; background:#1b1b1e; border:1px solid var(--line); }
+  .big svg { width:22px; height:22px; }
+  .note { color:var(--muted); font-size:13px; margin-top:24px; max-width:74ch; line-height:1.7; }
+  .note b { color:var(--text); }
+  .arrow { color:var(--muted); font-size:20px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Иконки навигации</h1>
+  <p class="sub">Слева — как сейчас, справа — как предлагаю. Меняю две иконки: у «Профиля» вместо цилиндра-базы данных силуэт человека, а база данных переезжает в «Память ассистента», где она и по смыслу: это действительно хранилище заметок.</p>
+
+  <div class="cols">
+    <div class="col now">
+      <h2>Как сейчас</h2>
+      <ul id="now"></ul>
+    </div>
+    <div class="col next">
+      <h2>Как предлагаю</h2>
+      <ul id="next"></ul>
+    </div>
+  </div>
+
+  <div class="col swap">
+    <h2>Что именно меняется</h2>
+    <div class="pair">
+      <div class="item"><span class="big" data-lucide="database"></span><span class="tag">Профиль</span><span class="tag bad">похоже на базу данных</span></div>
+      <span class="arrow">→</span>
+      <div class="item"><span class="big" data-lucide="user-round"></span><span class="tag">Профиль</span><span class="tag good">человек</span></div>
+      <div style="width:1px;height:56px;background:var(--line);margin:0 10px"></div>
+      <div class="item"><span class="big" data-lucide="hard-drive"></span><span class="tag">Память ассистента</span><span class="tag bad">жёсткий диск, ни о чём не говорит</span></div>
+      <span class="arrow">→</span>
+      <div class="item"><span class="big" data-lucide="database"></span><span class="tag">Память ассистента</span><span class="tag good">хранилище заметок</span></div>
+    </div>
+  </div>
+
+  <p class="note">
+    <b>Остальные иконки трогать не стал.</b> Скиллы — мозг: спорно, но привычно; если хочешь, поменяю на «искры» (набор умений).
+    Второе, что я поправил молча: цифра рядом с «Резервными ключами» (в скриншоте у тебя «7») ничего не объясняла —
+    теперь при наведении видно, что это число ключей с ошибкой. То же для «Скиллов».
+  </p>
+</div>
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
+<script>
+  const NOW = [
+    ['Главная','home'], ['Скиллы','brain'], ['Профиль','database'], ['Настройки','settings'],
+    ['__group__','Основное / Дополнительно'],
+    ['Подключение','wifi'], ['Резервные ключи','key'], ['Память ассистента','hard-drive'], ['Быстрый запуск','zap'],
+  ];
+  const NEXT = [
+    ['Главная','home'], ['Скиллы','brain'], ['Профиль','user-round'], ['Настройки','settings'],
+    ['__group__','Основное / Дополнительно'],
+    ['Подключение','wifi'], ['Резервные ключи','key'], ['Память ассистента','database'], ['Быстрый запуск','zap'],
+  ];
+  function render(id, rows) {
+    const ul = document.getElementById(id);
+    for (const [label, icon] of rows) {
+      if (label === '__group__') { const d = document.createElement('div'); d.className = 'group'; d.textContent = 'Основное · Дополнительно'; ul.appendChild(d); continue; }
+      const li = document.createElement('li');
+      if (label === 'Профиль') li.className = 'active';
+      li.innerHTML = `<i data-lucide="${icon}"></i><span>${label}</span>`;
+      ul.appendChild(li);
+    }
+  }
+  render('now', NOW); render('next', NEXT);
+  lucide.createIcons();
+</script>
+</body>
+</html>

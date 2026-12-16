@@ -110,7 +110,7 @@ pub fn diagnostics(app: &SharedApp, latency: &[(String, u64, bool)]) -> Result<S
     let panel = app.panel.read().unwrap().clone();
 
     let mut report = String::new();
-    report.push_str(&format!("TokenHub Preview {} — отчёт\n", env!("CARGO_PKG_VERSION")));
+    report.push_str(&format!("TokenHub {} — отчёт\n", env!("CARGO_PKG_VERSION")));
     report.push_str(&format!("дата: {}\n\n", chrono::Local::now().format("%Y-%m-%d %H:%M:%S")));
 
     report.push_str("--- приложение\n");

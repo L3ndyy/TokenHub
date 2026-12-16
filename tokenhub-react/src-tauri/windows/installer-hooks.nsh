@@ -15,8 +15,11 @@
   nsExec::ExecToLog 'powershell -NoProfile -Command "Get-Process -Name TokenHub -ErrorAction SilentlyContinue | ForEach-Object { $$_.CloseMainWindow() | Out-Null }"'
   Sleep 1500
   nsExec::ExecToLog 'taskkill /f /im TokenHub.exe'
-  ; Wait for the process to actually disappear, up to ten seconds.
-  nsExec::ExecToLog 'powershell -NoProfile -Command "for($$i=0; $$i -lt 40; $$i++){ if(-not (Get-Process -Name TokenHub -ErrorAction SilentlyContinue)){ break }; Start-Sleep -Milliseconds 250 }"'
+  ; Wait for the exe to become writable, not just for the process to vanish: a handle that is
+  ; still open (the dying process, an antivirus scan) makes the copy below fail without any
+  ; error, and the old version stays on disk while the installer reports success. The script is
+  ; base64 so no quoting can break it: it polls `Get-Process` and a read-write open for 15 s.
+  nsExec::ExecToLog 'powershell -NoProfile -WindowStyle Hidden -EncodedCommand JABlAHgAZQAgAD0AIABKAG8AaQBuAC0AUABhAHQAaAAgACQAZQBuAHYAOgBMAE8AQwBBAEwAQQBQAFAARABBAFQAQQAgACcAVABvAGsAZQBuAEgAdQBiAFwAdABvAGsAZQBuAGgAdQBiAC4AZQB4AGUAJwAKAGYAbwByACAAKAAkAGkAIAA9ACAAMAA7ACAAJABpACAALQBsAHQAIAA2ADAAOwAgACQAaQArACsAKQAgAHsACgAgACAAaQBmACAAKAAtAG4AbwB0ACAAKABHAGUAdAAtAFAAcgBvAGMAZQBzAHMAIAAtAE4AYQBtAGUAIABUAG8AawBlAG4ASAB1AGIAIAAtAEUAcgByAG8AcgBBAGMAdABpAG8AbgAgAFMAaQBsAGUAbgB0AGwAeQBDAG8AbgB0AGkAbgB1AGUAKQApACAAewAKACAAIAAgACAAdAByAHkAIAB7ACAAJABmACAAPQAgAFsASQBPAC4ARgBpAGwAZQBdADoAOgBPAHAAZQBuACgAJABlAHgAZQAsACAAJwBPAHAAZQBuACcALAAgACcAUgBlAGEAZABXAHIAaQB0AGUAJwAsACAAJwBOAG8AbgBlACcAKQA7ACAAJABmAC4AQwBsAG8AcwBlACgAKQA7ACAAYgByAGUAYQBrACAAfQAgAGMAYQB0AGMAaAAgAHsAIAB9AAoAIAAgAH0ACgAgACAAUwB0AGEAcgB0AC0AUwBsAGUAZQBwACAALQBNAGkAbABsAGkAcwBlAGMAbwBuAGQAcwAgADIANQAwAAoAfQA='
   RMDir /r "$LOCALAPPDATA\Programs\TokenHub"
   Delete "$APPDATA\Microsoft\Windows\Start Menu\Programs\TokenHub.lnk"
   Delete "$DESKTOP\TokenHub.lnk"

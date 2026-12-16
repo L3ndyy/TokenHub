@@ -37,7 +37,7 @@ fn main() {
             let show_item = MenuItem::with_id(app, "show", "Показать", true, None::<&str>)?;
             let opencode_item = MenuItem::with_id(app, "opencode", "Открыть OpenCode", true, None::<&str>)?;
             let keys_item = MenuItem::with_id(app, "keys", "Резервные ключи", true, None::<&str>)?;
-            let quit_item = MenuItem::with_id(app, "quit", "Выйти", true, None::<&str>)?;
+            let quit_item = MenuItem::with_id(app, "quit", "Выйти из приложения", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show_item, &opencode_item, &keys_item, &quit_item])?;
 
             TrayIconBuilder::new()
