@@ -136,6 +136,14 @@ pub fn start_background(app: SharedApp) {
                 logs::error(&app.dir, "startup::proxy", &err);
             }
         }
+        // Keep OpenCode in sync after updates: this also removes the old duplicate
+        // tokenharbor/nvidia pool entries for people upgrading from earlier builds.
+        let has_opencode_config = opencode::config_path().map(|path| path.exists()).unwrap_or(false);
+        if app.settings.read().unwrap().use_pool || has_opencode_config {
+            if let Err(err) = sync_opencode(&app) {
+                logs::error(&app.dir, "startup::opencode", &err);
+            }
+        }
         let _ = panel::sync(&app).await;
 
         let heartbeat = app.clone();

@@ -132,6 +132,13 @@ pub fn default_models() -> Value {
     })
 }
 
+/// OpenCode ships built-in catalogs for `tokenharbor` and `nvidia` (93 + 17 models). Using
+/// those ids for our local pool made OpenCode show the whole upstream catalog under our
+/// provider name, so the pool gets its own ids and the built-ins are disabled.
+pub const POOL_PROVIDER_ID: &str = "tokenhub";
+pub const POOL_NVIDIA_PROVIDER_ID: &str = "tokenhub-nvidia";
+const LEGACY_PROVIDER_IDS: [&str; 2] = ["tokenharbor", "nvidia"];
+
 fn nvidia_models() -> Value {
     json!({
         "nvidia/nemotron-3-ultra-550b-a55b": { "name": "Nemotron 3 Ultra" },
@@ -149,7 +156,7 @@ fn pool_root(base_url: &str) -> Option<String> {
 }
 
 /// Merges a provider block without dropping anything the user already had there.
-fn merge_provider(node: &mut Value, id: &str, base_url: &str, api_key: &str, models: Value) {
+fn merge_provider(node: &mut Value, id: &str, display_name: &str, base_url: &str, api_key: &str, models: Value) {
     if !node["provider"][id].is_object() {
         node["provider"][id] = json!({});
     }
@@ -157,7 +164,7 @@ fn merge_provider(node: &mut Value, id: &str, base_url: &str, api_key: &str, mod
     if provider["npm"].is_null() {
         provider["npm"] = json!("@ai-sdk/openai-compatible");
     }
-    provider["name"] = json!("Token Hub");
+    provider["name"] = json!(display_name);
     if !provider["options"].is_object() {
         provider["options"] = json!({});
     }
@@ -171,27 +178,132 @@ fn merge_provider(node: &mut Value, id: &str, base_url: &str, api_key: &str, mod
     }
 }
 
-/// Writes the `tokenharbor` provider (and `nvidia` when the base URL is the local pool).
-pub fn set_provider(dir: &Path, base_url: &str, api_key: &str, model: &str) -> Result<PathBuf, String> {
-    let path = config_path().ok_or("Не найден профиль пользователя")?;
-    let mut node = read_node(&path);
-    if !node.is_object() {
-        node = json!({});
+fn local_url(value: &str) -> bool {
+    value.starts_with("http://127.0.0.1") || value.starts_with("http://localhost")
+}
+
+fn is_our_legacy_provider(provider: &Value) -> bool {
+    let base = provider["options"]["baseURL"].as_str().unwrap_or("");
+    let name = provider["name"].as_str().unwrap_or("");
+    local_url(base) || name == "Token Hub"
+}
+
+fn disable_builtin_providers(node: &mut Value, ids: &[String]) {
+    if ids.is_empty() {
+        return;
     }
-    backup(&path, dir);
-    if node.get("$schema").is_none() {
-        node["$schema"] = json!("https://opencode.ai/config.json");
+    if !node["disabled_providers"].is_array() {
+        node["disabled_providers"] = json!([]);
     }
+    let list = node["disabled_providers"].as_array_mut().unwrap();
+    for id in ids {
+        if !list.iter().any(|item| item.as_str() == Some(id.as_str())) {
+            list.push(json!(id));
+        }
+    }
+}
+
+/// A provider the user owns may share the legacy id; make sure it stays enabled.
+fn enable_provider(node: &mut Value, id: &str) {
+    if let Some(list) = node["disabled_providers"].as_array_mut() {
+        list.retain(|item| item.as_str() != Some(id));
+    }
+}
+
+/// Removes the old `tokenharbor` / `nvidia` pool entries and disables the built-in catalogs
+/// that share those ids. A provider the user configured themselves is never touched.
+fn cleanup_legacy_providers(node: &mut Value) {
     if !node["provider"].is_object() {
         node["provider"] = json!({});
     }
-    merge_provider(&mut node, "tokenharbor", base_url, api_key, default_models());
-    if let Some(root) = pool_root(base_url) {
-        merge_provider(&mut node, "nvidia", &format!("{root}/nvidia/v1"), api_key, nvidia_models());
+    let mut disable = Vec::new();
+    let mut enable = Vec::new();
+    if let Some(providers) = node["provider"].as_object_mut() {
+        for id in LEGACY_PROVIDER_IDS {
+            match providers.get(id) {
+                Some(existing) if is_our_legacy_provider(existing) => {
+                    providers.remove(id);
+                    disable.push(id.to_string());
+                }
+                Some(_) => enable.push(id.to_string()),
+                None => disable.push(id.to_string()),
+            }
+        }
     }
-    node["model"] = json!(if model.is_empty() { "tokenharbor/deepseek-v4.1-flash:free" } else { model });
+    for id in enable {
+        enable_provider(node, &id);
+    }
+    disable_builtin_providers(node, &disable);
+}
+
+fn migrate_model_ref(model: &str) -> String {
+    if let Some(rest) = model.strip_prefix("tokenharbor/") {
+        format!("{POOL_PROVIDER_ID}/{rest}")
+    } else {
+        model.to_string()
+    }
+}
+
+fn apply_provider(node: &mut Value, base_url: &str, api_key: &str, model: &str) {
+    if !node.is_object() {
+        *node = json!({});
+    }
+    if node.get("$schema").is_none() {
+        node["$schema"] = json!("https://opencode.ai/config.json");
+    }
+    cleanup_legacy_providers(node);
+    merge_provider(node, POOL_PROVIDER_ID, "Token Hub", base_url, api_key, default_models());
+    if let Some(root) = pool_root(base_url) {
+        merge_provider(
+            node,
+            POOL_NVIDIA_PROVIDER_ID,
+            "Token Hub · NVIDIA",
+            &format!("{root}/nvidia/v1"),
+            api_key,
+            nvidia_models(),
+        );
+    }
+    let model = if model.is_empty() { "tokenharbor/deepseek-v4.1-flash:free" } else { model };
+    node["model"] = json!(migrate_model_ref(model));
+    if let Some(small) = node.get("small_model").and_then(|value| value.as_str()).map(str::to_string) {
+        node["small_model"] = json!(migrate_model_ref(&small));
+    }
+}
+
+/// Writes the pool providers into `opencode.json`, migrating the old ids along the way.
+pub fn set_provider(dir: &Path, base_url: &str, api_key: &str, model: &str) -> Result<PathBuf, String> {
+    let path = config_path().ok_or("Не найден профиль пользователя")?;
+    let mut node = read_node(&path);
+    backup(&path, dir);
+    apply_provider(&mut node, base_url, api_key, model);
     write(&path, &node)?;
     Ok(path)
+}
+
+fn is_memory_guide(value: &str) -> bool {
+    value.replace('/', "\\").to_lowercase().ends_with("\\tokenhub\\memory-guide.md")
+}
+
+/// Keeps other instruction files, but drops stale TokenHub guides left by older homes/tests
+/// and removes duplicates. The current guide is always present exactly once.
+fn sanitize_instructions(node: &mut Value, current: &str) {
+    let mut kept: Vec<Value> = Vec::new();
+    let mut seen: Vec<String> = Vec::new();
+    if let Some(items) = node["instructions"].as_array() {
+        for item in items {
+            let Some(text) = item.as_str() else { continue };
+            let key = text.to_lowercase();
+            if seen.contains(&key) || (is_memory_guide(text) && !text.eq_ignore_ascii_case(current)) {
+                continue;
+            }
+            seen.push(key);
+            kept.push(json!(text));
+        }
+    }
+    if !seen.iter().any(|key| key == &current.to_lowercase()) {
+        kept.push(json!(current));
+    }
+    node["instructions"] = json!(kept);
 }
 
 /// Registers the memory MCP server in `opencode.json` and returns the config path.
@@ -201,34 +313,26 @@ pub fn ensure_memory(dir: &Path, exe: &Path, guide: &Path) -> Result<PathBuf, St
     if !node.is_object() {
         node = json!({});
     }
-    let command = json!([exe.to_string_lossy(), "--mcp-memory"]);
-    let already = node["mcp"]["tokenhub-memory"]["command"] == command
-        && node["instructions"].as_array().map(|list| list.iter().any(|v| v.as_str() == Some(&guide.to_string_lossy()))).unwrap_or(false);
-    if already {
-        return Ok(path);
-    }
-    backup(&path, dir);
+    let before = node.clone();
     if let Some(parent) = guide.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
     if !guide.exists() {
         let _ = std::fs::write(guide, MEMORY_GUIDE);
     }
+    if !node["mcp"].is_object() {
+        node["mcp"] = json!({});
+    }
     node["mcp"]["tokenhub-memory"] = json!({
         "type": "local",
         "command": [exe.to_string_lossy(), "--mcp-memory"],
         "enabled": true
     });
-    let guide_text = guide.to_string_lossy().to_string();
-    let list = node["instructions"].as_array_mut();
-    match list {
-        Some(items) => {
-            if !items.iter().any(|v| v.as_str() == Some(guide_text.as_str())) {
-                items.push(json!(guide_text));
-            }
-        }
-        None => node["instructions"] = json!([guide_text]),
+    sanitize_instructions(&mut node, &guide.to_string_lossy());
+    if node == before {
+        return Ok(path);
     }
+    backup(&path, dir);
     write(&path, &node)?;
     Ok(path)
 }
@@ -317,5 +421,80 @@ pub fn open_terminal(dir: &Path) -> Result<(), String> {
             .spawn()
             .map(|_| ())
             .map_err(|e| e.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn migrates_legacy_pool_providers() {
+        let mut node = json!({
+            "provider": {
+                "tokenharbor": {
+                    "name": "Token Hub",
+                    "options": { "baseURL": "http://127.0.0.1:8477/v1" }
+                },
+                "nvidia": {
+                    "name": "Token Hub",
+                    "options": { "baseURL": "http://127.0.0.1:8477/nvidia/v1" }
+                },
+                "refuseless": { "name": "Refuseless" }
+            },
+            "model": "tokenharbor/deepseek-v4.1-flash:free"
+        });
+        apply_provider(
+            &mut node,
+            "http://127.0.0.1:8477/v1",
+            "test-token",
+            "tokenharbor/deepseek-v4.1-flash:free",
+        );
+        assert!(node["provider"]["tokenharbor"].is_null());
+        assert!(node["provider"]["nvidia"].is_null());
+        assert_eq!(node["provider"]["refuseless"]["name"], "Refuseless");
+        assert_eq!(node["provider"][POOL_PROVIDER_ID]["name"], "Token Hub");
+        assert_eq!(node["provider"][POOL_NVIDIA_PROVIDER_ID]["name"], "Token Hub · NVIDIA");
+        assert_eq!(node["model"], "tokenhub/deepseek-v4.1-flash:free");
+        let disabled = node["disabled_providers"].as_array().unwrap();
+        assert!(disabled.iter().any(|id| id == "tokenharbor"));
+        assert!(disabled.iter().any(|id| id == "nvidia"));
+    }
+
+    #[test]
+    fn keeps_user_owned_provider_with_old_id() {
+        let mut node = json!({
+            "provider": {
+                "nvidia": {
+                    "name": "My NVIDIA",
+                    "options": { "baseURL": "https://integrate.api.nvidia.com/v1" }
+                }
+            },
+            "disabled_providers": ["nvidia"]
+        });
+        apply_provider(&mut node, "http://127.0.0.1:8477/v1", "test-token", "");
+        assert_eq!(node["provider"]["nvidia"]["name"], "My NVIDIA");
+        let disabled = node["disabled_providers"].as_array().unwrap();
+        assert!(!disabled.iter().any(|id| id == "nvidia"));
+        assert!(disabled.iter().any(|id| id == "tokenharbor"));
+    }
+
+    #[test]
+    fn instructions_keep_only_current_tokenhub_guide() {
+        let current = "C:\\Users\\me\\AppData\\Roaming\\TokenHub\\memory-guide.md";
+        let mut node = json!({
+            "instructions": [
+                current,
+                "C:\\Users\\me\\AppData\\Local\\Temp\\th-fake-home\\AppData\\Roaming\\TokenHub\\memory-guide.md",
+                current,
+                "C:\\work\\AGENTS.md",
+                "C:\\work\\AGENTS.md"
+            ]
+        });
+        sanitize_instructions(&mut node, current);
+        assert_eq!(
+            node["instructions"],
+            json!([current, "C:\\work\\AGENTS.md"])
+        );
     }
 }

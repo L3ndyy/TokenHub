@@ -145,7 +145,7 @@ impl Default for AppSettings {
             intro_seen: false,
             proxy_token: String::new(),
             free_only: true,
-            default_model: "tokenharbor/deepseek-v4.1-flash:free".into(),
+            default_model: "tokenhub/deepseek-v4.1-flash:free".into(),
             keys_sort: "manual".into(),
             window_left: None,
             window_top: None,
@@ -191,7 +191,22 @@ impl AppSettings {
             }
         };
         settings.decrypt();
+        settings.migrate_opencode_provider_ids();
         settings
+    }
+
+    /// Older builds wrote the `tokenharbor` OpenCode provider id, which collides with the
+    /// built-in catalog. Keep saved model references pointing at the new `tokenhub` provider.
+    fn migrate_opencode_provider_ids(&mut self) {
+        let fix = |model: &mut String| {
+            if let Some(rest) = model.strip_prefix("tokenharbor/") {
+                *model = format!("tokenhub/{rest}");
+            }
+        };
+        fix(&mut self.default_model);
+        for profile in &mut self.profiles {
+            fix(&mut profile.model);
+        }
     }
 
     /// DPAPI-protected fields: keeps the in-memory copy plain.
@@ -575,5 +590,18 @@ mod tests {
         assert!(!text.contains("sk-test-secret"));
         assert!(!text.contains("thk_access_test"));
         assert!(text.contains("\"updateChannel\":\"stable\""));
+    }
+
+    #[test]
+    fn legacy_model_refs_move_to_new_provider_id() {
+        let mut settings = AppSettings::default();
+        settings.default_model = "tokenharbor/deepseek-v4.1-flash:free".into();
+        settings.profiles.push(ProjectProfile {
+            path: "C:\\work".into(),
+            model: "tokenharbor/deepseek-v4-flash:free".into(),
+        });
+        settings.migrate_opencode_provider_ids();
+        assert_eq!(settings.default_model, "tokenhub/deepseek-v4.1-flash:free");
+        assert_eq!(settings.profiles[0].model, "tokenhub/deepseek-v4-flash:free");
     }
 }
