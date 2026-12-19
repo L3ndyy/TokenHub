@@ -128,7 +128,8 @@
 - [x] E2E-сценарий поддержки в `e2e-bot.mjs`.
 - [ ] Аватар бота поддержки — поставить вручную (@BotFather → /setuserpic →
   `panel/public/tokenhub-support-avatar.png`).
-- [ ] После ротации релея перезапустить `/api/telegram/support/setup?key=…`.
+- [ ] После ротации релея перезапустить `POST /api/telegram/support/setup` с заголовком
+  `x-setup-secret` (секрет больше не передаётся в query).
 - [ ] Проверить на живом аккаунте (второй телефон).
 
 ## Порядок работ

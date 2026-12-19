@@ -1,8 +1,9 @@
 import { query } from "../../../../lib/db";
+import { parsePlans } from "../../../../lib/plans";
 
-// Client reminders: three days before the term ends and on the day it ends. Each stage is
-// sent once per period (access_keys.reminder_stage), and a renewal resets the counter, so
-// the same client is not messaged every morning.
+// Client reminders: three days before the term ends, on the day it ends, and after it ends.
+// Each stage is sent once per period (access_keys.reminder_stage), and a renewal resets the
+// counter, so the same client is not messaged every morning.
 export const dynamic = "force-dynamic";
 
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? "";
@@ -24,7 +25,10 @@ async function send(chatId, text, rows) {
 
 export async function GET(request) {
   const secret = process.env.CRON_SECRET;
-  if (secret && request.headers.get("authorization") !== `Bearer ${secret}`) {
+  if (!secret) {
+    return Response.json({ ok: false, error: "cron_not_configured" }, { status: 503 });
+  }
+  if (request.headers.get("authorization") !== `Bearer ${secret}`) {
     return Response.json({ ok: false }, { status: 401 });
   }
 
@@ -42,11 +46,24 @@ export async function GET(request) {
         set requests = excluded.requests, failures = excluded.failures`,
   );
 
+  const cfgRows = await query(
+    `select key, value from config where key in ('plans', 'price', 'days')`,
+  );
+  const cfg = Object.fromEntries(cfgRows.map((row) => [row.key, row.value]));
+  const plans = parsePlans(
+    cfg.plans,
+    Number.parseInt(cfg.price ?? "690", 10) || 690,
+    Number.parseInt(cfg.days ?? "30", 10) || 30,
+  );
+  const plan = plans[0];
+  const button = [[{ text: `Продлить · ${plan.days} дн. — ${plan.price} ₽`, callback_data: `c:buy:${plan.days}` }]];
+
   // Days are counted on the calendar, not in hours: "ends today" must include a term that
   // runs out at 23:00.
   const rows = await query(
     `select id, label, telegram_id, valid_until, reminder_stage,
-            ceil(extract(epoch from (valid_until - now())) / 86400)::int as days_left
+            (valid_until::date - current_date)::int as days_left,
+            (valid_until <= now()) as expired
        from access_keys
       where deleted_at is null and enabled and telegram_id is not null
         and valid_until is not null and valid_until < now() + interval '4 days'
@@ -56,24 +73,35 @@ export async function GET(request) {
   let sent = 0;
   for (const row of rows) {
     const days = row.days_left;
+    const until = new Date(row.valid_until).toLocaleDateString("ru-RU");
 
-    if (days <= 0 && row.reminder_stage < 2) {
+    if (row.expired && row.reminder_stage < 2) {
       const text =
         `<b>Доступ закончился</b>\n` +
         `«${row.label}» больше не работает. Продлите его, чтобы OpenCode снова отвечал.`;
-      if (await send(row.telegram_id, text, [[{ text: "Продлить", callback_data: "c:buy:30" }]])) {
+      if (await send(row.telegram_id, text, button)) {
         await query(`update access_keys set reminder_stage = 2 where id = $1`, [row.id]);
         sent += 1;
       }
       continue;
     }
 
-    if (days > 0 && days <= 3 && row.reminder_stage < 1) {
-      const until = new Date(row.valid_until).toLocaleDateString("ru-RU");
+    if (!row.expired && days <= 0 && row.reminder_stage < 3) {
+      const text =
+        `<b>Доступ заканчивается сегодня</b>\n` +
+        `«${row.label}» действует до конца дня (${until}). Продлите заранее, чтобы не прерывать работу.`;
+      if (await send(row.telegram_id, text, button)) {
+        await query(`update access_keys set reminder_stage = 3 where id = $1`, [row.id]);
+        sent += 1;
+      }
+      continue;
+    }
+
+    if (!row.expired && days > 0 && days <= 3 && row.reminder_stage < 1) {
       const text =
         `<b>Доступ скоро закончится</b>\n` +
         `«${row.label}» действует до <b>${until}</b> — осталось ${days} дн.`;
-      if (await send(row.telegram_id, text, [[{ text: "Продлить", callback_data: "c:buy:30" }]])) {
+      if (await send(row.telegram_id, text, button)) {
         await query(`update access_keys set reminder_stage = 1 where id = $1`, [row.id]);
         sent += 1;
       }
