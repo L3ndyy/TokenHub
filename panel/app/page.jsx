@@ -1,11 +1,33 @@
 // Главная для клиентов: панель управления спрятана за /admin, здесь — что это,
 // как подключить и где проверить состояние сервиса. Адрес /admin не рекламируем.
+import { query } from "../lib/db";
+import { parsePlans } from "../lib/plans";
+
 export const dynamic = "force-dynamic";
 
 const BOT = "https://t.me/T0kenHub_bot";
 const STATUS = "https://relay.postroenie.online/status";
 
-export default function Home() {
+export default async function Home() {
+  let cfg = {};
+  try {
+    const rows = await query(
+      `select key, value from config
+        where key in ('plans', 'price', 'days', 'support_bot_username')`,
+    );
+    cfg = Object.fromEntries(rows.map((row) => [row.key, row.value]));
+  } catch {
+    // Лендинг должен открываться даже при недоступной БД — показываем базовый тариф.
+  }
+  const plans = parsePlans(
+    cfg.plans,
+    Number.parseInt(cfg.price ?? "690", 10) || 690,
+    Number.parseInt(cfg.days ?? "30", 10) || 30,
+  );
+  const support = String(cfg.support_bot_username ?? "")
+    .replace(/^@/, "")
+    .trim();
+  const supportUrl = support ? `https://t.me/${support}` : BOT;
   return (
     <main className="shell landing">
       <header className="landing-top">
@@ -66,8 +88,13 @@ export default function Home() {
             <li>Продление в боте, без переустановки</li>
           </ul>
           <p className="price">
-            690 ₽ <span>/ 30 дней</span>
+            {plans[0].price} ₽ <span>/ {plans[0].days} дней</span>
           </p>
+          {plans.length > 1 && (
+            <p className="hint">
+              Другие сроки: {plans.slice(1).map((p) => `${p.days} дн. — ${p.price} ₽`).join(" · ")}
+            </p>
+          )}
         </section>
 
         <section>
@@ -76,7 +103,7 @@ export default function Home() {
             Сначала проверьте состояние сервиса: если прокси отвечает — дело в ключе или
             настройках приложения. Не помогло? Напишите в поддержку, ответим в том же чате.
           </p>
-          <a className="buttonlink" href={BOT} target="_blank" rel="noopener noreferrer">
+          <a className="buttonlink" href={supportUrl} target="_blank" rel="noopener noreferrer">
             Написать в поддержку
           </a>
         </section>

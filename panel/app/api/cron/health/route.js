@@ -84,6 +84,25 @@ export async function GET(request) {
     )
   )[0].n;
 
+  // Зависшие заказы (старше 3 дней) закрываем сами и возвращаем занятый промокод.
+  const cancelled = await query(
+    `update payments set status = 'cancelled'
+      where status = 'pending' and created_at < now() - interval '3 days'
+      returning promo_code`,
+  );
+  const promoUses = new Map();
+  for (const row of cancelled) {
+    if (row.promo_code) {
+      promoUses.set(row.promo_code, (promoUses.get(row.promo_code) ?? 0) + 1);
+    }
+  }
+  for (const [code, count] of promoUses) {
+    await query(
+      `update promo_codes set used = greatest(0, used - $2) where upper(code) = upper($1)`,
+      [code, count],
+    );
+  }
+
   const staleOrders = await query(
     `select label, amount, kopecks from payments
       where status = 'pending' and created_at < now() - interval '1 day'
@@ -100,6 +119,9 @@ export async function GET(request) {
     for (const row of offline.slice(0, 10)) {
       lines.push(`· ${row.label} (${row.app_version || "версия ?"})`);
     }
+  }
+  if (cancelled.length) {
+    lines.push(`<b>Автоотменено зависших заказов</b>: ${cancelled.length}`);
   }
   if (staleOrders.length) {
     lines.push(`<b>Заказы ждут подтверждения сутки+</b>: ${staleOrders.length}`);
@@ -120,7 +142,8 @@ export async function GET(request) {
     }
   }
   if (failing.length) {
-    lines.push(`<b>Много ошибок</b>: ${failing.length}`);    for (const row of failing.slice(0, 10)) {
+    lines.push(`<b>Много ошибок</b>: ${failing.length}`);
+    for (const row of failing.slice(0, 10)) {
       lines.push(`· ${row.pool_label} → ${row.access_label}: ${row.failures_total} из ${row.requests_today}`);
     }
   }

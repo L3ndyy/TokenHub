@@ -25,7 +25,6 @@ function readInitData() {
 export default function AppPage() {
   const [phase, setPhase] = useState("loading");
   const [data, setData] = useState(null);
-  const [bot, setBot] = useState(DEFAULT_BOT);
 
   useEffect(() => {
     let stopped = false;
@@ -76,9 +75,10 @@ export default function AppPage() {
     };
   }, []);
 
-  const openBot = () => {
+  const bot = data?.bot_username || DEFAULT_BOT;
+  const openBot = (start) => {
     const tg = window.Telegram?.WebApp;
-    const url = `https://t.me/${bot}`;
+    const url = `https://t.me/${bot}${start ? `?start=${encodeURIComponent(start)}` : ""}`;
     if (tg?.openTelegramLink) {
       tg.openTelegramLink(url);
     } else {
@@ -86,8 +86,10 @@ export default function AppPage() {
     }
   };
 
-  const price = data?.price ?? 690;
-  const days = data?.days ?? 30;
+  const plans =
+    data?.plans?.length > 0
+      ? data.plans
+      : [{ days: data?.days ?? 30, price: data?.price ?? 690 }];
   const account = data?.account ?? null;
 
   return (
@@ -123,16 +125,26 @@ export default function AppPage() {
         </section>
 
         <section>
-          <h2>Тариф</h2>
-          <p style={{ margin: 0 }}>
-            <b>{price} ₽</b> · {days} дней доступа. Продление — в боте, оплата по ссылке,
-            ключ приходит в чат после подтверждения.
+          <h2>Тарифы</h2>
+          {plans.map((plan) => (
+            <p key={plan.days} style={{ margin: 0 }}>
+              <b>{plan.price} ₽</b> · {plan.days} дней доступа.
+            </p>
+          ))}
+          <p style={{ margin: "8px 0 0", opacity: 0.75 }}>
+            Продление — в боте, оплата по ссылке, ключ приходит в чат после подтверждения.
           </p>
-          <p style={{ marginTop: 12 }}>
-            <button className="primary" onClick={openBot}>
-              Открыть бота и купить
-            </button>
-          </p>
+          <div style={{ display: "grid", gap: 8, marginTop: 12 }}>
+            {plans.map((plan) => (
+              <button
+                key={plan.days}
+                className="primary"
+                onClick={() => openBot(`buy_${plan.days}`)}
+              >
+                Купить · {plan.days} дн. — {plan.price} ₽
+              </button>
+            ))}
+          </div>
         </section>
 
         <section>
@@ -156,15 +168,15 @@ export default function AppPage() {
                 появится ваш срок и история.
               </p>
               <p style={{ marginTop: 12 }}>
-                <button className="primary" onClick={openBot}>
-                  Открыть бота
+                <button className="primary" onClick={() => openBot(`buy_${plans[0].days}`)}>
+                  Открыть бота и купить
                 </button>
               </p>
             </>
           )}
 
           {phase === "done" && data && account && (
-            <Profile account={account} payments={data.payments} openBot={openBot} />
+            <Profile account={account} payments={data.payments} plans={plans} openBot={openBot} />
           )}
         </section>
       </main>
@@ -172,7 +184,7 @@ export default function AppPage() {
   );
 }
 
-function Profile({ account, payments, openBot }) {
+function Profile({ account, payments, plans, openBot }) {
   const days = account.days_left;
   const state =
     !account.enabled
@@ -229,11 +241,17 @@ function Profile({ account, payments, openBot }) {
         </table>
       )}
 
-      <p style={{ marginTop: 14 }}>
-        <button className="primary" onClick={openBot}>
-          Продлить
-        </button>
-      </p>
+      <div style={{ display: "grid", gap: 8, marginTop: 14 }}>
+        {plans.map((plan) => (
+          <button
+            key={plan.days}
+            className="primary"
+            onClick={() => openBot(`buy_${plan.days}`)}
+          >
+            Продлить · {plan.days} дн. — {plan.price} ₽
+          </button>
+        ))}
+      </div>
     </>
   );
 }

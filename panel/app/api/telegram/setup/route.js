@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { query } from "../../../../lib/db";
 
 // One-time (and repeatable) webhook setup. api.telegram.org is not reachable from Russia,
 // so this runs on Vercel instead: it points Telegram at /api/telegram with the shared
@@ -71,12 +72,13 @@ async function setBrand() {
   return results;
 }
 
-export async function GET(request) {
+export async function POST(request) {
   const url = new URL(request.url);
   if (!TOKEN || !SECRET) {
     return NextResponse.json({ ok: false, error: "bot_not_configured" }, { status: 503 });
   }
-  if (url.searchParams.get("key") !== SECRET) {
+  // Секрет больше не принимается в query: он оставался в логах и истории браузера.
+  if (request.headers.get("x-setup-secret") !== SECRET) {
     return NextResponse.json({ ok: false }, { status: 401 });
   }
 
@@ -101,12 +103,21 @@ export async function GET(request) {
     { command: "status", description: "Сколько дней осталось" },
     { command: "buy", description: "Купить или продлить доступ" },
     { command: "history", description: "История оплат" },
+    { command: "promo", description: "Применить промокод: /promo КОД" },
+    { command: "help", description: "Помощь и поддержка" },
   ];
   const adminCommands = [
     { command: "start", description: "Меню администратора" },
     { command: "payments", description: "Ожидают оплаты" },
     { command: "order", description: "Новый заказ: /order Имя | 690 | 30" },
     { command: "find", description: "Найти аккаунт" },
+    { command: "newacc", description: "Создать аккаунт: /newacc Название" },
+    { command: "addkey", description: "Добавить ключ: /addkey Название | ключ" },
+    { command: "setplans", description: "Тарифы: /setplans 30:690,90:1800" },
+    { command: "setprice", description: "Базовый тариф: /setprice 690 | 30" },
+    { command: "setlink", description: "Ссылка на оплату: /setlink https://..." },
+    { command: "proxy", description: "Адрес релея: /proxy https://... СЕКРЕТ" },
+    { command: "promo", description: "Промокод: /promo КОД СКИДКА% [ЛИМИТ]" },
     { command: "stats", description: "Статистика" },
     { command: "msg", description: "Сообщение во все приложения" },
   ];
@@ -141,6 +152,14 @@ export async function GET(request) {
 
   const meResponse = await fetch(`${API}/getMe`);
   const me = await meResponse.json().catch(() => ({}));
+  const username = String(me?.result?.username ?? "").trim();
+  if (username) {
+    await query(
+      `insert into config (key, value) values ('bot_username', $1)
+       on conflict (key) do update set value = excluded.value`,
+      [username],
+    );
+  }
 
   // Menu button opens the Telegram Web App ("визитка и профиль") instead of the keyboard.
   let menuButton = null;

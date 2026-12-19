@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { query } from "../../../../lib/db";
+import { parsePlans } from "../../../../lib/plans";
 
 // The Telegram Web App ("профиль" button in the bot). The page itself is static: the
 // bot token never leaves the server, and every profile request is verified here against
@@ -33,7 +34,18 @@ function verifyInitData(initData) {
 
     const secretKey = hmac("WebAppData", TOKEN);
     const expected = hmac(secretKey, dataCheckString).toString("hex");
-    if (expected !== hash) {
+    const expectedBuf = Buffer.from(expected, "utf8");
+    const hashBuf = Buffer.from(String(hash), "utf8");
+    if (
+      expectedBuf.length !== hashBuf.length ||
+      !crypto.timingSafeEqual(expectedBuf, hashBuf)
+    ) {
+      return null;
+    }
+
+    // Ссылка с initData живёт ограниченное время: старую не принимаем.
+    const authDate = Number(params.get("auth_date") ?? 0);
+    if (!Number.isFinite(authDate) || Math.abs(Date.now() / 1000 - authDate) > 86400) {
       return null;
     }
 
@@ -82,10 +94,18 @@ export async function POST(request) {
       )
     : [];
 
-  const priceRow = await query(`select value from config where key = 'price'`);
-  const price = Number.parseInt(priceRow[0]?.value ?? "690", 10);
-  const daysRow = await query(`select value from config where key = 'days'`);
-  const days = Number.parseInt(daysRow[0]?.value ?? "30", 10);
+  const cfgRows = await query(
+    `select key, value from config
+      where key in ('plans', 'price', 'days', 'bot_username', 'support_bot_username')`,
+  );
+  const cfg = Object.fromEntries(cfgRows.map((row) => [row.key, row.value]));
+  const plans = parsePlans(
+    cfg.plans,
+    Number.parseInt(cfg.price ?? "690", 10) || 690,
+    Number.parseInt(cfg.days ?? "30", 10) || 30,
+  );
+  const price = plans[0].price;
+  const days = plans[0].days;
 
   return Response.json({
     ok: true,
@@ -110,5 +130,8 @@ export async function POST(request) {
     })),
     price,
     days,
+    plans,
+    bot_username: String(cfg.bot_username ?? "").trim(),
+    support_bot_username: String(cfg.support_bot_username ?? "").trim(),
   });
 }
