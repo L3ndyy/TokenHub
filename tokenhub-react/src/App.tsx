@@ -15,6 +15,9 @@ import { usePanel, useSettings } from '@/lib/hooks';
 
 interface ViewProps {
   onNavigate?: (id: string) => void;
+  sidebarHidden?: boolean;
+  onSidebarHiddenChange?: (hidden: boolean) => void;
+  onOpenTour?: () => void;
 }
 
 // Heavy screens are split out: the first paint only needs the home page.
@@ -55,6 +58,7 @@ function ViewLoading() {
 export function App() {
   const [currentView, setCurrentView] = useState<ViewId>('home');
   const [mounted, setMounted] = useState(false);
+  const [sidebarHidden, setSidebarHidden] = useState(true);
   const [tourOpen, setTourOpen] = useState(false);
   const [onboardingDone, setOnboardingDone] = useState(false);
   const bootedAt = useRef<number | null>(null);
@@ -91,7 +95,14 @@ export function App() {
     if (saved && saved in VIEWS) {
       setCurrentView(saved as ViewId);
     }
+    // The sidebar is hidden for everyone by default; only an explicit opt-in brings it back.
+    setSidebarHidden(localStorage.getItem('sidebarHidden') !== 'false');
   }, []);
+
+  const changeSidebarHidden = (hidden: boolean) => {
+    setSidebarHidden(hidden);
+    localStorage.setItem('sidebarHidden', String(hidden));
+  };
 
   // Boot timing: how long from script start to the first usable screen.
   useEffect(() => {
@@ -192,10 +203,16 @@ export function App() {
           currentView={currentView}
           onNavigate={(id: string) => setCurrentView(id as ViewId)}
           onOpenTour={() => setTourOpen(true)}
+          sidebarHidden={sidebarHidden}
         >
           <div key={currentView} className="animate-fade-in">
             <Suspense fallback={<ViewLoading />}>
-              <ViewComponent onNavigate={(id: string) => setCurrentView(id as ViewId)} />
+              <ViewComponent
+                onNavigate={(id: string) => setCurrentView(id as ViewId)}
+                sidebarHidden={sidebarHidden}
+                onSidebarHiddenChange={changeSidebarHidden}
+                onOpenTour={() => setTourOpen(true)}
+              />
             </Suspense>
           </div>
         </AppLayout>

@@ -96,18 +96,23 @@ jobs:
         with:
           workspaces: tokenhub-react/src-tauri -> target
 
-      - name: Install dependencies
-        working-directory: tokenhub-react
-        run: npm ci
+      - name: Cache node_modules
+        id: node-modules
+        uses: actions/cache@v4
+        with:
+          path: tokenhub-react/node_modules
+          key: ${{ runner.os }}-node-modules-${{ hashFiles('tokenhub-react/package-lock.json') }}
 
-      - name: Build frontend
+      - name: Install dependencies
+        if: steps.node-modules.outputs.cache-hit != 'true'
         working-directory: tokenhub-react
-        run: npm run build
+        run: npm ci --no-audit --no-fund --prefer-offline
 
       - name: Run Rust tests
         working-directory: tokenhub-react
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
+      # `tauri build` runs `npm run build` itself (tsc + vite), so no separate frontend step.
       - name: Build installers
         working-directory: tokenhub-react
         run: npm run tauri build
