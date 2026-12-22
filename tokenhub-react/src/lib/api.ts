@@ -286,6 +286,7 @@ export interface OpenCodeStatus {
   running: boolean;
   exePath: string | null;
   configPath: string | null;
+  configExists: boolean;
   baseUrl: string;
   tokenSet: boolean;
 }

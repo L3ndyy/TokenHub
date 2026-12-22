@@ -22,6 +22,7 @@ import {
   Wrench,
   FolderOpen,
   UserRound,
+  CircleHelp,
 } from 'lucide-react';
 import { useToast } from '@/components/ui/toaster';
 import { Tooltip } from '@/components/ui/tooltip';
@@ -42,9 +43,10 @@ const ADVANCED_ITEMS: NavItem[] = [
   { id: 'launch', label: 'Запуск OpenCode', icon: Zap },
 ];
 
-export function Sidebar({ currentView, onNavigate, collapsed }: {
+export function Sidebar({ currentView, onNavigate, onOpenTour, collapsed }: {
   currentView: string;
   onNavigate: (id: string) => void;
+  onOpenTour: () => void;
   collapsed: boolean;
 }) {
   const [hovered, setHovered] = useState<string | null>(null);
@@ -252,6 +254,13 @@ export function Sidebar({ currentView, onNavigate, collapsed }: {
                 </span>
               </div>
               <button
+                onClick={onOpenTour}
+                className="flex items-center gap-2 w-full px-2 py-1.5 rounded-lg text-xs text-[var(--text-2)] hover:bg-[var(--card-hover)] hover:text-[var(--text)] transition-colors duration-150"
+              >
+                <CircleHelp className="size-[18px] shrink-0" strokeWidth={1.5} />
+                <span>Как работает</span>
+              </button>
+              <button
                 onClick={handleNotifications}
                 className="flex items-center gap-2 w-full px-2 py-1.5 rounded-lg text-xs text-[var(--text-2)] hover:bg-[var(--card-hover)] hover:text-[var(--text)] transition-colors duration-150"
               >
@@ -262,6 +271,15 @@ export function Sidebar({ currentView, onNavigate, collapsed }: {
           )}
           {collapsed && (
             <div className="flex flex-col items-center gap-2">
+              <Tooltip label="Как работает" side="bottom">
+                <button
+                  onClick={onOpenTour}
+                  className="flex items-center justify-center w-9 h-9 rounded-lg text-[var(--text-2)] hover:bg-[var(--card-hover)] hover:text-[var(--text)] transition-colors duration-150"
+                  aria-label="Как работает"
+                >
+                  <CircleHelp className="size-[18px]" strokeWidth={1.5} />
+                </button>
+              </Tooltip>
               <button
                 onClick={handleNotifications}
                 className="flex items-center justify-center w-9 h-9 rounded-lg text-[var(--text-2)] hover:bg-[var(--card-hover)] hover:text-[var(--text)] transition-colors duration-150"
