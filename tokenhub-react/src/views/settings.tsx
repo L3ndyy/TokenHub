@@ -29,11 +29,13 @@ import { useConfirm } from '@/components/ui/confirm-dialog';
 import {
   applyAccent,
   checkProxy,
+  checkUpdates,
   exportKeys,
   exportDiagnostics,
   getAppInfo,
   getPanel,
   importKeys,
+  installUpdate,
   normalizeAccent,
   openConfigFile,
   openPath,
@@ -48,6 +50,14 @@ import {
 import { useSettings } from '@/lib/hooks';
 import { failedChecks } from '@/lib/checks';
 import { Tooltip } from '@/components/ui/tooltip';
+
+type UpdateState =
+  | { kind: 'idle' }
+  | { kind: 'checking' }
+  | { kind: 'none' }
+  | { kind: 'available'; latest: string }
+  | { kind: 'installing'; latest: string }
+  | { kind: 'error'; message: string };
 
 const ACCENT_COLORS = [
   { name: 'Голубой', value: '#4cc2ff', color: '#4cc2ff' },
@@ -77,6 +87,7 @@ export function SettingsView() {
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [saveAt, setSaveAt] = useState<number | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [update, setUpdate] = useState<UpdateState>({ kind: 'idle' });
 
   useEffect(() => {
     if (!settingsState.data) return;
@@ -103,6 +114,7 @@ export function SettingsView() {
       appearance: has(['Тема оформления системная тёмная светлая', 'Акцентный цвет палитра', 'Компактный режим отступы плотнее интерфейс']),
       behavior: has(['Запуск автозапуск Windows свернутым в трей', 'Только бесплатные модели', 'Порт локального прокси подключение соединение']),
       advanced: has([
+        'Приложение версия обновления обновить',
         'Диагностика отчёт проверить связь сервер',
         'Файлы приложения папка данных конфиг OpenCode',
         'Обслуживание сбросить счётчики статистики',
@@ -251,10 +263,31 @@ export function SettingsView() {
     }
   };
 
+  const handleCheckUpdates = async () => {
+    setUpdate({ kind: 'checking' });
+    try {
+      const result = await checkUpdates();
+      setUpdate(result.newer ? { kind: 'available', latest: result.latest } : { kind: 'none' });
+    } catch (err) {
+      setUpdate({ kind: 'error', message: (err as Error).message });
+    }
+  };
+
+  const handleInstall = async (latest: string) => {
+    setUpdate({ kind: 'installing', latest });
+    try {
+      const status = await installUpdate();
+      addToast({ title: status || `Обновление ${latest} загружается`, type: 'success' });
+    } catch (err) {
+      setUpdate({ kind: 'error', message: (err as Error).message });
+      addToast({ title: 'Не удалось установить обновление', description: (err as Error).message, type: 'error' });
+    }
+  };
+
   const handleResetStats = async () => {
     const ok = await confirm({
       title: 'Сброс статистики',
-      description: 'Сбросить счётчики статистики? График на главной начнётся заново.',
+      description: 'Сбросить счётчики статистики? График в профиле начнётся заново.',
       confirmLabel: 'Сбросить',
       cancelLabel: 'Отмена',
     });
@@ -322,13 +355,15 @@ export function SettingsView() {
   const showStartup = matches('Запуск автозапуск Windows свернутым в трей');
   const showFree = matches('Только бесплатные модели');
   const showPort = matches('Порт локального прокси подключение соединение') && false;
+  const showApplication = matches('Приложение версия обновления обновить');
   const showDiag = matches('Диагностика отчёт проверить связь сервер');
   const showFiles = matches('Файлы приложения папка данных конфиг OpenCode');
   const showMaint = matches('Обслуживание сбросить счётчики статистики');
   const showKeys = matches('Ключи и отчёт резервная копия экспорт импорт файл');
   const anyAppearance = showTheme || showAccent || showCompact;
   const anyBehavior = showStartup || showFree || showPort;
-  const anyAdvanced = showDiag || showFiles || showMaint || showKeys;
+  const anyAdvanced = showApplication || showDiag || showFiles || showMaint || showKeys;
+  const appName = (appInfo as unknown as { appName?: string } | null)?.appName ?? 'TokenHub';
   const savedTime = saveAt
     ? new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(saveAt)
     : null;
@@ -602,6 +637,53 @@ export function SettingsView() {
             </Card>
           )}
 
+          {showApplication && (
+          <Card>
+            <h3 className="engrave mb-4 text-[13px] font-medium text-[var(--text-2)]">Приложение</h3>
+            <div className="space-y-3 text-[13px]">
+              <div className="flex items-center justify-between gap-4">
+                <span className="text-[var(--muted)]">Приложение</span>
+                <span className="text-[var(--text-2)]">{appName}</span>
+              </div>
+              <div className="flex items-center justify-between gap-4">
+                <span className="text-[var(--muted)]">Версия</span>
+                <span className="mono tabular-nums text-[var(--text-2)]">{appInfo?.version ?? '—'}</span>
+              </div>
+              <div className="flex items-center justify-between gap-4">
+                <span className="text-[var(--muted)]">Обновления</span>
+                <Button variant="ghost" size="sm" onClick={handleCheckUpdates} disabled={update.kind === 'checking'}>
+                  <RefreshCw className={cn('mr-1 size-4', update.kind === 'checking' && 'animate-spin')} strokeWidth={1.5} />
+                  Проверить обновления
+                </Button>
+              </div>
+
+              {update.kind === 'none' && (
+                <p className="mono text-xs text-[var(--muted)]">обновлений нет</p>
+              )}
+
+              {update.kind === 'available' && (
+                <div className="flex items-center justify-between gap-4 rounded-lg border border-[var(--hairline)] p-3">
+                  <div className="min-w-0">
+                    <p className="mono tabular-nums text-[var(--text-2)]">доступна {update.latest}</p>
+                    <p className="mt-0.5 text-xs text-[var(--muted)]">приложение закрывается, чтобы установить обновление</p>
+                  </div>
+                  <Button size="sm" className="shrink-0" onClick={() => handleInstall(update.latest)}>
+                    Обновить до {update.latest}
+                  </Button>
+                </div>
+              )}
+
+              {update.kind === 'installing' && (
+                <p className="mono text-xs text-[var(--muted)] tabular-nums">загружаю обновление {update.latest}</p>
+              )}
+
+              {update.kind === 'error' && (
+                <p className="text-xs text-[var(--danger)]">{update.message}</p>
+              )}
+            </div>
+          </Card>
+          )}
+
           {showDiag && (
           <Card>
             <h3 className="engrave mb-4 text-[13px] font-medium text-[var(--text-2)]">Диагностика</h3>
@@ -657,7 +739,7 @@ export function SettingsView() {
           {showMaint && (
           <Card>
             <h3 className="engrave mb-4 text-[13px] font-medium text-[var(--text-2)]">Обслуживание</h3>
-            <p className="mb-4 text-[13px] text-[var(--muted)]">Сброс обнуляет сегодняшние счётчики и историю по дням — график на главной начнётся заново. Ключи и настройки не затрагиваются.</p>
+            <p className="mb-4 text-[13px] text-[var(--muted)]">Сброс обнуляет сегодняшние счётчики и историю по дням — график в профиле начнётся заново. Ключи и настройки не затрагиваются.</p>
             <Button variant="outline" onClick={handleResetStats}>
               Сбросить счётчики статистики
             </Button>

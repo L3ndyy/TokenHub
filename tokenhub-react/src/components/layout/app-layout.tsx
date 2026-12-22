@@ -30,9 +30,9 @@ const ALL_NAV_ITEMS: NavItem[] = [
 ];
 
 const VIEW_TITLES: Record<string, { title: string; subtitle?: string }> = {
-  home: { title: 'Главная', subtitle: 'Состояние сервисов и запуск OpenCode' },
+  home: { title: 'Главная', subtitle: 'Подключение и быстрый запуск' },
   skills: { title: 'Скиллы', subtitle: 'Готовые наборы инструкций для OpenCode' },
-  profile: { title: 'Профиль', subtitle: 'Ключ доступа, тариф и приложение' },
+  profile: { title: 'Профиль', subtitle: 'Тариф и статистика' },
   settings: { title: 'Настройки', subtitle: 'Внешний вид и поведение' },
   network: { title: 'Подключение', subtitle: 'Маршрут запросов' },
   keys: { title: 'Резервные ключи', subtitle: 'Пул с автопереключением' },
