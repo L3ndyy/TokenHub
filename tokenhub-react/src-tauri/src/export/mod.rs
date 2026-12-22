@@ -126,19 +126,22 @@ pub fn import_keys(app: &SharedApp, path: &str) -> Result<usize, String> {
     let mut added = 0usize;
     {
         let mut settings = app.settings.write().unwrap();
+        let now = chrono::Utc::now();
         for item in bundle.keys {
             let key = item.key.trim().to_string();
             if key.is_empty() || settings.keys.iter().any(|existing| existing.key == key) {
                 continue;
             }
-            settings.keys.push(ApiKeyEntry {
+            let mut entry = ApiKeyEntry {
                 id: uuid::Uuid::new_v4().to_string().replace('-', ""),
                 provider: AppSettings::normalize_provider(&item.provider, &key),
                 key,
                 label: if item.label.trim().is_empty() { "Из файла".into() } else { item.label },
                 enabled: item.enabled,
                 ..Default::default()
-            });
+            };
+            crate::proxy::pool::ensure_schedule(&mut entry, now);
+            settings.keys.push(entry);
             added += 1;
         }
         for profile in bundle.profiles {

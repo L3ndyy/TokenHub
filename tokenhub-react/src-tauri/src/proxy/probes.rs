@@ -186,32 +186,32 @@ pub async fn check_key(app: &SharedApp, id: &str) -> Result<String, String> {
     let _ = direct;
     let (ok, status, _detail, _) = send(app, &url, &entry.key, PROBE_TIMEOUT, true).await;
     let mut guard = app.settings.write().unwrap();
-    let (status_text, fault_kind) = {
+    let (status_text, fault_kind) = if ok {
+        pool::mark_healthy(&mut guard, id);
         let Some(target) = guard.keys.iter_mut().find(|k| k.id == id) else {
             return Err("Ключ не найден".into());
         };
-        let status_text = if ok {
-            target.invalid = false;
-            if target.exhausted_until_utc.is_some() {
-                target.exhausted_until_utc = None;
+        target.last_check_utc = Some(chrono::Utc::now().to_rfc3339());
+        target.last_status = "ключ принят".to_string();
+        ("ключ принят".to_string(), None)
+    } else {
+        let Some(target) = guard.keys.iter_mut().find(|k| k.id == id) else {
+            return Err("Ключ не найден".into());
+        };
+        let status_text = match status {
+            401 => {
+                target.invalid = true;
+                "недействителен".to_string()
             }
-            "ключ принят".to_string()
-        } else {
-            match status {
-                401 => {
-                    target.invalid = true;
-                    "недействителен".to_string()
-                }
-                402 | 429 => {
-                    // Free limits refill weekly: keep the window that is already ticking and
-                    // start a fresh week only when the key was not marked yet.
-                    let until = pool::exhaustion_until(target);
-                    target.exhausted_until_utc = Some(until.to_rfc3339());
-                    "лимит исчерпан, обновится раз в неделю".to_string()
-                }
-                0 => "ошибка сети".to_string(),
-                other => format!("HTTP {other}"),
+            402 | 429 => {
+                // Free limits refill weekly: keep the window that is already ticking and
+                // start a fresh week only when the key was not marked yet.
+                let until = pool::exhaustion_until(target);
+                target.exhausted_until_utc = Some(until.to_rfc3339());
+                "лимит исчерпан, обновится раз в неделю".to_string()
             }
+            0 => "ошибка сети".to_string(),
+            other => format!("HTTP {other}"),
         };
         let fault_kind = if target.invalid {
             Some(Fault::Invalid)

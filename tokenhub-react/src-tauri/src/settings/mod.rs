@@ -24,6 +24,9 @@ pub struct ApiKeyEntry {
     pub invalid: bool,
     pub blocked_models: Vec<String>,
     pub exhausted_until_utc: Option<String>,
+    pub added_at_utc: Option<String>,
+    pub limit_reset_at_utc: Option<String>,
+    pub limit_period_days: i32,
     pub last_status: String,
     pub last_check_utc: Option<String>,
 }
@@ -43,6 +46,9 @@ impl Default for ApiKeyEntry {
             invalid: false,
             blocked_models: Vec::new(),
             exhausted_until_utc: None,
+            added_at_utc: None,
+            limit_reset_at_utc: None,
+            limit_period_days: crate::proxy::pool::WEEKLY_COOLDOWN_DAYS as i32,
             last_status: "не проверен".into(),
             last_check_utc: None,
         }
@@ -192,7 +198,17 @@ impl AppSettings {
         };
         settings.decrypt();
         settings.migrate_opencode_provider_ids();
+        settings.migrate_key_limits();
         settings
+    }
+
+    /// Older builds stored only a cooldown, not the key's weekly schedule. Seed it once so
+    /// every key has a reset moment even before the first fresh request.
+    fn migrate_key_limits(&mut self) {
+        let now = chrono::Utc::now();
+        for entry in &mut self.keys {
+            crate::proxy::pool::ensure_schedule(entry, now);
+        }
     }
 
     /// Older builds wrote the `tokenharbor` OpenCode provider id, which collides with the

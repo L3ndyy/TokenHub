@@ -8,7 +8,7 @@ use sha2::{Digest, Sha256};
 use std::time::Duration;
 
 pub const DEFAULT_BASE_URL: &str = "https://panel.postroenie.online";
-pub const APP_VERSION: &str = "1.13.9";
+pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -50,6 +50,7 @@ pub struct HandedKey {
     pub daily_limit: i32,
     pub models: String,
     pub expires_at: Option<String>,
+    pub created_at: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -190,6 +191,7 @@ fn parse_snapshot(body: &Value) -> (String, PlanInfo, String, Vec<PanelMessage>,
                     daily_limit: h["dailyLimit"].as_i64().unwrap_or(0) as i32,
                     models: text(&h["models"]),
                     expires_at: h["expiresAt"].as_str().map(str::to_string),
+                    created_at: h["createdAt"].as_str().map(str::to_string),
                 })
                 .collect()
         })
@@ -225,35 +227,58 @@ fn apply_handed(settings: &mut AppSettings, handed: &[HandedKey]) {
         .keys
         .retain(|k| !k.managed() || delivered.iter().any(|h| h.id == k.panel_id.clone().unwrap_or_default()));
     for item in delivered {
+        let now = chrono::Utc::now();
+        let added = item
+            .created_at
+            .as_deref()
+            .and_then(|s| crate::proxy::pool::parse_utc(&Some(s.to_string())))
+            .filter(|moment| *moment <= now)
+            .unwrap_or(now);
         let existing = settings
             .keys
             .iter_mut()
             .find(|k| k.panel_id.as_deref() == Some(item.id.as_str()));
         match existing {
             Some(entry) => {
+                let changed = entry.key != item.key;
                 entry.key = item.key.clone();
                 entry.label = item.label.clone();
                 entry.panel_daily_limit = item.daily_limit;
                 entry.panel_models = item.models.clone();
                 entry.panel_expires_at = item.expires_at.clone();
                 entry.enabled = true;
+                if changed {
+                    entry.invalid = false;
+                    entry.exhausted_until_utc = None;
+                    entry.blocked_models.clear();
+                    entry.added_at_utc = Some(added.to_rfc3339());
+                    entry.limit_reset_at_utc = None;
+                    crate::proxy::pool::ensure_schedule(entry, now);
+                }
             }
-            None => settings.keys.push(ApiKeyEntry {
-                id: uuid::Uuid::new_v4().to_string().replace('-', ""),
-                provider: AppSettings::normalize_provider(&item.provider, &item.key),
-                key: item.key.clone(),
-                label: item.label.clone(),
-                enabled: true,
-                panel_id: Some(item.id.clone()),
-                panel_daily_limit: item.daily_limit,
-                panel_models: item.models.clone(),
-                panel_expires_at: item.expires_at.clone(),
-                invalid: false,
-                blocked_models: Vec::new(),
-                exhausted_until_utc: None,
-                last_status: "не проверен".into(),
-                last_check_utc: None,
-            }),
+            None => {
+                let mut entry = ApiKeyEntry {
+                    id: uuid::Uuid::new_v4().to_string().replace('-', ""),
+                    provider: AppSettings::normalize_provider(&item.provider, &item.key),
+                    key: item.key.clone(),
+                    label: item.label.clone(),
+                    enabled: true,
+                    panel_id: Some(item.id.clone()),
+                    panel_daily_limit: item.daily_limit,
+                    panel_models: item.models.clone(),
+                    panel_expires_at: item.expires_at.clone(),
+                    invalid: false,
+                    blocked_models: Vec::new(),
+                    exhausted_until_utc: None,
+                    added_at_utc: Some(added.to_rfc3339()),
+                    limit_reset_at_utc: None,
+                    limit_period_days: crate::proxy::pool::WEEKLY_COOLDOWN_DAYS as i32,
+                    last_status: "не проверен".into(),
+                    last_check_utc: None,
+                };
+                crate::proxy::pool::ensure_schedule(&mut entry, now);
+                settings.keys.push(entry);
+            }
         }
     }
 }

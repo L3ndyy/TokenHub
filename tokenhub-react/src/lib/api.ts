@@ -171,6 +171,8 @@ export interface KeyStatus {
   managed: boolean;
   blockedModels: string[];
   exhaustedUntilUtc: string | null;
+  limitResetAtUtc: string | null;
+  addedAtUtc: string | null;
   lastStatus: string;
   lastCheckUtc: string | null;
   requests: number;

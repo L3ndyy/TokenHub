@@ -292,7 +292,7 @@ export function KeysView() {
   const renderRow = (key: KeyStatus, i: number) => {
     const state = keyState(key);
     const config = STATUS_CONFIG[state];
-    const until = formatUntil(key.exhaustedUntilUtc);
+    const until = state === 'paused' ? formatUntil(key.limitResetAtUtc ?? key.exhaustedUntilUtc) : null;
     const editing = editingId === key.id;
 
     return (
