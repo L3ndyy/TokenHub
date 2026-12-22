@@ -22,10 +22,10 @@ import {
   updateSettings,
   type LegacyStatus,
 } from '@/lib/api';
-import { refreshAll, useAppInfo, useProxyStatus } from '@/lib/hooks';
+import { refreshAll, refreshProxyStatus, useAppInfo, useProxyStatus } from '@/lib/hooks';
 import { failedChecks } from '@/lib/checks';
 
-type ConnectPhase = 'idle' | 'setup' | 'route' | 'check' | 'success' | 'error';
+type ConnectPhase = 'idle' | 'setup' | 'route' | 'check' | 'stopping' | 'success' | 'error';
 
 export function HomeView(_props: { onNavigate?: (id: string) => void }) {
   const { addToast } = useToast();
@@ -56,7 +56,7 @@ export function HomeView(_props: { onNavigate?: (id: string) => void }) {
   };
 
   const running = proxy?.running ?? false;
-  const busy = phase === 'setup' || phase === 'route' || phase === 'check';
+  const busy = phase === 'setup' || phase === 'route' || phase === 'check' || phase === 'stopping';
   const active = phase === 'success' || (phase === 'idle' && running && !!proxy?.usePool);
   const totalKeys = proxy?.keys.length ?? 0;
   const availableKeys = proxy?.keys.filter((k) => k.available).length ?? 0;
@@ -102,13 +102,34 @@ export function HomeView(_props: { onNavigate?: (id: string) => void }) {
   };
 
   /**
-   * The one button: «Настроить всё» → «Включить маршрут» → проверка прокси.
-   * Any failure stops the chain and leaves the button in a clear error state.
+   * The one button: click while off runs «Настроить всё» → «Включить маршрут» → проверка прокси;
+   * click while on turns the route off again. Any failure stops the chain in a clear error state.
    */
-  const handleConnect = async () => {
+  const handleToggle = async () => {
     if (busy) return;
     setConnectError(null);
     setConnectDetail(null);
+
+    if (active) {
+      try {
+        setPhase('stopping');
+        await stopProxy();
+        await updateSettings({ UsePool: false });
+        await refreshProxyStatus().catch(() => undefined);
+        setPhase('idle');
+        addToast({ title: 'Подключение выключено', description: 'Запросы идут напрямую', type: 'success' });
+        reloadAll();
+      } catch (err) {
+        const message = (err as Error).message || 'Неизвестная ошибка';
+        setConnectError('Не удалось выключить подключение.');
+        setConnectDetail(message);
+        setPhase('error');
+        addToast({ title: 'Не удалось выключить', description: message, type: 'error' });
+        reloadAll();
+      }
+      return;
+    }
+
     let stage: 'setup' | 'route' | 'check' = 'setup';
     try {
       setPhase('setup');
@@ -187,6 +208,7 @@ export function HomeView(_props: { onNavigate?: (id: string) => void }) {
     if (phase === 'setup') return { title: 'Настраиваю…', desc: 'Применяю конфиг и проверяю ключи' };
     if (phase === 'route') return { title: 'Включаю маршрут…', desc: 'Запускаю защищённое подключение' };
     if (phase === 'check') return { title: 'Проверяю прокси…', desc: 'Смотрю, отвечает ли подключение' };
+    if (phase === 'stopping') return { title: 'Отключаю…', desc: 'Останавливаю маршрут' };
     if (phase === 'error') return { title: 'Не подключено', desc: connectError ?? 'Включите VPN и попробуйте ещё раз' };
     if (active) return { title: 'Работает', desc: 'Всё готово — можно пользоваться' };
     return { title: 'Не подключено', desc: 'Нажмите, чтобы всё настроить и включить' };
@@ -199,12 +221,7 @@ export function HomeView(_props: { onNavigate?: (id: string) => void }) {
   ];
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-[22px] font-semibold engrave">Главная</h1>
-        <p className="text-[13px] text-[var(--muted)]">Подключение и быстрый запуск</p>
-      </div>
-
+    <div className="flex min-h-[calc(100vh-6.5rem)] flex-col gap-4">
       {error && (
         <Card className="border-[var(--danger-bd)] bg-[var(--danger-bg)]">
           <div className="flex items-center justify-between gap-4">
@@ -216,102 +233,6 @@ export function HomeView(_props: { onNavigate?: (id: string) => void }) {
         </Card>
       )}
 
-      {/* One big cloud button: setup → route → proxy check */}
-      <Card>
-        <div className="flex flex-col items-center pb-1 pt-2">
-          <div className="relative flex size-[220px] items-center justify-center">
-            <span
-              aria-hidden
-              className={cn('cloud-halo absolute inset-[6px] rounded-full', active && 'is-on')}
-            />
-            {active && (
-              <>
-                <span aria-hidden className="cloud-pulse absolute inset-[18px] rounded-full" />
-                <span aria-hidden className="cloud-pulse absolute inset-[18px] rounded-full" />
-              </>
-            )}
-            {busy && <span aria-hidden className="cloud-busy-ring absolute inset-[22px] rounded-full" />}
-
-            <button
-              type="button"
-              onClick={handleConnect}
-              disabled={busy}
-              aria-label={active ? 'Проверить подключение ещё раз' : 'Подключиться'}
-              aria-busy={busy}
-              className={cn(
-                'cloud-button relative z-10 flex size-[148px] items-center justify-center rounded-full',
-                'border transition-[border-color,box-shadow,transform] duration-200 ease-out',
-                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-4 focus-visible:ring-offset-[var(--card)]',
-                'disabled:cursor-default',
-                active && 'is-on',
-                phase === 'error' && 'is-error',
-                !busy && 'active:scale-[0.97]'
-              )}
-            >
-              <CloudMark
-                className={cn(
-                  'h-[90px] w-auto text-[var(--text-2)] transition-colors duration-300',
-                  active && 'cloud-mark-on text-[var(--ok)]',
-                  phase === 'error' && 'cloud-mark-error text-[var(--danger)]',
-                  busy && 'cloud-mark-busy text-[var(--accent)]',
-                  !active && !busy && phase !== 'error' && 'cloud-mark-idle'
-                )}
-              />
-            </button>
-          </div>
-
-          <motion.div
-            key={status.title}
-            initial={{ opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
-            className="mt-5 text-center"
-          >
-            <p
-              className={cn(
-                'text-[18px] font-semibold',
-                active && 'text-[var(--ok)]',
-                phase === 'error' && 'text-[var(--danger)]'
-              )}
-            >
-              {status.title}
-            </p>
-            <p className="mx-auto mt-1 max-w-md text-[13px] text-[var(--muted)]">{status.desc}</p>
-            {phase === 'error' && connectDetail && (
-              <p className="mono mx-auto mt-2 max-w-md break-words text-[11px] text-[var(--muted)]">{connectDetail}</p>
-            )}
-            {!loading && proxy && (
-              <p className="mono mt-1.5 text-[11px] text-[var(--muted)] tabular-nums">
-                {availableKeys} из {totalKeys} ключей доступно
-              </p>
-            )}
-          </motion.div>
-
-          <div className="mt-6 w-full max-w-md border-t border-[var(--hairline)] pt-4">
-            <div className="grid grid-cols-3 gap-2">
-              {QUICK_ACTIONS.map((action) => (
-                <button
-                  key={action.id}
-                  type="button"
-                  onClick={action.action}
-                  title={action.description}
-                  className={cn(
-                    'flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-medium',
-                    'border border-[var(--hairline)] bg-[var(--bg-subtle)] text-[var(--text-2)]',
-                    'transition-colors duration-150 ease-out hover:bg-[var(--card-hover)] hover:text-[var(--text)]',
-                    'active:translate-y-px'
-                  )}
-                >
-                  <action.icon className="size-3.5 shrink-0" strokeWidth={1.5} />
-                  <span className="truncate">{action.label}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      </Card>
-
-      {/* The 1.13.x WPF build, if it is still installed */}
       {legacy && (legacy.present || legacy.service) && (
         <Card>
           <div className="flex items-start justify-between gap-6">
@@ -341,6 +262,100 @@ export function HomeView(_props: { onNavigate?: (id: string) => void }) {
           </div>
         </Card>
       )}
+
+      {/* The one big cloud button, no card behind it */}
+      <div className="flex flex-1 flex-col items-center justify-center">
+        <div className="relative flex size-[300px] items-center justify-center">
+          <span
+            aria-hidden
+            className={cn('cloud-halo absolute inset-[8px] rounded-full', active && 'is-on')}
+          />
+          {active && (
+            <>
+              <span aria-hidden className="cloud-pulse absolute inset-[24px] rounded-full" />
+              <span aria-hidden className="cloud-pulse absolute inset-[24px] rounded-full" />
+            </>
+          )}
+          {busy && <span aria-hidden className="cloud-busy-ring absolute inset-[30px] rounded-full" />}
+
+          <button
+            type="button"
+            onClick={handleToggle}
+            disabled={busy}
+            aria-label={active ? 'Выключить подключение' : 'Подключиться'}
+            aria-busy={busy}
+            className={cn(
+              'cloud-button relative z-10 flex size-[204px] items-center justify-center rounded-full',
+              'border transition-[border-color,box-shadow,transform] duration-200 ease-out',
+              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-4 focus-visible:ring-offset-[var(--bg)]',
+              'disabled:cursor-default',
+              active && 'is-on',
+              phase === 'error' && 'is-error',
+              !busy && 'active:scale-[0.97]'
+            )}
+          >
+            <CloudMark
+              className={cn(
+                'h-[126px] w-auto text-[var(--text-2)] transition-colors duration-300',
+                active && 'cloud-mark-on text-[var(--ok)]',
+                phase === 'error' && 'cloud-mark-error text-[var(--danger)]',
+                busy && 'cloud-mark-busy text-[var(--accent)]',
+                !active && !busy && phase !== 'error' && 'cloud-mark-idle'
+              )}
+            />
+          </button>
+        </div>
+
+        <motion.div
+          key={status.title}
+          initial={{ opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
+          className="mt-7 text-center"
+        >
+          <p
+            className={cn(
+              'text-[20px] font-semibold',
+              active && 'text-[var(--ok)]',
+              phase === 'error' && 'text-[var(--danger)]'
+            )}
+          >
+            {status.title}
+          </p>
+          <p className="mx-auto mt-1.5 max-w-md text-[13px] text-[var(--muted)]">{status.desc}</p>
+          {phase === 'error' && connectDetail && (
+            <p className="mono mx-auto mt-2 max-w-md break-words text-[11px] text-[var(--muted)]">{connectDetail}</p>
+          )}
+          {!loading && proxy && (
+            <p className="mono mt-1.5 text-[11px] text-[var(--muted)] tabular-nums">
+              {availableKeys} из {totalKeys} ключей доступно
+            </p>
+          )}
+        </motion.div>
+      </div>
+
+      {/* Quick actions pinned to the bottom of the window */}
+      <div className="mx-auto w-full max-w-md pb-1">
+        <div className="grid grid-cols-3 gap-2">
+          {QUICK_ACTIONS.map((action) => (
+            <button
+              key={action.id}
+              type="button"
+              onClick={action.action}
+              title={action.description}
+              className={cn(
+                'flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-medium',
+                'border border-[var(--hairline)] bg-[var(--bg-subtle)] text-[var(--text-2)]',
+                'transition-colors duration-150 ease-out hover:bg-[var(--card-hover)] hover:text-[var(--text)]',
+                'active:translate-y-px'
+              )}
+            >
+              <action.icon className="size-3.5 shrink-0" strokeWidth={1.5} />
+              <span className="truncate">{action.label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
