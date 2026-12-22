@@ -232,11 +232,10 @@ export function Onboarding({ onDone, replay = false }: OnboardingProps) {
 
   const available = keys.filter((item) => item.available).length;
   const lastStep = STEPS.length - 1;
-  const configReady = !!configPath || !!opencode?.configExists;
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-[var(--bg)] px-6 py-8"
+      className="fixed inset-0 z-[100] flex items-center justify-center overflow-hidden bg-[var(--bg)] p-3 sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-label={replay ? 'Как работает TokenHub' : 'Первый запуск TokenHub'}
@@ -249,9 +248,9 @@ export function Onboarding({ onDone, replay = false }: OnboardingProps) {
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.28, ease: [0.23, 1, 0.32, 1] }}
-        className="relative w-full max-w-2xl plate rounded-2xl p-8"
+        className="relative flex max-h-full w-full max-w-2xl flex-col overflow-hidden plate rounded-2xl p-5 sm:p-7"
       >
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex shrink-0 items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <CloudMark className="h-8 w-auto" />
             <div>
@@ -273,7 +272,7 @@ export function Onboarding({ onDone, replay = false }: OnboardingProps) {
         </div>
 
         {/* Step rail */}
-        <ol className="mt-7 grid grid-cols-5 gap-2" aria-label="Шаги настройки">
+        <ol className="mt-5 grid shrink-0 grid-cols-5 gap-2 sm:mt-6" aria-label="Шаги настройки">
           {STEPS.map((item) => {
             const done = step > item.id;
             const active = step === item.id;
@@ -298,10 +297,11 @@ export function Onboarding({ onDone, replay = false }: OnboardingProps) {
           })}
         </ol>
 
-        <div className="mt-6 min-h-[284px]">
+        <div className="mt-5 min-h-0 flex-1 overflow-y-auto overflow-x-hidden pr-1">
           <AnimatePresence mode="wait">
             <motion.div
               key={step}
+              className="min-h-[240px]"
               initial={{ opacity: 0, x: 12 }}
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -12 }}
@@ -311,30 +311,30 @@ export function Onboarding({ onDone, replay = false }: OnboardingProps) {
                 <div>
                   <h1 className="text-[22px] font-semibold tracking-[-0.02em]">Добро пожаловать в TokenHub</h1>
                   <p className="mt-2 text-[13px] leading-relaxed text-[var(--text-2)]">
-                    TokenHub — это пульт для ваших ключей. Сам он не отвечает на вопросы: он принимает
-                    запросы от OpenCode, выбирает рабочий ключ и передаёт запрос дальше. Поэтому рядом
-                    нужен <span className="font-medium text-[var(--text)]">OpenCode</span> — приложение,
-                    в котором вы работаете с ассистентом.
+                    TokenHub — это пульт для ваших ключей: он принимает запросы от OpenCode, выбирает
+                    рабочий ключ и передаёт запрос дальше. Поэтому рядом нужен{' '}
+                    <span className="font-medium text-[var(--text)]">OpenCode</span> — приложение, в
+                    котором вы работаете с ассистентом.
                   </p>
-                  <ul className="mt-4 space-y-2.5 text-[13px]">
+                  <ul className="mt-3 space-y-1.5 text-[13px]">
                     {[
-                      ['Один пул вместо одного ключа', 'Когда один ключ упирается в лимит, TokenHub незаметно берёт следующий — диалог в OpenCode не прерывается.'],
-                      ['OpenCode настраивается сам', 'TokenHub сам создаст и обновит opencode.json. В конфиг попадает служебный ключ, а не ваши настоящие.'],
-                      ['Скиллы под рукой', 'Готовые наборы инструкций для OpenCode уже в комплекте — их можно включать в разделе «Скиллы».'],
+                      ['Один пул вместо одного ключа', 'При лимите TokenHub сам возьмёт следующий — диалог не прервётся.'],
+                      ['OpenCode настраивается сам', 'TokenHub запишет opencode.json; в нём служебный ключ, а не ваши.'],
+                      ['Скиллы под рукой', 'Готовые наборы инструкций для OpenCode — в разделе «Скиллы».'],
                     ].map(([title, text], index) => (
-                      <li key={title} className="flex gap-3">
-                        <span className="mono mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md border border-[var(--border)] bg-[var(--bg-subtle)] text-[11px] text-[var(--text-2)]">
+                      <li key={title} className="flex gap-2.5">
+                        <span className="mono mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md border border-[var(--border)] bg-[var(--bg-subtle)] text-[10px] text-[var(--text-2)]">
                           {index + 1}
                         </span>
                         <span>
                           <span className="font-medium">{title}</span>
-                          <span className="block text-[var(--muted)]">{text}</span>
+                          <span className="block text-[12px] text-[var(--muted)]">{text}</span>
                         </span>
                       </li>
                     ))}
                   </ul>
 
-                  <div className="mt-5 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] p-4">
+                  <div className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] p-3.5">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0 flex-1">
                         <p className="flex items-center gap-2 text-[13px] font-medium">
@@ -342,13 +342,13 @@ export function Onboarding({ onDone, replay = false }: OnboardingProps) {
                           Сначала установите OpenCode
                         </p>
                         <p className="mt-1 text-[12px] leading-relaxed text-[var(--muted)]">
-                          Без OpenCode TokenHub работать не сможет — именно OpenCode отправляет запросы
-                          к моделям. Если его ещё нет на компьютере, скачайте и установите.
+                          Без OpenCode TokenHub работать не сможет — именно он отправляет запросы к
+                          моделям. Если его ещё нет на компьютере, скачайте и установите.
                         </p>
                         {opencode && (
                           <p
                             className={
-                              'mt-2 flex items-center gap-1.5 text-[12px] ' +
+                              'mt-1.5 flex items-center gap-1.5 text-[12px] ' +
                               (installed ? 'text-[var(--ok)]' : 'text-[var(--warn)]')
                             }
                           >
@@ -368,11 +368,6 @@ export function Onboarding({ onDone, replay = false }: OnboardingProps) {
                       </Button>
                     </div>
                   </div>
-
-                  <p className="mt-4 text-xs text-[var(--muted)]">
-                    Дальше — четыре коротких шага: OpenCode, ключи, локальный пул и проверка. Это
-                    займёт меньше минуты.
-                  </p>
                 </div>
               )}
 
@@ -455,13 +450,14 @@ export function Onboarding({ onDone, replay = false }: OnboardingProps) {
                 <div>
                   <h1 className="text-[20px] font-semibold tracking-[-0.02em]">Ключи провайдера</h1>
                   <p className="mt-2 text-[13px] leading-relaxed text-[var(--text-2)]">
-                    Ключи — это доступы к моделям (например, от Token Harbor). Один ключ быстро
+                    Ключи — это доступы к моделям. Ключ выдаёт администратор. Один ключ быстро
                     упирается в лимит, поэтому TokenHub хранит несколько и переключает их сам.
                   </p>
                   <p className="mt-2 text-[12px] leading-relaxed text-[var(--muted)]">
                     Если панель уже передала ключи, они появятся здесь автоматически — можно сразу
-                    нажать «Далее». Свои ключи добавьте вручную: метка нужна только чтобы различать их
-                    в пуле. Ключи хранятся только на этом компьютере в зашифрованном виде.
+                    нажать «Далее». Дополнительные ключи можно добавить вручную: метка нужна только
+                    чтобы различать их в пуле. Ключи хранятся только на этом компьютере в
+                    зашифрованном виде.
                   </p>
                   <p className="mt-3 text-[13px] text-[var(--text-2)]">
                     Уже добавлено: <span className="font-medium text-[var(--text)]">{keys.length}</span>
@@ -664,7 +660,7 @@ export function Onboarding({ onDone, replay = false }: OnboardingProps) {
           </AnimatePresence>
         </div>
 
-        <div className="mt-6 flex items-center justify-between gap-3 border-t border-[var(--hairline)] pt-5">
+        <div className="mt-5 flex shrink-0 items-center justify-between gap-3 border-t border-[var(--hairline)] pt-4">
           <button
             type="button"
             onClick={skip}
