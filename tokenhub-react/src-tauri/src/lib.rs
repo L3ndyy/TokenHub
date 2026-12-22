@@ -98,6 +98,9 @@ pub fn build_app() -> SharedApp {
     let _ = std::fs::create_dir_all(&dir);
     let mut settings = settings::AppSettings::load(&settings::settings_path(&dir));
     settings.ensure_proxy_token();
+    if let Err(err) = skills::ensure_bundled() {
+        logs::error(&dir, "skills::bundle", &err);
+    }
     let pool = proxy::Pool::load(&dir, settings.local_port);
     let http = reqwest::Client::builder()
         .connect_timeout(std::time::Duration::from_secs(15))

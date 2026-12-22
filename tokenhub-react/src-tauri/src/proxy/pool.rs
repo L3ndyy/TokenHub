@@ -60,21 +60,92 @@ pub fn classify(status: u16, body: &str) -> Fault {
     Fault::None
 }
 
-/// Token Harbor refills free limits once a week, so a key that hit its quota is unusable
-/// until the reset. Counting down from the moment it ran out is the honest approximation,
-/// and it must not be extended by later checks of the same key.
+/// Token Harbor refills free limits once a week. The first guess starts from the moment
+/// the key was added (or created in the panel); later observations move the phase to the
+/// real reset moment.
 pub const WEEKLY_COOLDOWN_DAYS: i64 = 7;
+/// When the predicted reset passed but the key is still exhausted, retry soon instead of
+/// jumping a whole week. Repeated misses converge on the actual reset time.
+const RETRY_STEP_HOURS: i64 = 6;
 
-/// Reset moment for an exhausted key: keep the window that is already ticking, and only start
-/// a fresh week when the key was not marked yet. The upstream `Retry-After` is ignored on
-/// purpose — it answers with an hour, which would keep retrying dead keys all week.
-pub fn exhaustion_until(entry: &ApiKeyEntry) -> DateTime<Utc> {
-    if let Some(existing) = parse_utc(&entry.exhausted_until_utc) {
-        if existing > Utc::now() {
-            return existing;
+fn period(entry: &ApiKeyEntry) -> Duration {
+    let days = if entry.limit_period_days > 0 {
+        entry.limit_period_days as i64
+    } else {
+        WEEKLY_COOLDOWN_DAYS
+    };
+    Duration::days(days)
+}
+
+fn next_after(start: DateTime<Utc>, step: Duration, now: DateTime<Utc>) -> DateTime<Utc> {
+    if start > now {
+        return start;
+    }
+    let step_secs = step.num_seconds().max(1);
+    let elapsed = (now - start).num_seconds().max(0);
+    let cycles = elapsed / step_secs + 1;
+    start + Duration::seconds(cycles.saturating_mul(step_secs))
+}
+
+/// Fills the weekly schedule for keys saved by older builds and keeps the next reset in the
+/// future. Idempotent: it only moves the stored phase when the stored reset is missing or stale.
+pub fn ensure_schedule(entry: &mut ApiKeyEntry, now: DateTime<Utc>) {
+    if entry.limit_period_days <= 0 {
+        entry.limit_period_days = WEEKLY_COOLDOWN_DAYS as i32;
+    }
+    let step = period(entry);
+    let exhausted = parse_utc(&entry.exhausted_until_utc);
+    if entry.added_at_utc.is_none() {
+        let added = match exhausted {
+            Some(moment) if moment > now => moment - step,
+            _ => now,
+        };
+        entry.added_at_utc = Some(added.to_rfc3339());
+    }
+    let added = parse_utc(&entry.added_at_utc).unwrap_or(now);
+    let mut reset = parse_utc(&entry.limit_reset_at_utc).unwrap_or_else(|| added + step);
+    if let Some(moment) = exhausted {
+        if moment > now {
+            reset = moment;
         }
     }
-    Utc::now() + Duration::days(WEEKLY_COOLDOWN_DAYS)
+    entry.limit_reset_at_utc = Some(next_after(reset, step, now).to_rfc3339());
+}
+
+/// Next weekly reset for display: the active cooldown wins, otherwise the stored phase
+/// rolled forward to the next future occurrence.
+pub fn effective_reset_at(entry: &ApiKeyEntry, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
+    if let Some(moment) = parse_utc(&entry.exhausted_until_utc) {
+        if moment > now {
+            return Some(moment);
+        }
+    }
+    let step = period(entry);
+    let base = parse_utc(&entry.limit_reset_at_utc)
+        .or_else(|| parse_utc(&entry.added_at_utc).map(|added| added + step))
+        .unwrap_or(now + step);
+    Some(next_after(base, step, now))
+}
+
+/// Marks a key as exhausted and returns when it should be tried again. The first hit waits
+/// for the scheduled weekly reset; after a missed prediction it retries with a short step so
+/// the real reset moment can be observed and learned, without losing the stored phase.
+pub fn exhaustion_until(entry: &mut ApiKeyEntry) -> DateTime<Utc> {
+    let now = Utc::now();
+    let previous = parse_utc(&entry.exhausted_until_utc);
+    if let Some(moment) = previous {
+        if moment > now {
+            return moment;
+        }
+    }
+    let until = if previous.is_some() {
+        now + Duration::hours(RETRY_STEP_HOURS)
+    } else {
+        ensure_schedule(entry, now);
+        parse_utc(&entry.limit_reset_at_utc).unwrap_or(now + period(entry))
+    };
+    entry.exhausted_until_utc = Some(until.to_rfc3339());
+    until
 }
 
 /// Human reason from an upstream error body (`error.code` / `error.type`).
@@ -141,10 +212,36 @@ pub fn mark_key(
 }
 
 pub fn mark_healthy(settings: &mut AppSettings, id: &str) {
+    let now = Utc::now();
     if let Some(entry) = settings.keys.iter_mut().find(|k| k.id == id) {
+        let predicted = parse_utc(&entry.limit_reset_at_utc);
+        let was_exhausted = entry.invalid || entry.exhausted_until_utc.is_some();
         if entry.invalid || entry.exhausted_until_utc.is_some() {
             entry.invalid = false;
             entry.exhausted_until_utc = None;
+        }
+        let step = period(entry);
+        match predicted {
+            Some(moment) if was_exhausted => {
+                let tolerance = Duration::hours(RETRY_STEP_HOURS);
+                let next = if now < moment || now - moment > tolerance {
+                    // The key answered before the prediction or only after several retries:
+                    // the real reset happened around `now`, so move the phase there.
+                    now + step
+                } else {
+                    // The prediction held: keep its phase and advance to the next week.
+                    let mut next = moment;
+                    while next <= now {
+                        next = next + step;
+                    }
+                    next
+                };
+                if entry.added_at_utc.is_none() {
+                    entry.added_at_utc = Some((now - step).to_rfc3339());
+                }
+                entry.limit_reset_at_utc = Some(next.to_rfc3339());
+            }
+            _ => ensure_schedule(entry, now),
         }
     }
 }

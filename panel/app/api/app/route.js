@@ -131,7 +131,7 @@ export async function POST(request) {
   // never shown in the app: the pool uses them, the person cannot copy them. A key whose
   // expiry has passed is no longer delivered, which is the auto-revoke.
   const handed = await query(
-    `select p.id, p.provider, p.key_cipher, p.label, p.daily_limit, p.models, p.expires_at
+    `select p.id, p.provider, p.key_cipher, p.label, p.daily_limit, p.models, p.expires_at, p.created_at
        from key_assignments a
        join private.key_pool p on p.id = a.pool_key_id
       where a.access_key_id = $1
@@ -155,6 +155,7 @@ export async function POST(request) {
         dailyLimit: item.daily_limit,
         models: item.models,
         expiresAt: item.expires_at,
+        createdAt: item.created_at,
       });
     } catch {
       // A key that cannot be decrypted is not sent; the admin panel flags it as broken.
@@ -175,7 +176,7 @@ export async function POST(request) {
        from skills
       where active
       order by title
-      limit 100`,
+      limit 500`,
   );
 
   // The relay address can be rotated without reinstalling: every app learns the current

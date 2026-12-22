@@ -5,6 +5,8 @@ use serde::Serialize;
 use std::path::PathBuf;
 
 const DESCRIPTION_LIMIT: usize = 320;
+const BUNDLE_VERSION: &str = "2026-12-22";
+const BUNDLE_MARKER: &str = ".tokenhub-skills-bundle";
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -224,6 +226,50 @@ fn walk(root: &PathBuf) -> Vec<PathBuf> {
         }
     }
     files
+}
+
+/// Unpacks the bundled skill collection (all 201 owner skills with their extra files)
+/// into the OpenCode folder. Runs once per bundle version; later starts are a no-op.
+pub fn ensure_bundled() -> Result<usize, String> {
+    let root = install_root().ok_or("Не найден профиль пользователя")?;
+    std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
+    let marker = root.join(BUNDLE_MARKER);
+    if std::fs::read_to_string(&marker).map(|v| v.trim() == BUNDLE_VERSION).unwrap_or(false) {
+        return Ok(0);
+    }
+    let bytes: &[u8] = include_bytes!("../../resources/skills.zip");
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| e.to_string())?;
+    let mut written = 0usize;
+    let mut skills: std::collections::HashSet<String> = std::collections::HashSet::new();
+    for index in 0..archive.len() {
+        let mut file = archive.by_index(index).map_err(|e| e.to_string())?;
+        let name = file.name().replace('\\', "/");
+        let Some(rest) = name.strip_prefix("skills/") else { continue };
+        if rest.is_empty() || rest.ends_with('/') {
+            continue;
+        }
+        let relative = std::path::Path::new(rest);
+        // Zip-slip guard: only plain relative components are allowed.
+        if !relative.components().all(|part| matches!(part, std::path::Component::Normal(_))) {
+            continue;
+        }
+        let target = root.join(relative);
+        if !target.starts_with(&root) {
+            continue;
+        }
+        if let Some(parent) = target.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        let mut out = std::fs::File::create(&target).map_err(|e| e.to_string())?;
+        std::io::copy(&mut file, &mut out).map_err(|e| e.to_string())?;
+        written += 1;
+        if let Some(first) = relative.components().next() {
+            skills.insert(first.as_os_str().to_string_lossy().to_string());
+        }
+    }
+    std::fs::write(&marker, BUNDLE_VERSION).map_err(|e| e.to_string())?;
+    let _ = written;
+    Ok(skills.len())
 }
 
 pub fn open_folder() -> Result<(), String> {

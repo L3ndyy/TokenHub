@@ -243,6 +243,8 @@ pub fn add_key(app: State<'_, SharedApp>, label: String, key: String, provider: 
         return Err("Вставьте ключ доступа.".into());
     }
     let id = uuid::Uuid::new_v4().to_string().replace('-', "");
+    let now = chrono::Utc::now();
+    let period_days = proxy::pool::WEEKLY_COOLDOWN_DAYS;
     {
         let mut settings = app.settings.write().unwrap();
         settings.keys.push(ApiKeyEntry {
@@ -258,6 +260,9 @@ pub fn add_key(app: State<'_, SharedApp>, label: String, key: String, provider: 
             invalid: false,
             blocked_models: Vec::new(),
             exhausted_until_utc: None,
+            added_at_utc: Some(now.to_rfc3339()),
+            limit_reset_at_utc: Some((now + chrono::Duration::days(period_days)).to_rfc3339()),
+            limit_period_days: period_days as i32,
             last_status: "не проверен".into(),
             last_check_utc: None,
         });
@@ -276,11 +281,15 @@ pub fn update_key(app: State<'_, SharedApp>, id: String, label: Option<String>, 
         }
         if let Some(key) = key {
             if !key.trim().is_empty() {
+                let now = chrono::Utc::now();
                 entry.key = key.trim().to_string();
                 entry.provider = AppSettings::normalize_provider("", &entry.key);
                 entry.invalid = false;
                 entry.exhausted_until_utc = None;
                 entry.blocked_models.clear();
+                entry.added_at_utc = Some(now.to_rfc3339());
+                entry.limit_reset_at_utc = None;
+                proxy::pool::ensure_schedule(entry, now);
                 entry.last_status = "не проверен".into();
             }
         }

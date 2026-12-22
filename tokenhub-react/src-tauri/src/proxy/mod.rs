@@ -118,6 +118,8 @@ pub struct KeyStatus {
     pub managed: bool,
     pub blocked_models: Vec<String>,
     pub exhausted_until_utc: Option<String>,
+    pub limit_reset_at_utc: Option<String>,
+    pub added_at_utc: Option<String>,
     pub last_status: String,
     pub last_check_utc: Option<String>,
     pub requests: u64,
@@ -174,6 +176,9 @@ pub fn status_of(app: &SharedApp) -> ProxyStatus {
                 managed: key.managed(),
                 blocked_models: key.blocked_models.clone(),
                 exhausted_until_utc: key.exhausted_until_utc.clone(),
+                limit_reset_at_utc: pool::effective_reset_at(key, chrono::Utc::now())
+                    .map(|moment| moment.to_rfc3339()),
+                added_at_utc: key.added_at_utc.clone(),
                 last_status: key.last_status.clone(),
                 last_check_utc: key.last_check_utc.clone(),
                 requests: row.requests,
