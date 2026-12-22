@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import { clsx } from 'clsx';
 import { Sidebar } from './sidebar';
 import { Header } from './header';
+import { HomeBackdrop } from '@/components/home-backdrop';
 import { cn } from '@/lib/utils';
 import { NavItem } from '@/types';
 import {
@@ -101,6 +102,7 @@ export function AppLayout({ children, currentView, onNavigate, onOpenTour, sideb
           'pt-14'
         )}
       >
+        {currentView === 'home' && <HomeBackdrop />}
         <Header
           onMenuClick={() => setMobileMenuOpen(true)}
           onToggleSidebar={() => setSidebarCollapsed(!sidebarCollapsed)}
@@ -117,7 +119,7 @@ export function AppLayout({ children, currentView, onNavigate, onOpenTour, sideb
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.24, ease: [0.23, 1, 0.32, 1] }}
-            className="max-w-7xl mx-auto"
+            className="relative z-10 max-w-7xl mx-auto"
           >
             {children}
           </motion.div>

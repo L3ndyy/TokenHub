@@ -493,6 +493,80 @@ a:hover { text-decoration: underline; }
   80% { transform: translateX(3px); }
 }
 
+/* Home backdrop: dot/line layers and drifting specks that follow the cursor with parallax.
+   Only transform animates; the static patterns are painted once. */
+.home-backdrop {
+  --px: 0;
+  --py: 0;
+}
+.home-backdrop-layer {
+  position: absolute;
+  inset: -64px;
+  will-change: transform;
+  transition: transform 650ms var(--ease-out);
+  transform: translate3d(
+    calc(var(--px) * var(--depth, 14px)),
+    calc(var(--py) * var(--depth, 14px)),
+    0
+  );
+}
+.home-backdrop-grid {
+  --depth: 10px;
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--text) 7%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--text) 7%, transparent) 1px, transparent 1px);
+  background-size: 72px 72px;
+  -webkit-mask-image: radial-gradient(ellipse 72% 68% at 50% 46%, #000 8%, transparent 78%);
+  mask-image: radial-gradient(ellipse 72% 68% at 50% 46%, #000 8%, transparent 78%);
+  opacity: 0.85;
+}
+.home-backdrop-dots {
+  --depth: 20px;
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--text) 22%, transparent) 1.1px, transparent 1.6px);
+  background-size: 32px 32px;
+  background-position: 16px 16px;
+  -webkit-mask-image: radial-gradient(ellipse 62% 60% at 50% 46%, #000 5%, transparent 72%);
+  mask-image: radial-gradient(ellipse 62% 60% at 50% 46%, #000 5%, transparent 72%);
+  opacity: 0.55;
+}
+.home-backdrop-spot {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: min(78vw, 760px);
+  aspect-ratio: 1;
+  border-radius: 9999px;
+  background: radial-gradient(circle, color-mix(in srgb, var(--accent) 9%, transparent) 0%, transparent 64%);
+  will-change: transform;
+  transition: transform 750ms var(--ease-out);
+  transform: translate(-50%, -50%) translate3d(calc(var(--px) * 38px), calc(var(--py) * 38px), 0);
+}
+.home-backdrop-speck {
+  position: absolute;
+  display: block;
+  will-change: transform;
+  transition: transform 700ms var(--ease-out);
+  transform: translate3d(calc(var(--px) * var(--depth, 24px)), calc(var(--py) * var(--depth, 24px)), 0);
+}
+.home-backdrop-speck-dot {
+  display: block;
+  border-radius: 9999px;
+  animation-name: speckFloat;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+}
+@keyframes speckFloat {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(7px, -11px, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-backdrop-layer,
+  .home-backdrop-spot,
+  .home-backdrop-speck { transition: none; }
+  .home-backdrop-speck-dot { animation: none; }
+}
+
 /* Compact mode: tighter vertical rhythm and denser cards, same materials. */
 [data-compact="true"] .space-y-6 > :not([hidden]) ~ :not([hidden]) {
   margin-top: 1rem;
