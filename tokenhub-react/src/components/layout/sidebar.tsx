@@ -16,7 +16,6 @@ import {
   Zap,
   ChevronDown,
   ChevronUp,
-  Bell,
   MessageSquare,
   Shield,
   Wrench,
@@ -24,9 +23,7 @@ import {
   UserRound,
   CircleHelp,
 } from 'lucide-react';
-import { useToast } from '@/components/ui/toaster';
 import { Tooltip } from '@/components/ui/tooltip';
-import { getEvents } from '@/lib/api';
 import { useAppInfo, useKeys, useProxyStatus, useSkills } from '@/lib/hooks';
 
 const NAV_ITEMS: NavItem[] = [
@@ -51,7 +48,6 @@ export function Sidebar({ currentView, onNavigate, onOpenTour, collapsed }: {
 }) {
   const [hovered, setHovered] = useState<string | null>(null);
   const [expandedGroups, setExpandedGroups] = useState({ main: true, advanced: true });
-  const { addToast } = useToast();
 
   const skillsState = useSkills();
   const keysState = useKeys();
@@ -72,19 +68,6 @@ export function Sidebar({ currentView, onNavigate, onOpenTour, collapsed }: {
 
   const handleNavClick = (id: string) => {
     onNavigate(id);
-  };
-
-  const handleNotifications = async () => {
-    try {
-      const events = await getEvents();
-      if (events.length === 0) {
-        addToast({ title: 'Уведомлений нет', type: 'info' });
-        return;
-      }
-      events.slice(0, 5).forEach((event) => addToast({ title: event.text, type: 'info' }));
-    } catch (err) {
-      addToast({ title: 'Не удалось получить уведомления', description: (err as Error).message, type: 'error' });
-    }
   };
 
   return (
@@ -260,13 +243,6 @@ export function Sidebar({ currentView, onNavigate, onOpenTour, collapsed }: {
                 <CircleHelp className="size-[18px] shrink-0" strokeWidth={1.5} />
                 <span>Как работает</span>
               </button>
-              <button
-                onClick={handleNotifications}
-                className="flex items-center gap-2 w-full px-2 py-1.5 rounded-lg text-xs text-[var(--text-2)] hover:bg-[var(--card-hover)] hover:text-[var(--text)] transition-colors duration-150"
-              >
-                <Bell className="size-[18px] shrink-0" strokeWidth={1.5} />
-                <span>Уведомления</span>
-              </button>
             </motion.div>
           )}
           {collapsed && (
@@ -280,13 +256,13 @@ export function Sidebar({ currentView, onNavigate, onOpenTour, collapsed }: {
                   <CircleHelp className="size-[18px]" strokeWidth={1.5} />
                 </button>
               </Tooltip>
-              <button
-                onClick={handleNotifications}
-                className="flex items-center justify-center w-9 h-9 rounded-lg text-[var(--text-2)] hover:bg-[var(--card-hover)] hover:text-[var(--text)] transition-colors duration-150"
-                aria-label="Уведомления"
+              <span
+                className="flex items-center justify-center w-9 h-9"
+                title={connected ? 'подключено' : 'не подключено'}
+                aria-label={connected ? 'подключено' : 'не подключено'}
               >
                 <span className={clsx('led w-2 h-2', connected ? 'bg-[var(--ok)]' : 'bg-[var(--danger)]')} />
-              </button>
+              </span>
             </div>
           )}
         </div>
