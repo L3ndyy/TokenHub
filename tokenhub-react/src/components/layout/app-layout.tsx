@@ -45,9 +45,10 @@ interface AppLayoutProps {
   currentView: string;
   onNavigate: (id: string) => void;
   onOpenTour: () => void;
+  sidebarHidden: boolean;
 }
 
-export function AppLayout({ children, currentView, onNavigate, onOpenTour }: AppLayoutProps) {
+export function AppLayout({ children, currentView, onNavigate, onOpenTour, sidebarHidden }: AppLayoutProps) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
@@ -69,7 +70,7 @@ export function AppLayout({ children, currentView, onNavigate, onOpenTour }: App
   return (
     <div className="min-h-screen bg-[var(--bg)]">
       {/* Mobile sidebar overlay */}
-      {mounted && mobileMenuOpen && (
+      {mounted && !sidebarHidden && mobileMenuOpen && (
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -80,7 +81,7 @@ export function AppLayout({ children, currentView, onNavigate, onOpenTour }: App
       )}
 
       {/* Sidebar */}
-      {mounted && (
+      {mounted && !sidebarHidden && (
         <Sidebar
           currentView={currentView}
           onNavigate={(id) => {
@@ -96,7 +97,7 @@ export function AppLayout({ children, currentView, onNavigate, onOpenTour }: App
       <main
         className={clsx(
           'min-h-screen transition-[margin] duration-300 ease-out',
-          sidebarCollapsed ? 'md:ml-16' : 'md:ml-64',
+          sidebarHidden ? 'md:ml-0' : sidebarCollapsed ? 'md:ml-16' : 'md:ml-64',
           'pt-14'
         )}
       >
@@ -104,6 +105,7 @@ export function AppLayout({ children, currentView, onNavigate, onOpenTour }: App
           onMenuClick={() => setMobileMenuOpen(true)}
           onToggleSidebar={() => setSidebarCollapsed(!sidebarCollapsed)}
           sidebarCollapsed={sidebarCollapsed}
+          sidebarHidden={sidebarHidden}
           title={viewInfo.title}
           subtitle={viewInfo.subtitle}
           onNavigate={onNavigate}

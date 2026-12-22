@@ -21,6 +21,14 @@ import {
   Loader2,
   RotateCcw,
   X,
+  Home,
+  Brain,
+  UserRound,
+  Wifi,
+  Key,
+  Database,
+  Zap,
+  CircleHelp,
 } from 'lucide-react';
 import { useToast } from '@/components/ui/toaster';
 import { RowsSkeleton } from '@/components/ui/skeleton';
@@ -59,6 +67,16 @@ type UpdateState =
   | { kind: 'installing'; latest: string }
   | { kind: 'error'; message: string };
 
+const SECTIONS = [
+  { id: 'home', label: 'Главная', icon: Home },
+  { id: 'skills', label: 'Скиллы', icon: Brain },
+  { id: 'profile', label: 'Профиль', icon: UserRound },
+  { id: 'network', label: 'Подключение', icon: Wifi },
+  { id: 'keys', label: 'Резервные ключи', icon: Key },
+  { id: 'memory', label: 'Память ассистента', icon: Database },
+  { id: 'launch', label: 'Запуск OpenCode', icon: Zap },
+];
+
 const ACCENT_COLORS = [
   { name: 'Голубой', value: '#4cc2ff', color: '#4cc2ff' },
   { name: 'Синий', value: '#0078d4', color: '#0078d4' },
@@ -68,7 +86,17 @@ const ACCENT_COLORS = [
   { name: 'Янтарный', value: '#f59e0b', color: '#f59e0b' },
 ];
 
-export function SettingsView() {
+export function SettingsView({
+  onNavigate,
+  sidebarHidden = true,
+  onSidebarHiddenChange,
+  onOpenTour,
+}: {
+  onNavigate?: (id: string) => void;
+  sidebarHidden?: boolean;
+  onSidebarHiddenChange?: (hidden: boolean) => void;
+  onOpenTour?: () => void;
+}) {
   const { addToast } = useToast();
   const { setTheme } = useTheme();
   const { confirm, dialog: confirmDialog } = useConfirm();
@@ -111,7 +139,7 @@ export function SettingsView() {
     if (!search) return;
     const has = (parts: string[]) => parts.join(' ').toLowerCase().includes(search);
     const matchesByTab = {
-      appearance: has(['Тема оформления системная тёмная светлая', 'Акцентный цвет палитра', 'Компактный режим отступы плотнее интерфейс']),
+      appearance: has(['Тема оформления системная тёмная светлая', 'Акцентный цвет палитра', 'Компактный режим отступы плотнее интерфейс', 'Боковая панель меню навигация сайдбар']),
       behavior: has(['Запуск автозапуск Windows свернутым в трей', 'Только бесплатные модели', 'Порт локального прокси подключение соединение']),
       advanced: has([
         'Приложение версия обновления обновить',
@@ -352,6 +380,7 @@ export function SettingsView() {
   const showTheme = matches('Тема оформления системная тёмная светлая');
   const showAccent = matches('Акцентный цвет палитра');
   const showCompact = matches('Компактный режим отступы плотнее интерфейс');
+  const showSidebar = matches('Боковая панель меню навигация сайдбар');
   const showStartup = matches('Запуск автозапуск Windows свернутым в трей');
   const showFree = matches('Только бесплатные модели');
   const showPort = matches('Порт локального прокси подключение соединение') && false;
@@ -360,7 +389,7 @@ export function SettingsView() {
   const showFiles = matches('Файлы приложения папка данных конфиг OpenCode');
   const showMaint = matches('Обслуживание сбросить счётчики статистики');
   const showKeys = matches('Ключи и отчёт резервная копия экспорт импорт файл');
-  const anyAppearance = showTheme || showAccent || showCompact;
+  const anyAppearance = showTheme || showAccent || showCompact || showSidebar;
   const anyBehavior = showStartup || showFree || showPort;
   const anyAdvanced = showApplication || showDiag || showFiles || showMaint || showKeys;
   const appName = (appInfo as unknown as { appName?: string } | null)?.appName ?? 'TokenHub';
@@ -427,6 +456,37 @@ export function SettingsView() {
           </Tooltip>
         </div>
       </div>
+
+      {/* Section navigation: the header keeps only one settings button when the sidebar is hidden */}
+      {!needle && (
+        <Card>
+          <div className="mb-4 flex items-center justify-between gap-4">
+            <h3 className="engrave text-[13px] font-medium text-[var(--text-2)]">Разделы</h3>
+            {onOpenTour && (
+              <Button variant="ghost" size="sm" onClick={onOpenTour}>
+                <CircleHelp className="mr-1.5 size-4" strokeWidth={1.5} />
+                Как работает
+              </Button>
+            )}
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {SECTIONS.map((section) => (
+              <button
+                key={section.id}
+                type="button"
+                onClick={() => onNavigate?.(section.id)}
+                className={cn(
+                  'flex items-center gap-2 rounded-lg border border-[var(--hairline)] bg-[var(--bg-subtle)] px-3 py-2 text-left text-[13px] font-medium text-[var(--text-2)]',
+                  'transition-colors duration-150 ease-out hover:bg-[var(--card-hover)] hover:text-[var(--text)] active:translate-y-px'
+                )}
+              >
+                <section.icon className="size-4 shrink-0" strokeWidth={1.5} />
+                <span className="truncate">{section.label}</span>
+              </button>
+            ))}
+          </div>
+        </Card>
+      )}
 
       {/* Tabs */}
       <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'appearance' | 'behavior' | 'advanced')} className="w-full">
@@ -508,6 +568,25 @@ export function SettingsView() {
                   checked={settings.compactMode}
                   onCheckedChange={handleCompactMode}
                   aria-label="Компактный режим"
+                />
+              </div>
+            </Card>
+          )}
+
+          {/* Sidebar */}
+          {showSidebar && (
+            <Card>
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <h3 className="engrave text-[13px] font-medium text-[var(--text-2)]">Боковая панель</h3>
+                  <p className="text-[13px] text-[var(--muted)]">
+                    Показывать меню разделов слева. Если выключено, в шапке остаётся одна кнопка настроек.
+                  </p>
+                </div>
+                <Switch
+                  checked={!sidebarHidden}
+                  onCheckedChange={(value) => onSidebarHiddenChange?.(!value)}
+                  aria-label="Боковая панель"
                 />
               </div>
             </Card>

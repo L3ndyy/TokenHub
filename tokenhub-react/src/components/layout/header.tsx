@@ -15,6 +15,7 @@ import {
   Moon,
   PanelLeft,
   RefreshCw,
+  Settings,
   ShieldAlert,
   Square,
   Sun,
@@ -94,13 +95,14 @@ interface HeaderProps {
   onMenuClick: () => void;
   onToggleSidebar: () => void;
   sidebarCollapsed: boolean;
+  sidebarHidden: boolean;
   title: string;
   subtitle?: string;
   actions?: React.ReactNode;
   onNavigate?: (id: string) => void;
 }
 
-export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, title, subtitle, actions, onNavigate }: HeaderProps) {
+export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, sidebarHidden, title, subtitle, actions, onNavigate }: HeaderProps) {
   const { theme, setTheme, resolvedTheme } = useTheme();
   const { addToast } = useToast();
   const { confirm: logoutConfirm, dialog: confirmDialog } = useConfirm();
@@ -301,19 +303,31 @@ export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, title, 
         className={clsx(
           'fixed top-0 right-0 h-14 chrome hairline-b',
           'flex items-center justify-between px-4 z-30 transition-[left] duration-300',
-          sidebarCollapsed ? 'md:left-16' : 'md:left-64'
+          sidebarHidden ? 'md:left-0' : sidebarCollapsed ? 'md:left-16' : 'md:left-64'
         )}
       >
         <div className="flex items-center gap-4" data-tauri-drag-region>
-          <Tooltip label={sidebarCollapsed ? 'Развернуть панель' : 'Свернуть панель'}>
-            <button
-              onClick={onToggleSidebar}
-              className="p-2 rounded-lg text-[var(--text-2)] hover:bg-[var(--card-hover)] hover:text-[var(--text)] transition-colors duration-150 press"
-              aria-label={sidebarCollapsed ? 'Развернуть панель' : 'Свернуть панель'}
-            >
-              <PanelLeft className="size-[18px]" strokeWidth={1.5} />
-            </button>
-          </Tooltip>
+          {sidebarHidden ? (
+            <Tooltip label="Настройки">
+              <button
+                onClick={() => onNavigate?.('settings')}
+                className="p-2 rounded-lg text-[var(--text-2)] hover:bg-[var(--card-hover)] hover:text-[var(--text)] transition-colors duration-150 press"
+                aria-label="Открыть настройки"
+              >
+                <Settings className="size-[18px]" strokeWidth={1.5} />
+              </button>
+            </Tooltip>
+          ) : (
+            <Tooltip label={sidebarCollapsed ? 'Развернуть панель' : 'Свернуть панель'}>
+              <button
+                onClick={onToggleSidebar}
+                className="p-2 rounded-lg text-[var(--text-2)] hover:bg-[var(--card-hover)] hover:text-[var(--text)] transition-colors duration-150 press"
+                aria-label={sidebarCollapsed ? 'Развернуть панель' : 'Свернуть панель'}
+              >
+                <PanelLeft className="size-[18px]" strokeWidth={1.5} />
+              </button>
+            </Tooltip>
+          )}
 
           <div className="hidden sm:block flex-1 self-stretch" data-tauri-drag-region>
             <span className="sr-only">{title}</span>
