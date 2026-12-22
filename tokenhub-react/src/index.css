@@ -415,7 +415,8 @@ a:hover { text-decoration: underline; }
 [data-compact="true"] .plate.p-8 {
   padding: 1.5rem;
 }
-[data-compact="true"] main {
+/* Keep the fixed header clearance on <main>; compact only tightens the page padding. */
+[data-compact="true"] main > div {
   padding-top: 1.25rem;
   padding-bottom: 1.25rem;
 }
