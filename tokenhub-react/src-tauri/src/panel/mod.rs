@@ -103,11 +103,11 @@ struct PanelReply {
 
 async fn post(app: &SharedApp, access_key: &str, payload: Value) -> Result<PanelReply, String> {
     let mut bases = {
-        let settings = app.settings.read().unwrap();
+        let settings = app.settings.read().unwrap_or_else(|e| e.into_inner());
         base_urls(&settings)
     };
     // Remember the gateway that worked, so the blocked one is not retried every time.
-    if let Some(cached) = app.panel_base.lock().unwrap().clone() {
+    if let Some(cached) = app.panel_base.lock().unwrap_or_else(|e| e.into_inner()).clone() {
         bases.retain(|base| base != &cached);
         bases.insert(0, cached);
     }
@@ -128,7 +128,7 @@ async fn post(app: &SharedApp, access_key: &str, payload: Value) -> Result<Panel
                 let status = response.status().as_u16();
                 let text = response.text().await.unwrap_or_default();
                 let body = serde_json::from_str::<Value>(&text).unwrap_or(Value::Null);
-                *app.panel_base.lock().unwrap() = Some(base);
+                *app.panel_base.lock().unwrap_or_else(|e| e.into_inner()) = Some(base);
                 return Ok(PanelReply { status, body });
             }
             Err(error) => last_error = error.to_string(),
@@ -284,8 +284,8 @@ fn apply_handed(settings: &mut AppSettings, handed: &[HandedKey]) {
 }
 
 fn usage_payload(app: &SharedApp) -> Vec<Value> {
-    let pool = app.pool.read().unwrap();
-    let settings = app.settings.read().unwrap();
+    let pool = app.pool.read().unwrap_or_else(|e| e.into_inner());
+    let settings = app.settings.read().unwrap_or_else(|e| e.into_inner());
     settings
         .keys
         .iter()
@@ -317,13 +317,13 @@ fn keys_payload(settings: &AppSettings) -> Vec<Value> {
 }
 
 fn write_snapshot(app: &SharedApp, snapshot: PanelSnapshot) {
-    *app.panel.write().unwrap() = snapshot;
+    *app.panel.write().unwrap_or_else(|e| e.into_inner()) = snapshot;
 }
 
 /// Full sync: sends keys + usage, applies states/handed/plan/proxy back into settings.
 pub async fn sync(app: &SharedApp) -> PanelSnapshot {
     let (access_key, version_payload) = {
-        let settings = app.settings.read().unwrap();
+        let settings = app.settings.read().unwrap_or_else(|e| e.into_inner());
         (settings.access_key.clone(), json!({
             "version": APP_VERSION,
             "keys": keys_payload(&settings),
@@ -333,7 +333,7 @@ pub async fn sync(app: &SharedApp) -> PanelSnapshot {
         let snapshot = PanelSnapshot {
             denied: false,
             key_unknown: true,
-            base_url: base_url(&app.settings.read().unwrap()),
+            base_url: base_url(&app.settings.read().unwrap_or_else(|e| e.into_inner())),
             ..Default::default()
         };
         write_snapshot(app, snapshot.clone());
@@ -348,7 +348,7 @@ pub async fn sync(app: &SharedApp) -> PanelSnapshot {
     let reply = match post(app, &access_key, payload).await {
         Ok(reply) => reply,
         Err(_) => {
-            let mut snapshot = app.panel.read().unwrap().clone();
+            let mut snapshot = app.panel.read().unwrap_or_else(|e| e.into_inner()).clone();
             snapshot.server_unavailable = true;
             snapshot.last_sync_utc = Some(crate::now_iso());
             snapshot.access_key_set = true;
@@ -363,11 +363,11 @@ pub async fn sync(app: &SharedApp) -> PanelSnapshot {
             key_unknown: reply.status == 401,
             last_sync_utc: Some(crate::now_iso()),
             access_key_set: true,
-            base_url: base_url(&app.settings.read().unwrap()),
+            base_url: base_url(&app.settings.read().unwrap_or_else(|e| e.into_inner())),
             ..Default::default()
         };
         {
-            let mut settings = app.settings.write().unwrap();
+            let mut settings = app.settings.write().unwrap_or_else(|e| e.into_inner());
             settings.panel_blocked = true;
             let snapshot_settings = settings.clone();
             drop(settings);
@@ -377,7 +377,7 @@ pub async fn sync(app: &SharedApp) -> PanelSnapshot {
         return snapshot;
     }
     if !(200..300).contains(&reply.status) {
-        let mut snapshot = app.panel.read().unwrap().clone();
+        let mut snapshot = app.panel.read().unwrap_or_else(|e| e.into_inner()).clone();
         snapshot.server_unavailable = reply.status == 402 || reply.status >= 500;
         snapshot.last_sync_utc = Some(crate::now_iso());
         snapshot.access_key_set = true;
@@ -387,7 +387,7 @@ pub async fn sync(app: &SharedApp) -> PanelSnapshot {
 
     let (label, plan, bot, messages, skills, handed, proxy) = parse_snapshot(&reply.body);
     {
-        let mut settings = app.settings.write().unwrap();
+        let mut settings = app.settings.write().unwrap_or_else(|e| e.into_inner());
         settings.panel_blocked = false;
         if !label.trim().is_empty() {
             settings.access_label = label.clone();
@@ -418,7 +418,7 @@ pub async fn sync(app: &SharedApp) -> PanelSnapshot {
         server_unavailable: false,
         last_sync_utc: Some(crate::now_iso()),
         access_key_set: true,
-        base_url: base_url(&app.settings.read().unwrap()),
+        base_url: base_url(&app.settings.read().unwrap_or_else(|e| e.into_inner())),
     };
     write_snapshot(app, snapshot.clone());
     snapshot
@@ -440,7 +440,7 @@ pub async fn activate(app: &SharedApp, access_key: &str) -> Result<String, Strin
 }
 
 pub async fn heartbeat(app: &SharedApp) {
-    let access_key = app.settings.read().unwrap().access_key.clone();
+    let access_key = app.settings.read().unwrap_or_else(|e| e.into_inner()).access_key.clone();
     if access_key.trim().is_empty() {
         return;
     }
@@ -449,7 +449,7 @@ pub async fn heartbeat(app: &SharedApp) {
 
 pub fn forget(app: &SharedApp) {
     {
-        let mut settings = app.settings.write().unwrap();
+        let mut settings = app.settings.write().unwrap_or_else(|e| e.into_inner());
         settings.access_key.clear();
         settings.access_label.clear();
         settings.panel_blocked = false;
@@ -461,8 +461,8 @@ pub fn forget(app: &SharedApp) {
 }
 
 pub fn current(app: &SharedApp) -> PanelSnapshot {
-    let mut snapshot = app.panel.read().unwrap().clone();
-    let settings = app.settings.read().unwrap();
+    let mut snapshot = app.panel.read().unwrap_or_else(|e| e.into_inner()).clone();
+    let settings = app.settings.read().unwrap_or_else(|e| e.into_inner());
     snapshot.access_key_set = !settings.access_key.trim().is_empty();
     snapshot.base_url = base_url(&settings);
     if snapshot.label.is_empty() {

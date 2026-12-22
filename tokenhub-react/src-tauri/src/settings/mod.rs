@@ -1,5 +1,5 @@
 //! Application settings — byte-compatible with the WPF app's `%APPDATA%\TokenHub\settings.json`
-//! (PascalCase object, secrets DPAPI-protected with the `enc:v1:` prefix).
+//! (PascalCase object, secrets DPAPI-protected with the `enc:v2:`/legacy `enc:v1:` prefix).
 
 use crate::dpapi;
 use serde::{Deserialize, Serialize};

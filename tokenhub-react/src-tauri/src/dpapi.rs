@@ -1,10 +1,11 @@
-//! Windows DPAPI (crypt32) wrapper, compatible with the WPF app's `enc:v1:` values.
-//! Machine scope + UI forbidden, no entropy — exactly what TokenHub/Services/Dpapi.cs uses.
+//! Windows DPAPI (crypt32) wrapper. New secrets use CurrentUser scope (`enc:v2:`);
+//! legacy `enc:v1:` values (machine scope, written by WPF/older builds) are still readable.
 
 use base64::Engine as _;
 use std::ffi::c_void;
 
-const PREFIX: &str = "enc:v1:";
+const PREFIX_V1: &str = "enc:v1:";
+const PREFIX_V2: &str = "enc:v2:";
 const CRYPTPROTECT_LOCAL_MACHINE: u32 = 0x4;
 const CRYPTPROTECT_UI_FORBIDDEN: u32 = 0x1;
 
@@ -47,7 +48,7 @@ fn description() -> Vec<u16> {
 
 /// Encrypts a secret for settings.json. Plain text and already-encrypted values pass through.
 pub fn protect(plain: &str) -> String {
-    if plain.is_empty() || plain.starts_with(PREFIX) {
+    if plain.is_empty() || is_ciphertext(plain) {
         return plain.to_string();
     }
     let mut bytes = plain.as_bytes().to_vec();
@@ -61,7 +62,7 @@ pub fn protect(plain: &str) -> String {
             std::ptr::null_mut(),
             std::ptr::null_mut(),
             std::ptr::null_mut(),
-            CRYPTPROTECT_LOCAL_MACHINE | CRYPTPROTECT_UI_FORBIDDEN,
+            CRYPTPROTECT_UI_FORBIDDEN,
             &mut blob_out,
         )
     };
@@ -74,20 +75,10 @@ pub fn protect(plain: &str) -> String {
         LocalFree(blob_out.pb_data as *mut c_void);
         encoded
     };
-    format!("{PREFIX}{out}")
+    format!("{PREFIX_V2}{out}")
 }
 
-/// Decrypts an `enc:v1:` value. Plain text passes through; undecryptable ciphertext returns None.
-pub fn unprotect(stored: &str) -> Option<String> {
-    if stored.is_empty() {
-        return Some(String::new());
-    }
-    if !stored.starts_with(PREFIX) {
-        return Some(stored.to_string());
-    }
-    let mut bytes = base64::engine::general_purpose::STANDARD
-        .decode(&stored[PREFIX.len()..])
-        .ok()?;
+fn decrypt(bytes: &mut [u8], flags: u32) -> Option<String> {
     let mut blob_in = DataBlob { cb_data: bytes.len() as u32, pb_data: bytes.as_mut_ptr() };
     let mut blob_out = DataBlob { cb_data: 0, pb_data: std::ptr::null_mut() };
     let ok = unsafe {
@@ -97,7 +88,7 @@ pub fn unprotect(stored: &str) -> Option<String> {
             std::ptr::null_mut(),
             std::ptr::null_mut(),
             std::ptr::null_mut(),
-            CRYPTPROTECT_LOCAL_MACHINE | CRYPTPROTECT_UI_FORBIDDEN,
+            flags,
             &mut blob_out,
         )
     };
@@ -112,9 +103,30 @@ pub fn unprotect(stored: &str) -> Option<String> {
     }
 }
 
-/// True when the stored value is DPAPI ciphertext this machine cannot read.
+/// Decrypts an `enc:v2:` (current user) or legacy `enc:v1:` value. Plain text passes
+/// through; undecryptable ciphertext returns None.
+pub fn unprotect(stored: &str) -> Option<String> {
+    if stored.is_empty() {
+        return Some(String::new());
+    }
+    let (cipher, legacy) = if let Some(rest) = stored.strip_prefix(PREFIX_V2) {
+        (rest, false)
+    } else if let Some(rest) = stored.strip_prefix(PREFIX_V1) {
+        (rest, true)
+    } else {
+        return Some(stored.to_string());
+    };
+    let mut bytes = base64::engine::general_purpose::STANDARD.decode(cipher).ok()?;
+    if !legacy {
+        return decrypt(&mut bytes, CRYPTPROTECT_UI_FORBIDDEN);
+    }
+    decrypt(&mut bytes, CRYPTPROTECT_UI_FORBIDDEN)
+        .or_else(|| decrypt(&mut bytes, CRYPTPROTECT_LOCAL_MACHINE | CRYPTPROTECT_UI_FORBIDDEN))
+}
+
+/// True when the stored value is DPAPI ciphertext (current or legacy format).
 pub fn is_ciphertext(value: &str) -> bool {
-    value.starts_with(PREFIX)
+    value.starts_with(PREFIX_V2) || value.starts_with(PREFIX_V1)
 }
 
 /// WhatsApp-style mask used everywhere a key could be shown.

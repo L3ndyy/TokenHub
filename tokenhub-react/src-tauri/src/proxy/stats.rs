@@ -155,14 +155,29 @@ impl Usage {
         }
     }
 
-    fn roll_day(&mut self) {
+    /// Resets today's counters when the local date changed. Returns true when it rolled.
+    pub fn roll_day(&mut self) -> bool {
         let today = crate::today_key();
         if self.date != today {
             self.date = today;
             self.prompt_tokens = 0;
             self.completion_tokens = 0;
             self.responses = 0;
+            true
+        } else {
+            false
         }
+    }
+
+    /// All-time totals: today's live counters plus every other day in history.
+    pub fn totals(&self) -> (i64, i64) {
+        let mut prompt = self.prompt_tokens;
+        let mut completion = self.completion_tokens;
+        for day in self.history.iter().filter(|day| day.date != self.date) {
+            prompt += day.prompt_tokens;
+            completion += day.completion_tokens;
+        }
+        (prompt, completion)
     }
 
     pub fn reset(&mut self) {
@@ -208,5 +223,38 @@ fn write_json<T: Serialize>(path: &PathBuf, value: &T) {
     }
     if let Ok(text) = serde_json::to_string_pretty(value) {
         let _ = std::fs::write(path, text);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn totals_do_not_double_count_today() {
+        let today = crate::today_key();
+        let usage = Usage {
+            date: today.clone(),
+            prompt_tokens: 30,
+            completion_tokens: 20,
+            responses: 2,
+            history: vec![
+                UsageDay { date: "2000-01-01".into(), prompt_tokens: 100, completion_tokens: 50, responses: 5 },
+                UsageDay { date: today, prompt_tokens: 30, completion_tokens: 20, responses: 2 },
+            ],
+        };
+        assert_eq!(usage.totals(), (130, 70));
+    }
+
+    #[test]
+    fn totals_include_today_when_history_lags() {
+        let usage = Usage {
+            date: crate::today_key(),
+            prompt_tokens: 10,
+            completion_tokens: 5,
+            responses: 1,
+            history: vec![UsageDay { date: "2000-01-01".into(), prompt_tokens: 7, completion_tokens: 3, responses: 1 }],
+        };
+        assert_eq!(usage.totals(), (17, 8));
     }
 }

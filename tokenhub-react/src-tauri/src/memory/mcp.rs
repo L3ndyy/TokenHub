@@ -25,10 +25,9 @@ pub fn run(dir: PathBuf) {
         };
         let id = request.get("id").cloned();
         let method = request["method"].as_str().unwrap_or("");
-        if id.is_none() {
+        let Some(id) = id else {
             continue; // notification
-        }
-        let id = id.unwrap();
+        };
         let result = match method {
             "initialize" => Ok(json!({
                 "protocolVersion": PROTOCOL,

@@ -321,7 +321,7 @@ export function HomeView(_props: { onNavigate?: (id: string) => void }) {
             </p>
             {legacy?.service && (
               <p className="mt-1 text-xs text-[var(--danger)]">
-                Порт 8477 держит служба старой версии — OpenCode пока ходит в неё, а не в эту сборку.
+                Служба старой версии присутствует — OpenCode пока ходит в неё, а не в эту сборку.
               </p>
             )}
             {!loading && poolStatus && (
@@ -343,7 +343,7 @@ export function HomeView(_props: { onNavigate?: (id: string) => void }) {
               <h3 className="text-[13px] font-medium">Осталась старая версия 1.13.8</h3>
               <p className="mt-1 text-[13px] text-[var(--text-2)]">
                 {legacy.service
-                  ? 'Её служба держит порт 8477 — OpenCode ходит в неё, а не в эту сборку.'
+                  ? 'Её служба присутствует — OpenCode ходит в неё, а не в эту сборку.'
                   : 'Она больше не нужна: файлы и ярлыки можно убрать.'}{' '}
                 Ключи, настройки и память останутся на месте.
               </p>

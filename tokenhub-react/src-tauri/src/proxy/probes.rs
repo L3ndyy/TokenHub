@@ -69,7 +69,7 @@ async fn send(
 }
 
 pub async fn relay_health(app: &SharedApp) -> CheckResult {
-    let settings = app.settings.read().unwrap().clone();
+    let settings = app.settings.read().unwrap_or_else(|e| e.into_inner()).clone();
     let configured = settings.proxy_base.trim().trim_end_matches('/').to_string();
     if configured.is_empty() || settings.proxy_secret.trim().is_empty() {
         return CheckResult {
@@ -98,8 +98,8 @@ pub async fn relay_health(app: &SharedApp) -> CheckResult {
 }
 
 pub async fn models_via_relay(app: &SharedApp) -> CheckResult {
-    let settings = app.settings.read().unwrap().clone();
-    let relay = app.pool.read().unwrap().relay_base.clone().or_else(|| {
+    let settings = app.settings.read().unwrap_or_else(|e| e.into_inner()).clone();
+    let relay = app.pool.read().unwrap_or_else(|e| e.into_inner()).relay_base.clone().or_else(|| {
         let base = settings.proxy_base.trim().trim_end_matches('/');
         if base.is_empty() { None } else { Some(base.to_string()) }
     });
@@ -124,7 +124,7 @@ pub async fn models_via_relay(app: &SharedApp) -> CheckResult {
 }
 
 pub async fn pool_models(app: &SharedApp) -> CheckResult {
-    let port = app.pool.read().unwrap().port;
+    let port = app.pool.read().unwrap_or_else(|e| e.into_inner()).port;
     let url = format!("http://127.0.0.1:{port}/v1/models");
     let (ok, _, detail, ms) = send(app, &url, "", PROBE_TIMEOUT, true).await;
     CheckResult {
@@ -136,9 +136,9 @@ pub async fn pool_models(app: &SharedApp) -> CheckResult {
 }
 
 pub async fn direct_upstream(app: &SharedApp) -> CheckResult {
-    let settings = app.settings.read().unwrap().clone();
+    let settings = app.settings.read().unwrap_or_else(|e| e.into_inner()).clone();
     // A blocked direct route is the normal case: the relay exists to bypass it.
-    let relay_ready = app.pool.read().unwrap().relay_base.is_some()
+    let relay_ready = app.pool.read().unwrap_or_else(|e| e.into_inner()).relay_base.is_some()
         || !settings.proxy_base.trim().is_empty();
     let url = format!("{}/v1/models", settings.upstream.trim_end_matches('/'));
     let (_, status, detail, ms) = send(app, &url, "", PROBE_TIMEOUT, false).await;
@@ -165,7 +165,7 @@ pub async fn direct_upstream(app: &SharedApp) -> CheckResult {
 
 /// Checks one key against the upstream and stores the verdict in settings.
 pub async fn check_key(app: &SharedApp, id: &str) -> Result<String, String> {
-    let settings = app.settings.read().unwrap().clone();
+    let settings = app.settings.read().unwrap_or_else(|e| e.into_inner()).clone();
     let entry = settings.pool_key(id).cloned().ok_or("Ключ не найден")?;
     let provider = AppSettings::normalize_provider(&entry.provider, &entry.key);
     let (url, direct) = if provider == "nvidia" {
@@ -185,7 +185,7 @@ pub async fn check_key(app: &SharedApp, id: &str) -> Result<String, String> {
     };
     let _ = direct;
     let (ok, status, _detail, _) = send(app, &url, &entry.key, PROBE_TIMEOUT, true).await;
-    let mut guard = app.settings.write().unwrap();
+    let mut guard = app.settings.write().unwrap_or_else(|e| e.into_inner());
     let (status_text, fault_kind) = if ok {
         pool::mark_healthy(&mut guard, id);
         let Some(target) = guard.keys.iter_mut().find(|k| k.id == id) else {
@@ -274,8 +274,8 @@ async fn measure_first(app: &SharedApp, name: &str, urls: &[String]) -> LatencyR
 }
 
 pub async fn latency(app: &SharedApp) -> Vec<LatencyResult> {
-    let settings = app.settings.read().unwrap().clone();
-    let cached = app.pool.read().unwrap().relay_base.clone();
+    let settings = app.settings.read().unwrap_or_else(|e| e.into_inner()).clone();
+    let cached = app.pool.read().unwrap_or_else(|e| e.into_inner()).relay_base.clone();
     let configured = settings.proxy_base.trim().trim_end_matches('/').to_string();
 
     let mut relay_urls: Vec<String> = Vec::new();
@@ -305,13 +305,13 @@ pub async fn latency(app: &SharedApp) -> Vec<LatencyResult> {
     ]
 }
 
-pub async fn check_all(app: &SharedApp) -> Result<Vec<CheckResult>, String> {    let ids: Vec<String> = app.settings.read().unwrap().keys.iter().map(|k| k.id.clone()).collect();
+pub async fn check_all(app: &SharedApp) -> Result<Vec<CheckResult>, String> {    let ids: Vec<String> = app.settings.read().unwrap_or_else(|e| e.into_inner()).keys.iter().map(|k| k.id.clone()).collect();
     let mut results = Vec::new();
     for id in ids {
         let label = app
             .settings
             .read()
-            .unwrap()
+            .unwrap_or_else(|e| e.into_inner())
             .pool_key(&id)
             .map(|k| k.label.clone())
             .unwrap_or_default();

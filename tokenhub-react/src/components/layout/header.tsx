@@ -38,6 +38,7 @@ import {
   type UpdateProgress,
 } from '@/lib/api';
 import { refreshAll, usePanel, useProxyStatus, useSettings } from '@/lib/hooks';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 
 type WinAction = 'minimize' | 'toggleMaximize' | 'close';
 
@@ -115,6 +116,7 @@ interface HeaderProps {
 export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, title, subtitle, actions, onNavigate }: HeaderProps) {
   const { theme, setTheme, resolvedTheme } = useTheme();
   const { addToast } = useToast();
+  const { confirm: logoutConfirm, dialog: confirmDialog } = useConfirm();
   const [openMenu, setOpenMenu] = useState<'theme' | 'profile' | 'messages' | 'update' | null>(null);
   const [info, setInfo] = useState<UpdateInfo | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
@@ -287,7 +289,13 @@ export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, title, 
 
   const handleLogout = async () => {
     setOpenMenu(null);
-    if (!window.confirm('Отключить панель? Ключ доступа будет удалён с этого компьютера.')) return;
+    const ok = await logoutConfirm({
+      title: 'Отключить панель',
+      description: 'Ключ доступа будет удалён с этого компьютера.',
+      confirmLabel: 'Отключить',
+      cancelLabel: 'Отмена',
+    });
+    if (!ok) return;
     try {
       await panelForget();
       addToast({ title: 'Панель отключена', type: 'success' });
@@ -838,6 +846,7 @@ export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, title, 
           </motion.div>
         )}
       </AnimatePresence>
+      {confirmDialog}
     </>
   );
 }

@@ -61,7 +61,7 @@ impl Default for EncryptedBundle {
 
 /// Writes the bundle next to the user's documents and returns the file path.
 pub fn export_keys(app: &SharedApp) -> Result<String, String> {
-    let settings = app.settings.read().unwrap().clone();
+    let settings = app.settings.read().unwrap_or_else(|e| e.into_inner()).clone();
     let bundle = KeyBundle {
         version: 1,
         exported_utc: crate::now_iso(),
@@ -80,7 +80,7 @@ pub fn export_keys(app: &SharedApp) -> Result<String, String> {
     };
     let plain = serde_json::to_string(&bundle).map_err(|e| e.to_string())?;
     let sealed = crate::dpapi::protect(&plain);
-    if !sealed.starts_with("enc:v1:") {
+    if !crate::dpapi::is_ciphertext(&sealed) {
         crate::logs::error(&app.dir, "export_keys", "DPAPI не зашифровал резервную копию");
         return Err("Не удалось зашифровать файл ключей средствами Windows.".into());
     }
@@ -125,7 +125,7 @@ pub fn import_keys(app: &SharedApp, path: &str) -> Result<usize, String> {
     };
     let mut added = 0usize;
     {
-        let mut settings = app.settings.write().unwrap();
+        let mut settings = app.settings.write().unwrap_or_else(|e| e.into_inner());
         let now = chrono::Utc::now();
         for item in bundle.keys {
             let key = item.key.trim().to_string();
@@ -150,16 +150,19 @@ pub fn import_keys(app: &SharedApp, path: &str) -> Result<usize, String> {
             }
         }
     }
-    let snapshot = app.settings.read().unwrap().clone();
+    let snapshot = app.settings.read().unwrap_or_else(|e| e.into_inner()).clone();
     app.save_settings(&snapshot)?;
     Ok(added)
 }
 
 /// A single readable report: what is running, what the pool looks like, what failed.
 pub fn diagnostics(app: &SharedApp, latency: &[(String, u64, bool)]) -> Result<String, String> {
-    let settings = app.settings.read().unwrap().clone();
-    let mut pool_state = app.pool.write().unwrap();
-    let panel = app.panel.read().unwrap().clone();
+    let settings = app.settings.read().unwrap_or_else(|e| e.into_inner()).clone();
+    let mut pool_state = app.pool.write().unwrap_or_else(|e| e.into_inner());
+    if pool_state.usage.roll_day() {
+        pool_state.usage_dirty = true;
+    }
+    let panel = app.panel.read().unwrap_or_else(|e| e.into_inner()).clone();
 
     let mut report = String::new();
     report.push_str(&format!("TokenHub {} — отчёт\n", env!("CARGO_PKG_VERSION")));
@@ -193,7 +196,7 @@ pub fn diagnostics(app: &SharedApp, latency: &[(String, u64, bool)]) -> Result<S
     for (name, ms, ok) in latency {
         report.push_str(&format!("{name}: {} ({} мс)\n", if *ok { "ответил" } else { "нет ответа" }, ms));
     }
-    report.push_str(&format!("шлюз панели: {}\n\n", app.panel_base.lock().unwrap().clone().unwrap_or_else(|| "не определён".into())));
+    report.push_str(&format!("шлюз панели: {}\n\n", app.panel_base.lock().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_else(|| "не определён".into())));
 
     report.push_str("--- ключи (только маски)\n");
     for (index, key) in settings.keys.iter().enumerate() {

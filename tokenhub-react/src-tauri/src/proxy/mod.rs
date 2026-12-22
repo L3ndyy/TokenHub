@@ -155,8 +155,13 @@ pub struct ProxyStatus {
 }
 
 pub fn status_of(app: &SharedApp) -> ProxyStatus {
-    let settings = app.settings.read().unwrap();
-    let pool = app.pool.write().unwrap();
+    let settings = app.settings.read().unwrap_or_else(|e| e.into_inner());
+    let mut pool = app.pool.write().unwrap_or_else(|e| e.into_inner());
+    if pool.usage.roll_day() {
+        pool.usage_dirty = true;
+        pool.save_usage(&app.dir);
+    }
+    let (prompt_total, completion_total) = pool.usage.totals();
     let keys = settings
         .keys
         .iter()
@@ -206,8 +211,8 @@ pub fn status_of(app: &SharedApp) -> ProxyStatus {
         active_key_id: pool.active_key_id.clone(),
         requests: pool.requests,
         failovers: pool.failovers,
-        prompt_tokens: pool.usage.prompt_tokens,
-        completion_tokens: pool.usage.completion_tokens,
+        prompt_tokens: prompt_total,
+        completion_tokens: completion_total,
         prompt_tokens_today: pool.usage.prompt_tokens,
         completion_tokens_today: pool.usage.completion_tokens,
         usage_responses_today: pool.usage.responses,
@@ -232,13 +237,13 @@ fn models_json() -> serde_json::Value {
 
 pub async fn start(app: SharedApp, fixed_port: Option<i32>) -> Result<u16, String> {
     {
-        let pool = app.pool.read().unwrap();
+        let pool = app.pool.read().unwrap_or_else(|e| e.into_inner());
         if pool.running {
             return Ok(pool.port);
         }
     }
     let preferred = fixed_port.filter(|p| *p > 0).unwrap_or_else(|| {
-        let port = app.settings.read().unwrap().local_port;
+        let port = app.settings.read().unwrap_or_else(|e| e.into_inner()).local_port;
         if (1024..65000).contains(&port) { port } else { DEFAULT_PORT }
     });
     let attempts = if fixed_port.is_some() { 1 } else { 10 };
@@ -259,9 +264,9 @@ pub async fn start(app: SharedApp, fixed_port: Option<i32>) -> Result<u16, Strin
                 })
                 .await;
         });
-        app.server.lock().unwrap().replace(ServerHandle { port, shutdown: Some(tx) });
+        app.server.lock().unwrap_or_else(|e| e.into_inner()).replace(ServerHandle { port, shutdown: Some(tx) });
         {
-            let mut pool = app.pool.write().unwrap();
+            let mut pool = app.pool.write().unwrap_or_else(|e| e.into_inner());
             pool.running = true;
             pool.port = port;
             pool.preferred_port = preferred as u16;
@@ -276,7 +281,7 @@ pub async fn start(app: SharedApp, fixed_port: Option<i32>) -> Result<u16, Strin
             );
             // OpenCode must follow the port that actually answered, otherwise it would keep
             // talking to whatever else sits on the preferred one.
-            if app.settings.read().unwrap().use_pool {
+            if app.settings.read().unwrap_or_else(|e| e.into_inner()).use_pool {
                 match crate::sync_opencode(&app) {
                     Ok(path) => crate::logs::info(&app.dir, "proxy::start", &format!("opencode.json обновлён: {path}")),
                     Err(err) => crate::logs::error(&app.dir, "proxy::start", &format!("opencode.json не обновлён: {err}")),
@@ -286,10 +291,10 @@ pub async fn start(app: SharedApp, fixed_port: Option<i32>) -> Result<u16, Strin
         if fixed_port.is_none() {
             // The port is only pinned when the preference was invalid; a busy port falls back
             // to the next free one without rewriting the user's setting.
-            let current = app.settings.read().unwrap().local_port;
+            let current = app.settings.read().unwrap_or_else(|e| e.into_inner()).local_port;
             if !(1024..65000).contains(&current) {
                 let snapshot = {
-                    let mut settings = app.settings.write().unwrap();
+                    let mut settings = app.settings.write().unwrap_or_else(|e| e.into_inner());
                     settings.local_port = port as i32;
                     settings.clone()
                 };
@@ -304,12 +309,12 @@ pub async fn start(app: SharedApp, fixed_port: Option<i32>) -> Result<u16, Strin
 }
 
 pub fn stop(app: &SharedApp) {
-    if let Some(mut handle) = app.server.lock().unwrap().take() {
+    if let Some(mut handle) = app.server.lock().unwrap_or_else(|e| e.into_inner()).take() {
         if let Some(tx) = handle.shutdown.take() {
             let _ = tx.send(());
         }
     }
-    let mut pool = app.pool.write().unwrap();
+    let mut pool = app.pool.write().unwrap_or_else(|e| e.into_inner());
     pool.running = false;
     pool.port_busy = false;
     pool.save_stats(&app.dir);
@@ -345,7 +350,7 @@ fn constant_time_eq(a: &str, b: &str) -> bool {
 
 /// Loopback only, plus the pool token or any real key for non-health paths.
 fn authorized(app: &SharedApp, headers: &HeaderMap, method: &str, path: &str) -> bool {
-    let settings = app.settings.read().unwrap();
+    let settings = app.settings.read().unwrap_or_else(|e| e.into_inner());
     if settings.panel_blocked {
         return false;
     }
@@ -407,20 +412,20 @@ async fn choose_relay(app: &SharedApp, configured: &str) -> Option<String> {
     if configured.is_empty() {
         return None;
     }
-    if let Some(base) = app.pool.read().unwrap().relay_base.clone() {
+    if let Some(base) = app.pool.read().unwrap_or_else(|e| e.into_inner()).relay_base.clone() {
         return Some(base);
     }
     let candidates = [configured.clone(), RELAY_ALT.to_string()];
     for base in candidates.iter().filter(|b| b.to_lowercase() != configured.to_lowercase() || **b == configured) {
         let url = format!("{base}/status");
         if app.http.get(&url).timeout(Duration::from_secs(4)).send().await.map(|r| r.status().is_success()).unwrap_or(false) {
-            app.pool.write().unwrap().relay_base = Some(base.clone());
-            app.pool.write().unwrap().relay_checked = Some(Instant::now());
+            app.pool.write().unwrap_or_else(|e| e.into_inner()).relay_base = Some(base.clone());
+            app.pool.write().unwrap_or_else(|e| e.into_inner()).relay_checked = Some(Instant::now());
             return Some(base.clone());
         }
     }
-    app.pool.write().unwrap().relay_base = None;
-    app.pool.write().unwrap().relay_checked = Some(Instant::now());
+    app.pool.write().unwrap_or_else(|e| e.into_inner()).relay_base = None;
+    app.pool.write().unwrap_or_else(|e| e.into_inner()).relay_checked = Some(Instant::now());
     None
 }
 
@@ -459,7 +464,7 @@ async fn handle(State(app): State<SharedApp>, request: Request) -> Response {
         // of letting it hammer the endpoint forever.
         if headers.get("authorization").is_some() {
             let limited = {
-                let mut guard = app.auth_failures.lock().unwrap();
+                let mut guard = app.auth_failures.lock().unwrap_or_else(|e| e.into_inner());
                 if guard.0.elapsed() > Duration::from_secs(10) {
                     *guard = (Instant::now(), 0);
                 }
@@ -481,7 +486,7 @@ async fn handle(State(app): State<SharedApp>, request: Request) -> Response {
         );
     }
     if headers.get("authorization").is_some() {
-        let mut guard = app.auth_failures.lock().unwrap();
+        let mut guard = app.auth_failures.lock().unwrap_or_else(|e| e.into_inner());
         guard.1 = 0;
     }
     if path == "/status" || path == "/__status" || path == "/nvidia/status" {
@@ -493,7 +498,7 @@ async fn handle(State(app): State<SharedApp>, request: Request) -> Response {
     } else {
         ("tokenharbor", path.clone())
     };
-    let free_only = app.settings.read().unwrap().free_only;
+    let free_only = app.settings.read().unwrap_or_else(|e| e.into_inner()).free_only;
     if clean_path.ends_with("/models") && provider == "tokenharbor" && free_only {
         return axum::Json(models_json()).into_response();
     }
@@ -511,17 +516,17 @@ async fn handle(State(app): State<SharedApp>, request: Request) -> Response {
         );
     }
 
-    let settings = app.settings.read().unwrap().clone();
+    let settings = app.settings.read().unwrap_or_else(|e| e.into_inner()).clone();
     let relay = choose_relay(&app, &settings.proxy_base).await;
     if !settings.proxy_base.trim().is_empty() && relay.is_none() {
-        app.pool.write().unwrap().last_error = "Защищённый маршрут не отвечает".into();
+        app.pool.write().unwrap_or_else(|e| e.into_inner()).last_error = "Защищённый маршрут не отвечает".into();
         return error_json(
             StatusCode::SERVICE_UNAVAILABLE,
             "relay_unavailable",
             "Защищённый маршрут TokenHub не отвечает. Проверьте подключение.",
         );
     }
-    app.pool.write().unwrap().last_error.clear();
+    app.pool.write().unwrap_or_else(|e| e.into_inner()).last_error.clear();
 
     let mut tried: Vec<String> = Vec::new();
     let total_keys = settings.keys.len();
@@ -529,16 +534,16 @@ async fn handle(State(app): State<SharedApp>, request: Request) -> Response {
         let allow_probe = settings.auto_failover && attempt > 0;
         let candidate = pool::next_candidate(
             &settings,
-            app.pool.read().unwrap().active_key_id.as_deref(),
-            app.pool.read().unwrap().cursor,
+            app.pool.read().unwrap_or_else(|e| e.into_inner()).active_key_id.as_deref(),
+            app.pool.read().unwrap_or_else(|e| e.into_inner()).cursor,
             &tried,
             provider,
             &model,
             allow_probe,
-            &app.pool.read().unwrap().stats,
+            &app.pool.read().unwrap_or_else(|e| e.into_inner()).stats,
         );
         if attempt == 0 && settings.key_strategy == "roundRobin" {
-            app.pool.write().unwrap().cursor += 1;
+            app.pool.write().unwrap_or_else(|e| e.into_inner()).cursor += 1;
         }
         let key = candidate.as_deref().and_then(|id| settings.pool_key(id)).cloned();
         if key.is_none() && attempt == 0 {
@@ -598,7 +603,7 @@ async fn handle(State(app): State<SharedApp>, request: Request) -> Response {
             if let Some(key) = &key {
                 let fault = pool::classify(status.as_u16(), &body_text);
                 if settings.auto_failover && fault != Fault::None && tried.len() < total_keys {
-                    let mut guard = app.settings.write().unwrap();
+                    let mut guard = app.settings.write().unwrap_or_else(|e| e.into_inner());
                     let notice = pool::mark_key(
                         &mut guard,
                         &key.id,
@@ -608,7 +613,7 @@ async fn handle(State(app): State<SharedApp>, request: Request) -> Response {
                         &body_text,
                     );
                     {
-                        let mut pool = app.pool.write().unwrap();
+                        let mut pool = app.pool.write().unwrap_or_else(|e| e.into_inner());
                         pool.active_key_id = None;
                         pool.failovers += 1;
                         pool.last_error = format!("{}: {}", key.label, guard.keys.iter().find(|k| k.id == key.id).map(|k| k.last_status.clone()).unwrap_or_default());
@@ -623,7 +628,7 @@ async fn handle(State(app): State<SharedApp>, request: Request) -> Response {
                     tried.push(key.id.clone());
                     continue;
                 }
-                app.pool.write().unwrap().last_error = body_text.chars().take(160).collect();
+                app.pool.write().unwrap_or_else(|e| e.into_inner()).last_error = body_text.chars().take(160).collect();
             }
             return (
                 status,
@@ -635,12 +640,12 @@ async fn handle(State(app): State<SharedApp>, request: Request) -> Response {
 
         // Success: this key works.
         if let Some(key) = &key {
-            let mut guard = app.settings.write().unwrap();
+            let mut guard = app.settings.write().unwrap_or_else(|e| e.into_inner());
             pool::mark_healthy(&mut guard, &key.id);
             let snapshot = guard.clone();
             drop(guard);
             let _ = app.save_settings(&snapshot);
-            app.pool.write().unwrap().active_key_id = Some(key.id.clone());
+            app.pool.write().unwrap_or_else(|e| e.into_inner()).active_key_id = Some(key.id.clone());
         }
         record(&app, key.as_ref(), false, started.elapsed());
 
@@ -662,7 +667,7 @@ async fn handle(State(app): State<SharedApp>, request: Request) -> Response {
             if text.len() <= JSON_CAP {
                 let (prompt, completion) = stats::scan_usage(&text);
                 if prompt > 0 || completion > 0 {
-                    let mut pool = app.pool.write().unwrap();
+                    let mut pool = app.pool.write().unwrap_or_else(|e| e.into_inner());
                     pool.usage.add(prompt, completion);
                     pool.usage_dirty = true;
                     // Small file, but not on every request: flush every fifth response.
@@ -688,7 +693,7 @@ async fn handle(State(app): State<SharedApp>, request: Request) -> Response {
                 if text.contains("usage") {
                     let (prompt, completion) = stats::scan_usage(&text);
                     if prompt > 0 || completion > 0 {
-                        let mut pool = app_for_stream.pool.write().unwrap();
+                        let mut pool = app_for_stream.pool.write().unwrap_or_else(|e| e.into_inner());
                         pool.usage.add(prompt, completion);
                         pool.usage_dirty = true;
                     }
@@ -712,7 +717,7 @@ async fn handle(State(app): State<SharedApp>, request: Request) -> Response {
 
 fn record(app: &SharedApp, key: Option<&ApiKeyEntry>, failure: bool, elapsed: Duration) {
     let millis = elapsed.as_millis() as u64;
-    let mut pool = app.pool.write().unwrap();
+    let mut pool = app.pool.write().unwrap_or_else(|e| e.into_inner());
     pool.requests += 1;
     pool.pool_stats().record(failure, millis);
     if let Some(key) = key {

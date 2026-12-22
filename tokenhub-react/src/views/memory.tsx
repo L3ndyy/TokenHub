@@ -13,6 +13,7 @@ import { useToast } from '@/components/ui/toaster';
 import { clearMemory, deleteMemory, memoryStats, openMemoryFile, revealPath, saveMemory, type MemoryNote } from '@/lib/api';
 import { useAppInfo, useLoader, useMemory } from '@/lib/hooks';
 import { pluralize } from '@/lib/plural';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 
 type NoteKind = 'note' | 'fact' | 'decision' | 'lesson' | 'snippet';
 
@@ -65,6 +66,7 @@ export function MemoryView() {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const { addToast } = useToast();
+  const { confirm: memoryConfirm, dialog: confirmDialog } = useConfirm();
 
   const { data: notes, loading, error, reload } = useMemory(query);
   const statsState = useLoader({ key: 'memoryStats', loader: memoryStats, ttl: 5000 });
@@ -130,7 +132,14 @@ export function MemoryView() {
   };
 
   const handleClear = async () => {
-    if (!window.confirm('Очистить всю память? Действие необратимо.')) return;
+    const ok = await memoryConfirm({
+      title: 'Очистить всю память?',
+      description: 'Действие необратимо.',
+      confirmLabel: 'Очистить',
+      cancelLabel: 'Отмена',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await clearMemory();
       addToast({ title: 'Память очищена', type: 'success' });
@@ -384,6 +393,7 @@ export function MemoryView() {
       <p className="text-[13px] text-[var(--muted)]">
         Ассистент сам вызывает поиск и сохранение через MCP. Здесь видно всё, что он записал.
       </p>
+      {confirmDialog}
     </div>
   );
 }
