@@ -2,17 +2,35 @@
 
 import { useEffect, useRef } from 'react';
 
-/** Small drifting dots with different parallax depths; lines come from the two pattern layers. */
-const SPECKS = [
-  { left: '14%', top: '22%', size: 3, depth: 26, color: 'var(--accent)', opacity: 0.45, delay: '0s', duration: '9s' },
-  { left: '26%', top: '68%', size: 2, depth: 38, color: 'var(--text)', opacity: 0.35, delay: '-2s', duration: '11s' },
-  { left: '38%', top: '16%', size: 2, depth: 18, color: 'var(--text)', opacity: 0.3, delay: '-4s', duration: '8s' },
-  { left: '62%', top: '26%', size: 3, depth: 30, color: 'var(--accent)', opacity: 0.35, delay: '-1s', duration: '10s' },
-  { left: '74%', top: '72%', size: 2, depth: 42, color: 'var(--text)', opacity: 0.4, delay: '-5s', duration: '12s' },
-  { left: '86%', top: '38%', size: 3, depth: 22, color: 'var(--accent)', opacity: 0.4, delay: '-3s', duration: '9.5s' },
-  { left: '54%', top: '84%', size: 2, depth: 34, color: 'var(--text)', opacity: 0.3, delay: '-6s', duration: '10.5s' },
-  { left: '8%', top: '52%', size: 2, depth: 32, color: 'var(--accent)', opacity: 0.3, delay: '-2.5s', duration: '11.5s' },
-] as const;
+type Star = {
+  left: string;
+  top: string;
+  size: number;
+  delay: string;
+  duration: string;
+  tint: 'text' | 'accent' | 'ok';
+};
+
+/** Deterministic starfield so the layout stays stable between renders. */
+function makeStars(count: number, seed: number): Star[] {
+  const next = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  return Array.from({ length: count }, (_, index) => ({
+    left: `${(next() * 100).toFixed(2)}%`,
+    top: `${(next() * 100).toFixed(2)}%`,
+    size: +(0.9 + next() * 1.6).toFixed(2),
+    delay: `${(-next() * 9).toFixed(2)}s`,
+    duration: `${(4 + next() * 5).toFixed(2)}s`,
+    tint: index % 7 === 0 ? 'ok' : index % 4 === 0 ? 'accent' : 'text',
+  }));
+}
+
+const STAR_LAYERS = [
+  { depth: 14, stars: makeStars(24, 7) },
+  { depth: 28, stars: makeStars(18, 91) },
+];
 
 export function HomeBackdrop() {
   const ref = useRef<HTMLDivElement>(null);
@@ -22,51 +40,88 @@ export function HomeBackdrop() {
     if (!node) return;
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
 
+    const layers = Array.from(node.querySelectorAll<HTMLElement>('[data-depth]'));
     let frame = 0;
+    let last = 0;
     let x = 0;
     let y = 0;
-    const apply = () => {
-      frame = 0;
-      node.style.setProperty('--px', x.toFixed(3));
-      node.style.setProperty('--py', y.toFixed(3));
+    let targetX = 0;
+    let targetY = 0;
+
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      const k = 1 - Math.exp(-dt * 7);
+      x += (targetX - x) * k;
+      y += (targetY - y) * k;
+      for (const layer of layers) {
+        const depth = Number(layer.dataset.depth) || 0;
+        layer.style.transform = `translate3d(${(x * depth).toFixed(2)}px, ${(y * depth).toFixed(2)}px, 0)`;
+      }
+      frame = Math.abs(targetX - x) > 0.001 || Math.abs(targetY - y) > 0.001 ? requestAnimationFrame(tick) : 0;
     };
+
+    const kick = () => {
+      if (frame) return;
+      last = performance.now();
+      frame = requestAnimationFrame(tick);
+    };
+
     const onMove = (event: PointerEvent) => {
-      x = (event.clientX / window.innerWidth - 0.5) * 2;
-      y = (event.clientY / window.innerHeight - 0.5) * 2;
-      if (!frame) frame = requestAnimationFrame(apply);
+      targetX = (event.clientX / window.innerWidth - 0.5) * 2;
+      targetY = (event.clientY / window.innerHeight - 0.5) * 2;
+      kick();
+    };
+    const reset = () => {
+      targetX = 0;
+      targetY = 0;
+      kick();
     };
 
     window.addEventListener('pointermove', onMove, { passive: true });
+    window.addEventListener('pointerleave', reset);
+    window.addEventListener('blur', reset);
     return () => {
       window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerleave', reset);
+      window.removeEventListener('blur', reset);
       if (frame) cancelAnimationFrame(frame);
     };
   }, []);
 
   return (
     <div ref={ref} aria-hidden className="home-backdrop pointer-events-none fixed inset-x-0 bottom-0 top-14 z-0 overflow-hidden">
-      <div className="home-backdrop-layer home-backdrop-grid" />
-      <div className="home-backdrop-layer home-backdrop-dots" />
-      <div className="home-backdrop-spot" />
-      {SPECKS.map((speck, index) => (
-        <span
-          key={index}
-          className="home-backdrop-speck"
-          style={{ left: speck.left, top: speck.top, '--depth': `${speck.depth}px` } as React.CSSProperties}
-        >
-          <span
-            className="home-backdrop-speck-dot"
-            style={{
-              width: speck.size,
-              height: speck.size,
-              background: speck.color,
-              opacity: speck.opacity,
-              animationDelay: speck.delay,
-              animationDuration: speck.duration,
-            }}
-          />
-        </span>
+      <div className="home-backdrop-layer" data-depth="10">
+        <span className="home-aurora home-aurora-1" />
+        <span className="home-aurora home-aurora-2" />
+        <span className="home-aurora home-aurora-3" />
+      </div>
+
+      <div className="home-backdrop-layer" data-depth="20">
+        <span className="home-ribbon home-ribbon-1" />
+        <span className="home-ribbon home-ribbon-2" />
+      </div>
+
+      {STAR_LAYERS.map((layer) => (
+        <div key={layer.depth} className="home-backdrop-layer" data-depth={layer.depth}>
+          {layer.stars.map((star, index) => (
+            <span
+              key={index}
+              className={`home-star home-star-${star.tint}`}
+              style={{
+                left: star.left,
+                top: star.top,
+                width: star.size,
+                height: star.size,
+                animationDelay: star.delay,
+                animationDuration: star.duration,
+              }}
+            />
+          ))}
+        </div>
       ))}
+
+      <div className="home-backdrop-vignette" />
     </div>
   );
 }
