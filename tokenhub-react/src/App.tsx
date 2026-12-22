@@ -91,10 +91,6 @@ export function App() {
 
   useEffect(() => {
     setMounted(true);
-    const saved = localStorage.getItem('currentView');
-    if (saved && saved in VIEWS) {
-      setCurrentView(saved as ViewId);
-    }
     // The sidebar is hidden for everyone by default; only an explicit opt-in brings it back.
     setSidebarHidden(localStorage.getItem('sidebarHidden') !== 'false');
   }, []);
@@ -149,10 +145,6 @@ export function App() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
-
-  useEffect(() => {
-    localStorage.setItem('currentView', currentView);
-  }, [currentView]);
 
   if (!mounted || deciding) {
     return <BootScreen version={undefined} />;
