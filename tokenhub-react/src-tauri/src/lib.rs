@@ -40,7 +40,7 @@ impl App {
     /// silently losing changes on the next start.
     pub fn save_settings(&self, snapshot: &settings::AppSettings) -> Result<(), String> {
         let result = snapshot.save(&self.dir);
-        let mut slot = self.save_error.lock().unwrap();
+        let mut slot = self.save_error.lock().unwrap_or_else(|e| e.into_inner());
         match &result {
             Ok(()) => *slot = None,
             Err(err) => {
@@ -57,11 +57,11 @@ impl App {
 /// and port changes in settings.
 pub fn sync_opencode(app: &SharedApp) -> Result<String, String> {
     let (base, api_key, model) = {
-        let mut settings = app.settings.write().unwrap();
+        let mut settings = app.settings.write().unwrap_or_else(|e| e.into_inner());
         if settings.proxy_token.is_empty() {
             settings.ensure_proxy_token();
         }
-        let recorded_port = app.pool.read().unwrap().running.then(|| app.pool.read().unwrap().port);
+        let recorded_port = app.pool.read().unwrap_or_else(|e| e.into_inner()).running.then(|| app.pool.read().unwrap_or_else(|e| e.into_inner()).port);
         let base = match recorded_port {
             Some(port) if settings.use_pool => settings.local_base_url_port(port),
             _ => settings.active_base_url(),
@@ -69,7 +69,7 @@ pub fn sync_opencode(app: &SharedApp) -> Result<String, String> {
         let api_key = if settings.use_pool { settings.proxy_token.clone() } else { settings.access_key.clone() };
         (base, api_key, settings.default_model.clone())
     };
-    let snapshot = app.settings.read().unwrap().clone();
+    let snapshot = app.settings.read().unwrap_or_else(|e| e.into_inner()).clone();
     app.save_settings(&snapshot)?;
     let path = opencode::set_provider(&app.dir, &base, &api_key, &model)?;
     if let Ok(exe) = std::env::current_exe() {
@@ -126,7 +126,7 @@ pub fn build_app() -> SharedApp {
 pub fn start_background(app: SharedApp) {
     tauri::async_runtime::spawn(async move {
         {
-            let mut settings = app.settings.write().unwrap();
+            let mut settings = app.settings.write().unwrap_or_else(|e| e.into_inner());
             if settings.use_pool && settings.keys.iter().any(|k| k.enabled) {
                 settings.panel_blocked = false;
             }
@@ -134,7 +134,7 @@ pub fn start_background(app: SharedApp) {
             drop(settings);
             let _ = app.save_settings(&snapshot);
         }
-        if app.settings.read().unwrap().use_pool {
+        if app.settings.read().unwrap_or_else(|e| e.into_inner()).use_pool {
             if let Err(err) = proxy::start(app.clone(), None).await {
                 logs::error(&app.dir, "startup::proxy", &err);
             }
@@ -142,7 +142,7 @@ pub fn start_background(app: SharedApp) {
         // Keep OpenCode in sync after updates: this also removes the old duplicate
         // tokenharbor/nvidia pool entries for people upgrading from earlier builds.
         let has_opencode_config = opencode::config_path().map(|path| path.exists()).unwrap_or(false);
-        if app.settings.read().unwrap().use_pool || has_opencode_config {
+        if app.settings.read().unwrap_or_else(|e| e.into_inner()).use_pool || has_opencode_config {
             if let Err(err) = sync_opencode(&app) {
                 logs::error(&app.dir, "startup::opencode", &err);
             }
@@ -154,7 +154,7 @@ pub fn start_background(app: SharedApp) {
             loop {
                 tokio::time::sleep(std::time::Duration::from_secs(15 * 60)).await;
                 panel::heartbeat(&heartbeat).await;
-                let settings = heartbeat.settings.read().unwrap().clone();
+                let settings = heartbeat.settings.read().unwrap_or_else(|e| e.into_inner()).clone();
                 let _ = heartbeat.save_settings(&settings);
             }
         });

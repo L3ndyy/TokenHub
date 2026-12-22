@@ -13,6 +13,7 @@ import { useToast } from '@/components/ui/toaster';
 import { openPath, panelActivate, panelForget, isTauri, type PanelMessage } from '@/lib/api';
 import { refreshAll, useAppInfo, useKeys, usePanel, useSkills } from '@/lib/hooks';
 import { pluralize, daysLeft, shortDate } from '@/lib/plural';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 
 const DAY_MS = 86_400_000;
 
@@ -64,6 +65,7 @@ function severityDot(severity: string): string {
 
 export function ProfileView() {
   const { addToast } = useToast();
+  const { confirm: panelForgetConfirm, dialog: confirmDialog } = useConfirm();
   const panelState = usePanel();
   const info = useAppInfo();
   const keysState = useKeys();
@@ -165,7 +167,13 @@ export function ProfileView() {
   };
 
   const handleForget = async () => {
-    if (!window.confirm('Отключить панель? Ключ доступа будет удалён с этого компьютера.')) return;
+    const ok = await panelForgetConfirm({
+      title: 'Отключить панель',
+      description: 'Ключ доступа будет удалён с этого компьютера.',
+      confirmLabel: 'Отключить',
+      cancelLabel: 'Отмена',
+    });
+    if (!ok) return;
     try {
       await panelForget();
       addToast({ title: 'Панель отключена', type: 'success' });
@@ -407,6 +415,7 @@ export function ProfileView() {
           <p className="mt-1 text-[13px] text-[var(--muted)]">Посмотреть или скопировать его нельзя — только заменить на новый через «Сменить ключ».</p>
         </Card>
       )}
+      {confirmDialog}
     </div>
   );
 }

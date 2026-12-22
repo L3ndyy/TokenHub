@@ -23,11 +23,15 @@ fn show_main(app: &tauri::AppHandle) {
 /// A second launch (pinned taskbar icon, Start menu) only brings the running window back.
 /// Without this, every click started another pool and another tray icon; if "start minimized"
 /// was on, the new window minimized itself and looked like nothing opened.
+///
+/// The running instance is found by process image path (not by a hardcoded window class or
+/// title), so renaming the window or upgrading Tauri cannot break activation.
 #[cfg(target_os = "windows")]
 fn second_instance_activates_first() -> bool {
     use std::ffi::c_void;
 
     const ERROR_ALREADY_EXISTS: u32 = 183;
+    const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
     const SW_SHOW: i32 = 5;
     const SW_RESTORE: i32 = 9;
 
@@ -35,10 +39,15 @@ fn second_instance_activates_first() -> bool {
     extern "system" {
         fn CreateMutexW(attrs: *mut c_void, owner: i32, name: *const u16) -> *mut c_void;
         fn GetLastError() -> u32;
+        fn OpenProcess(access: u32, inherit: i32, pid: u32) -> *mut c_void;
+        fn QueryFullProcessImageNameW(process: *mut c_void, flags: u32, name: *mut u16, size: *mut u32) -> i32;
+        fn CloseHandle(handle: *mut c_void) -> i32;
     }
     #[link(name = "user32")]
     extern "system" {
-        fn FindWindowW(class: *const u16, title: *const u16) -> *mut c_void;
+        fn EnumWindows(callback: unsafe extern "system" fn(*mut c_void, isize) -> i32, lparam: isize) -> i32;
+        fn GetWindowThreadProcessId(hwnd: *mut c_void, pid: *mut u32) -> u32;
+        fn GetWindowTextLengthW(hwnd: *mut c_void) -> i32;
         fn ShowWindow(hwnd: *mut c_void, cmd: i32) -> i32;
         fn IsIconic(hwnd: *mut c_void) -> i32;
         fn SetForegroundWindow(hwnd: *mut c_void) -> i32;
@@ -48,19 +57,55 @@ fn second_instance_activates_first() -> bool {
         text.encode_utf16().chain(std::iter::once(0)).collect()
     }
 
+    struct Search {
+        exe: Option<String>,
+        hwnd: *mut c_void,
+    }
+
+    unsafe extern "system" fn find_window(hwnd: *mut c_void, lparam: isize) -> i32 {
+        let search = &mut *(lparam as *mut Search);
+        if GetWindowTextLengthW(hwnd) == 0 {
+            return 1;
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, &mut pid);
+        if pid == 0 {
+            return 1;
+        }
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if process.is_null() {
+            return 1;
+        }
+        let mut buffer = [0u16; 1024];
+        let mut size = buffer.len() as u32;
+        let ok = QueryFullProcessImageNameW(process, 0, buffer.as_mut_ptr(), &mut size);
+        CloseHandle(process);
+        if ok == 0 {
+            return 1;
+        }
+        let path = String::from_utf16_lossy(&buffer[..size as usize]).to_lowercase();
+        if search.exe.as_deref() == Some(path.as_str()) {
+            search.hwnd = hwnd;
+            return 0;
+        }
+        1
+    }
+
     // Held until the process exits: Windows releases the mutex then.
     let _mutex = unsafe { CreateMutexW(std::ptr::null_mut(), 0, wide("Local\\TokenHub.SingleInstance").as_ptr()) };
     if unsafe { GetLastError() } != ERROR_ALREADY_EXISTS {
         return false;
     }
-    let class = wide("Tauri Window");
-    let title = wide("Token Hub");
+    let exe = std::env::current_exe().ok().map(|path| path.to_string_lossy().to_lowercase());
     for _ in 0..40 {
-        let hwnd = unsafe { FindWindowW(class.as_ptr(), title.as_ptr()) };
-        if !hwnd.is_null() {
+        let mut search = Search { exe: exe.clone(), hwnd: std::ptr::null_mut() };
+        unsafe {
+            EnumWindows(find_window, &mut search as *mut Search as isize);
+        }
+        if !search.hwnd.is_null() {
             unsafe {
-                ShowWindow(hwnd, if IsIconic(hwnd) != 0 { SW_RESTORE } else { SW_SHOW });
-                SetForegroundWindow(hwnd);
+                ShowWindow(search.hwnd, if IsIconic(search.hwnd) != 0 { SW_RESTORE } else { SW_SHOW });
+                SetForegroundWindow(search.hwnd);
             }
             return true;
         }
@@ -100,7 +145,7 @@ fn main() {
             // the "start minimized" switch.
             {
                 let (autostart, minimized) = {
-                    let settings = state.settings.read().unwrap();
+                    let settings = state.settings.read().unwrap_or_else(|e| e.into_inner());
                     (settings.autostart, settings.start_minimized)
                 };
                 if autostart && tokenhub::autostart::enabled() {
@@ -118,9 +163,11 @@ fn main() {
             let quit_item = MenuItem::with_id(app, "quit", "Выйти из приложения", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show_item, &opencode_item, &keys_item, &quit_item])?;
 
-            TrayIconBuilder::new()
-                .icon(app.default_window_icon().unwrap().clone())
-                .menu(&menu)
+            let mut tray = TrayIconBuilder::new();
+            if let Some(icon) = app.default_window_icon() {
+                tray = tray.icon(icon.clone());
+            }
+            tray.menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "show" => show_main(app),
@@ -236,5 +283,8 @@ fn main() {
             commands::remove_legacy,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .unwrap_or_else(|err| {
+            tokenhub::logs::error(&tokenhub::data_dir(), "main", &err.to_string());
+            std::process::exit(1);
+        });
 }

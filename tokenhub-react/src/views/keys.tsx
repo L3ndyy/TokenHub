@@ -29,6 +29,7 @@ import {
 } from '@/lib/api';
 import { useKeys, useSettings } from '@/lib/hooks';
 import { pluralize, daysLeft, shortDate } from '@/lib/plural';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 
 type KeyState = 'active' | 'paused' | 'error' | 'disabled';
 
@@ -87,6 +88,7 @@ export function KeysView() {
   const { data: keys, loading, error, reload } = useKeys();
   const settingsState = useSettings();
   const { addToast } = useToast();
+  const { confirm: keyRemoveConfirm, dialog: confirmDialog } = useConfirm();
 
   useEffect(() => {
     if (keys) setItems(keys);
@@ -236,7 +238,13 @@ export function KeysView() {
   };
 
   const handleRemove = async (key: KeyStatus) => {
-    if (!window.confirm(`Удалить ключ «${key.label}»?`)) return;
+    const ok = await keyRemoveConfirm({
+      title: 'Удалить ключ',
+      description: `Удалить ключ «${key.label}»?`,
+      confirmLabel: 'Удалить',
+      cancelLabel: 'Отмена',
+    });
+    if (!ok) return;
     try {
       await removeKey(key.id);
       addToast({ title: 'Ключ удалён', type: 'success' });
@@ -339,6 +347,9 @@ export function KeysView() {
                 value={editKey}
                 onChange={(e) => setEditKey(e.target.value)}
                 placeholder="Новый ключ (необязательно)"
+                type="password"
+                autoComplete="off"
+                spellCheck={false}
                 className="h-8 max-w-80 flex-1"
               />
               <Button size="sm" onClick={() => handleSaveEdit(key.id)}>Сохранить</Button>
@@ -544,6 +555,9 @@ export function KeysView() {
             placeholder="Вставьте новый ключ доступа"
             value={newKey}
             onChange={(e) => setNewKey(e.target.value)}
+            type="password"
+            autoComplete="off"
+            spellCheck={false}
             className="flex-1"
           />
           <Button variant="outline" onClick={handleAddKey}>
@@ -617,6 +631,7 @@ export function KeysView() {
         Строки сортируются по приоритету, первый ключ — главный.
         {canReorder ? ' Перетащите, чтобы изменить порядок.' : ' Очистите поиск и фильтры, чтобы менять порядок.'}
       </p>
+      {confirmDialog}
     </div>
   );
 }

@@ -25,6 +25,7 @@ import {
 import { useToast } from '@/components/ui/toaster';
 import { RowsSkeleton } from '@/components/ui/skeleton';
 import { useTheme } from '@/components/providers/theme-provider';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import {
   applyAccent,
   checkProxy,
@@ -60,6 +61,7 @@ const ACCENT_COLORS = [
 export function SettingsView() {
   const { addToast } = useToast();
   const { setTheme } = useTheme();
+  const { confirm, dialog: confirmDialog } = useConfirm();
 
   const settingsState = useSettings();
 
@@ -126,7 +128,7 @@ export function SettingsView() {
       const next = await updateSettings(updates);
       setSettings(next);
       setCooldownInput(String(next.cooldownMinutes));
-      setPortInput(String(next.localPort));
+      // Port hidden from UI; value stays in settings for backend/diagnostics/export
       setSaveState('saved');
       setSaveAt(Date.now());
       return next;
@@ -150,8 +152,14 @@ export function SettingsView() {
     const message =
       section === 'appearance'
         ? 'Сбросить раздел «Вид»? Тема станет системной, акцент — голубым, компактный режим выключится.'
-        : 'Сбросить раздел «Поведение»? Автозапуск и «только бесплатные модели» вернутся к значениям по умолчанию, порт — 8477.';
-    if (!window.confirm(message)) return;
+        : 'Сбросить раздел «Поведение»? Автозапуск и «только бесплатные модели» вернутся к значениям по умолчанию.';
+    const ok = await confirm({
+      title: 'Сброс раздела',
+      description: message,
+      confirmLabel: 'Сбросить',
+      cancelLabel: 'Отмена',
+    });
+    if (!ok) return;
     if (section === 'appearance') {
       setTheme('system');
       applyAccent('#8b5cf6');
@@ -244,7 +252,13 @@ export function SettingsView() {
   };
 
   const handleResetStats = async () => {
-    if (!window.confirm('Сбросить счётчики статистики? График на главной начнётся заново.')) return;
+    const ok = await confirm({
+      title: 'Сброс статистики',
+      description: 'Сбросить счётчики статистики? График на главной начнётся заново.',
+      confirmLabel: 'Сбросить',
+      cancelLabel: 'Отмена',
+    });
+    if (!ok) return;
     try {
       await resetStats();
       addToast({ title: 'Счётчики сброшены', type: 'success' });
@@ -259,19 +273,12 @@ export function SettingsView() {
       addToast({ title: `Значение должно быть от ${min} до ${max}`, type: 'warning' });
       if (settings) {
         setCooldownInput(String(settings.cooldownMinutes));
-        setPortInput(String(settings.localPort));
+        // Port hidden from UI
+        // setPortInput(String(settings.localPort));
       }
       return;
     }
-    if (field === 'LocalPort' && settings && parsed !== settings.localPort) {
-      const ok = window.confirm(
-        `Сменить порт локального пула на ${parsed}? Прокси перезапустится, OpenCode получит новый адрес автоматически.`
-      );
-      if (!ok) {
-        setPortInput(String(settings.localPort));
-        return;
-      }
-    }
+    if (field === 'LocalPort') return;
     await patch({ [field]: parsed } as SettingsUpdates);
   };
 
@@ -314,7 +321,7 @@ export function SettingsView() {
   const showCompact = matches('Компактный режим отступы плотнее интерфейс');
   const showStartup = matches('Запуск автозапуск Windows свернутым в трей');
   const showFree = matches('Только бесплатные модели');
-  const showPort = matches('Порт локального прокси подключение соединение');
+  const showPort = matches('Порт локального прокси подключение соединение') && false;
   const showDiag = matches('Диагностика отчёт проверить связь сервер');
   const showFiles = matches('Файлы приложения папка данных конфиг OpenCode');
   const showMaint = matches('Обслуживание сбросить счётчики статистики');
@@ -691,6 +698,7 @@ export function SettingsView() {
           )}
         </TabsContent>
       </Tabs>
+      {confirmDialog}
     </div>
   );
 }

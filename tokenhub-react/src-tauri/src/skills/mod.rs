@@ -119,7 +119,7 @@ pub fn scan() -> Vec<SkillEntry> {
 /// sidebar asks for this on every mount, and it used to walk the disk each time.
 pub fn scan_cached(app: &crate::App) -> Vec<SkillEntry> {
     const TTL: std::time::Duration = std::time::Duration::from_secs(10);
-    let mut cache = app.skills_cache.lock().unwrap();
+    let mut cache = app.skills_cache.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((items, at)) = &*cache {
         if at.elapsed() < TTL {
             return items.clone();

@@ -1,7 +1,7 @@
 //! Update check against the project's GitHub releases, plus download-and-run.
-//! The installer is streamed to `%TEMP%`, its SHA-256 is checked against the
-//! GitHub asset digest (when the release publishes one) and the UI receives
-//! progress events `update-progress` on the way.
+//! The installer is streamed to `%TEMP%`, its SHA-256 must match the GitHub asset
+//! digest, and an Authenticode signature (when the installer carries one) is verified
+//! with WinVerifyTrust before launch. The UI receives `update-progress` events.
 
 use crate::SharedApp;
 use futures_util::StreamExt;
@@ -105,7 +105,7 @@ pub async fn check(app: &SharedApp) -> Result<UpdateInfo, String> {
         .await
         .map_err(|_| "Некорректный ответ GitHub.".to_string())?;
     let current = current_version();
-    let wanted_preview = app.settings.read().unwrap().update_channel == "preview";
+    let wanted_preview = app.settings.read().unwrap_or_else(|e| e.into_inner()).update_channel == "preview";
     let published: Vec<&serde_json::Value> = releases
         .iter()
         .filter(|release| release["draft"].as_bool() != Some(true))
@@ -163,6 +163,124 @@ pub async fn check(app: &SharedApp) -> Result<UpdateInfo, String> {
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// Expected lowercase SHA-256 from a GitHub asset digest (`sha256:<64 hex>`).
+fn expected_sha256(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    let value = trimmed.strip_prefix("sha256:").unwrap_or(trimmed).to_lowercase();
+    if value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        Some(value)
+    } else {
+        None
+    }
+}
+
+enum SignatureStatus {
+    Valid,
+    Unsigned,
+    Invalid(i32),
+}
+
+#[cfg(windows)]
+fn verify_signature(path: &std::path::Path) -> SignatureStatus {
+    use std::ffi::c_void;
+    use std::os::windows::ffi::OsStrExt;
+
+    const WTD_UI_NONE: u32 = 2;
+    const WTD_REVOKE_NONE: u32 = 0;
+    const WTD_CHOICE_FILE: u32 = 1;
+    const WTD_STATEACTION_VERIFY: u32 = 1;
+    const WTD_STATEACTION_CLOSE: u32 = 2;
+    const WTD_CACHE_ONLY_URL_RETRIEVAL: u32 = 0x1000;
+    const TRUST_E_NOSIGNATURE: i32 = 0x800B0100u32 as i32;
+    const TRUST_E_SUBJECT_FORM_UNKNOWN: i32 = 0x800B0003u32 as i32;
+    const TRUST_E_PROVIDER_UNKNOWN: i32 = 0x800B0001u32 as i32;
+
+    #[repr(C)]
+    struct Guid {
+        data1: u32,
+        data2: u16,
+        data3: u16,
+        data4: [u8; 8],
+    }
+    #[repr(C)]
+    struct WinTrustFileInfo {
+        cb_struct: u32,
+        file_path: *const u16,
+        file_handle: *mut c_void,
+        known_subject: *mut c_void,
+    }
+    #[repr(C)]
+    struct WinTrustData {
+        cb_struct: u32,
+        policy_callback_data: *mut c_void,
+        sip_client_data: *mut c_void,
+        ui_choice: u32,
+        revocation_checks: u32,
+        union_choice: u32,
+        file: *mut WinTrustFileInfo,
+        state_action: u32,
+        state_data: *mut c_void,
+        url_reference: *mut u16,
+        prov_flags: u32,
+        ui_context: u32,
+        signature_settings: *mut c_void,
+    }
+
+    #[link(name = "wintrust")]
+    extern "system" {
+        fn WinVerifyTrust(hwnd: *mut c_void, action: *const Guid, data: *mut c_void) -> i32;
+    }
+
+    const ACTION: Guid = Guid {
+        data1: 0x00AA_C56B,
+        data2: 0xCD44,
+        data3: 0x11D0,
+        data4: [0x8C, 0xC2, 0x00, 0xC0, 0x4F, 0xC2, 0x95, 0xEE],
+    };
+
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    let mut file = WinTrustFileInfo {
+        cb_struct: std::mem::size_of::<WinTrustFileInfo>() as u32,
+        file_path: wide.as_ptr(),
+        file_handle: std::ptr::null_mut(),
+        known_subject: std::ptr::null_mut(),
+    };
+    let mut data = WinTrustData {
+        cb_struct: std::mem::size_of::<WinTrustData>() as u32,
+        policy_callback_data: std::ptr::null_mut(),
+        sip_client_data: std::ptr::null_mut(),
+        ui_choice: WTD_UI_NONE,
+        revocation_checks: WTD_REVOKE_NONE,
+        union_choice: WTD_CHOICE_FILE,
+        file: &mut file,
+        state_action: WTD_STATEACTION_VERIFY,
+        state_data: std::ptr::null_mut(),
+        url_reference: std::ptr::null_mut(),
+        prov_flags: WTD_CACHE_ONLY_URL_RETRIEVAL,
+        ui_context: 0,
+        signature_settings: std::ptr::null_mut(),
+    };
+    let result = unsafe {
+        WinVerifyTrust(std::ptr::null_mut(), &ACTION, &mut data as *mut WinTrustData as *mut c_void)
+    };
+    data.state_action = WTD_STATEACTION_CLOSE;
+    unsafe {
+        WinVerifyTrust(std::ptr::null_mut(), &ACTION, &mut data as *mut WinTrustData as *mut c_void);
+    }
+    match result {
+        0 => SignatureStatus::Valid,
+        TRUST_E_NOSIGNATURE | TRUST_E_SUBJECT_FORM_UNKNOWN | TRUST_E_PROVIDER_UNKNOWN => {
+            SignatureStatus::Unsigned
+        }
+        other => SignatureStatus::Invalid(other),
+    }
+}
+
+#[cfg(not(windows))]
+fn verify_signature(_path: &std::path::Path) -> SignatureStatus {
+    SignatureStatus::Unsigned
 }
 
 /// Downloads the newest installer into %TEMP%, verifies its SHA-256 and starts it. The
@@ -253,36 +371,72 @@ pub async fn install(app: &SharedApp, emitter: Option<&tauri::AppHandle>) -> Res
             message: "Проверяем контрольную сумму SHA-256…".into(),
         },
     );
-    if let Some(expected_raw) = &info.asset_digest {
-        let expected = expected_raw.strip_prefix("sha256:").unwrap_or(expected_raw).to_lowercase();
-        if expected != computed {
-            let _ = std::fs::remove_file(&path);
-            let message = "Контрольная сумма установщика не совпала — загрузка отменена.".to_string();
-            crate::logs::error(
+    let fail_verify = |app: &SharedApp, message: &str, log: &str| {
+        let _ = std::fs::remove_file(&path);
+        crate::logs::error(&app.dir, "updates::verify", log);
+        emit_progress(
+            emitter,
+            UpdateProgress {
+                stage: "error".into(),
+                downloaded,
+                total,
+                percent: 100,
+                message: message.to_string(),
+            },
+        );
+        message.to_string()
+    };
+    let Some(expected_raw) = info.asset_digest.as_deref() else {
+        return Err(fail_verify(
+            app,
+            "В релизе не опубликована контрольная сумма SHA-256 — установка отменена.",
+            "digest не опубликован",
+        ));
+    };
+    let Some(expected) = expected_sha256(expected_raw) else {
+        return Err(fail_verify(
+            app,
+            "Контрольная сумма установщика в релизе некорректна — установка отменена.",
+            &format!("некорректный digest: {expected_raw}"),
+        ));
+    };
+    if expected != computed {
+        return Err(fail_verify(
+            app,
+            "Контрольная сумма установщика не совпала — загрузка отменена.",
+            &format!("SHA-256 не совпал: ожидалось {expected}, получено {computed}"),
+        ));
+    }
+    crate::logs::info(&app.dir, "updates::verify", &format!("SHA-256 подтверждён: {computed}"));
+
+    emit_progress(
+        emitter,
+        UpdateProgress {
+            stage: "verify".into(),
+            downloaded,
+            total,
+            percent: 100,
+            message: "Проверяем цифровую подпись установщика…".into(),
+        },
+    );
+    match verify_signature(&path) {
+        SignatureStatus::Valid => {
+            crate::logs::info(&app.dir, "updates::verify", "подпись Authenticode действительна");
+        }
+        SignatureStatus::Unsigned => {
+            crate::logs::info(
                 &app.dir,
                 "updates::verify",
-                &format!("SHA-256 не совпал: ожидалось {expected}, получено {computed}"),
+                "подпись Authenticode отсутствует — установка продолжается после проверки SHA-256",
             );
-            emit_progress(
-                emitter,
-                UpdateProgress {
-                    stage: "error".into(),
-                    downloaded,
-                    total,
-                    percent: 100,
-                    message: message.clone(),
-                },
-            );
-            return Err(message);
         }
-        crate::logs::info(&app.dir, "updates::verify", &format!("SHA-256 подтверждён: {computed}"));
-    } else {
-        // The release does not publish a digest (older GitHub assets): record what we got.
-        crate::logs::info(
-            &app.dir,
-            "updates::verify",
-            &format!("digest не опубликован, посчитан SHA-256: {computed}"),
-        );
+        SignatureStatus::Invalid(code) => {
+            return Err(fail_verify(
+                app,
+                "Цифровая подпись установщика недействительна — установка отменена.",
+                &format!("Authenticode отклонён: 0x{:08X}", code as u32),
+            ));
+        }
     }
 
     // The installer skips the copy while TokenHub.exe is alive, so a detached helper waits for
@@ -339,5 +493,14 @@ mod tests {
         assert!(is_preview_tag("v1.15.0-beta.1"));
         assert!(!is_preview_tag("v1.15.0"));
         assert_eq!(version_tuple("v1.15.3-rc1"), (1, 15, 3));
+    }
+
+    #[test]
+    fn digest_must_be_sha256_hex() {
+        let good = "a".repeat(64);
+        assert_eq!(expected_sha256(&format!("sha256:{good}")), Some(good.clone()));
+        assert_eq!(expected_sha256(&good), Some(good));
+        assert_eq!(expected_sha256("sha256:xyz"), None);
+        assert_eq!(expected_sha256(""), None);
     }
 }
