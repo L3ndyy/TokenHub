@@ -1,0 +1,145 @@
+name: Release
+
+# Every push to main that touches the app bumps the patch version, builds the
+# Windows installers and publishes a GitHub release. The app's updater reads
+# those releases and expects the tag and binary versions to match.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'tokenhub-react/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Compute next version
+        id: version
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          $latest = $null
+          foreach ($tag in (git tag --list 'v*')) {
+            if ($tag -match '^v(\d+)\.(\d+)\.(\d+)$') {
+              $candidate = [version]::new([int]$Matches[1], [int]$Matches[2], [int]$Matches[3])
+              if (-not $latest -or $candidate -gt $latest) { $latest = $candidate }
+            }
+          }
+          if (-not $latest) { $latest = [version]'0.0.0' }
+
+          $confPath = 'tokenhub-react/src-tauri/tauri.conf.json'
+          $confText = [IO.File]::ReadAllText((Resolve-Path $confPath))
+          $match = [regex]::Match($confText, '"version"\s*:\s*"(\d+)\.(\d+)\.(\d+)"')
+          if (-not $match.Success) { throw "Cannot read version from $confPath" }
+          $current = [version]::new(
+            [int]$match.Groups[1].Value,
+            [int]$match.Groups[2].Value,
+            [int]$match.Groups[3].Value
+          )
+
+          # A manual version bump in the commit wins; otherwise bump the latest tag.
+          if ($current -gt $latest) {
+            $next = $current
+          } else {
+            $next = [version]::new($latest.Major, $latest.Minor, $latest.Build + 1)
+          }
+          $version = $next.ToString()
+          $tag = "v$version"
+          Write-Host "Latest tag: v$latest; current: $current; next: $tag"
+
+          function Set-Version([string]$path, [string]$pattern, [int]$count) {
+            $full = (Resolve-Path $path).Path
+            $text = [IO.File]::ReadAllText($full)
+            $rx = [regex]::new($pattern)
+            if ($rx.Matches($text).Count -lt $count) { throw "Cannot find version in $path" }
+            $replacement = '${1}' + $version + '${2}'
+            $updated = $rx.Replace($text, $replacement, $count)
+            [IO.File]::WriteAllText($full, $updated, [Text.UTF8Encoding]::new($false))
+          }
+
+          Set-Version 'tokenhub-react/package.json' '("version"\s*:\s*")[^"]+(")' 1
+          Set-Version 'tokenhub-react/package-lock.json' '("version"\s*:\s*")[^"]+(")' 2
+          Set-Version 'tokenhub-react/src-tauri/Cargo.toml' '(?m)^(version\s*=\s*")[^"]+(")' 1
+          Set-Version 'tokenhub-react/src-tauri/Cargo.lock' '(?s)(name = "tokenhub"\r?\nversion = ")[^"]+(")' 1
+          Set-Version 'tokenhub-react/src-tauri/tauri.conf.json' '(?m)^(\s*"version"\s*:\s*")[^"]+(")' 1
+
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: tokenhub-react/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: tokenhub-react/src-tauri -> target
+
+      - name: Install dependencies
+        working-directory: tokenhub-react
+        run: npm ci
+
+      - name: Build frontend
+        working-directory: tokenhub-react
+        run: npm run build
+
+      - name: Run Rust tests
+        working-directory: tokenhub-react
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Build installers
+        working-directory: tokenhub-react
+        run: npm run tauri build
+
+      - name: Commit version bump and tag
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add tokenhub-react/package.json tokenhub-react/package-lock.json tokenhub-react/src-tauri/Cargo.toml tokenhub-react/src-tauri/Cargo.lock tokenhub-react/src-tauri/tauri.conf.json
+          if (git diff --cached --name-only) {
+            git commit -m "Release v$env:VERSION [skip ci]"
+          } else {
+            Write-Host "Version files already at $env:VERSION"
+          }
+          git tag "$env:TAG"
+          git push origin HEAD:main
+          git push origin "$env:TAG"
+
+      - name: Publish GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = "tokenhub-react/src-tauri/target/release/bundle/nsis/TokenHub_${env:VERSION}_x64-setup.exe"
+          $msi = "tokenhub-react/src-tauri/target/release/bundle/msi/TokenHub_${env:VERSION}_x64_en-US.msi"
+          if (-not (Test-Path $exe)) { throw "Missing installer: $exe" }
+          if (-not (Test-Path $msi)) { throw "Missing installer: $msi" }
+          gh release create "v$env:VERSION" $exe $msi --title "TokenHub $env:VERSION" --generate-notes
