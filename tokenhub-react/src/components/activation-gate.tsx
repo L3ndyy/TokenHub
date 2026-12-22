@@ -189,6 +189,17 @@ export function ActivationGate() {
         </div>
 
         <div className="mt-5 grid gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] p-3 text-[11.5px] leading-relaxed text-[var(--muted)]">
+          <p>
+            TokenHub работает вместе с OpenCode — это отдельное приложение. Если его ещё нет,{' '}
+            <button
+              type="button"
+              onClick={() => openUrl('https://opencode.ai/desktop').catch(() => undefined)}
+              className="font-medium text-[var(--accent)] hover:underline"
+            >
+              скачайте OpenCode
+            </button>{' '}
+            и установите.
+          </p>
           <p>Ключ хранится только на этом компьютере в зашифрованном виде.</p>
           <p>Его можно ввести и позже в профиле, рядом с кнопкой «Отключить панель».</p>
         </div>

@@ -55,6 +55,7 @@ function ViewLoading() {
 export function App() {
   const [currentView, setCurrentView] = useState<ViewId>('home');
   const [mounted, setMounted] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
   const [onboardingDone, setOnboardingDone] = useState(false);
   const bootedAt = useRef<number | null>(null);
   const settingsState = useSettings();
@@ -168,6 +169,17 @@ export function App() {
     );
   }
 
+  if (tourOpen) {
+    return (
+      <ToastProvider>
+        <MotionConfig reducedMotion="user">
+          <Onboarding replay onDone={() => setTourOpen(false)} />
+        </MotionConfig>
+        <SaveErrorWatcher />
+      </ToastProvider>
+    );
+  }
+
   const ViewComponent = VIEWS[currentView];
 
   return (
@@ -176,7 +188,11 @@ export function App() {
       {/* The layout lives outside the keyed view: switching tabs must not remount the
           sidebar or the header, or every switch re-runs their data fetches. */}
       <MotionConfig reducedMotion="user">
-        <AppLayout currentView={currentView} onNavigate={(id: string) => setCurrentView(id as ViewId)}>
+        <AppLayout
+          currentView={currentView}
+          onNavigate={(id: string) => setCurrentView(id as ViewId)}
+          onOpenTour={() => setTourOpen(true)}
+        >
           <div key={currentView} className="animate-fade-in">
             <Suspense fallback={<ViewLoading />}>
               <ViewComponent onNavigate={(id: string) => setCurrentView(id as ViewId)} />

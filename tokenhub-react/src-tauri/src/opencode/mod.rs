@@ -34,17 +34,51 @@ pub fn config_path() -> Option<PathBuf> {
 }
 
 pub fn opencode_exe() -> Option<PathBuf> {
-    let candidates = [
-        dirs::data_local_dir().map(|p| p.join("Programs").join("ai.opencode.desktop").join("OpenCode.exe")),
-        dirs::data_dir().map(|p| p.join("ai.opencode.desktop").join("cli").join("2.3.0-x64").join("opencode-cli.exe")),
-    ];
-    candidates.into_iter().flatten().find(|p| p.exists())
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Some(local) = dirs::data_local_dir() {
+        let dir = local.join("Programs").join("ai.opencode.desktop");
+        // Current builds ship opencode-desktop.exe; older ones used OpenCode.exe.
+        candidates.push(dir.join("opencode-desktop.exe"));
+        candidates.push(dir.join("OpenCode.exe"));
+    }
+    // The CLI lives in a versioned folder under Roaming; pick the newest one so a
+    // version bump in OpenCode does not hide an installed copy.
+    if let Some(roaming) = dirs::data_dir() {
+        let root = roaming.join("ai.opencode.desktop").join("cli");
+        let mut newest: Option<(std::time::SystemTime, PathBuf)> = None;
+        if let Ok(entries) = std::fs::read_dir(root) {
+            for entry in entries.flatten() {
+                let exe = entry.path().join("opencode-cli.exe");
+                if !exe.is_file() {
+                    continue;
+                }
+                let stamp = std::fs::metadata(&exe)
+                    .and_then(|meta| meta.modified())
+                    .unwrap_or(std::time::UNIX_EPOCH);
+                if newest.as_ref().map_or(true, |(best, _)| stamp > *best) {
+                    newest = Some((stamp, exe));
+                }
+            }
+        }
+        if let Some((_, exe)) = newest {
+            candidates.push(exe);
+        }
+    }
+    if let Some(local) = dirs::data_local_dir() {
+        candidates.push(local.join("Programs").join("ai.opencode.desktop").join("opencode-cli.exe"));
+    }
+    candidates.into_iter().find(|p| p.exists())
 }
 
 pub fn opencode_running() -> bool {
-    let output = output_hidden("tasklist", &["/FI", "IMAGENAME eq OpenCode.exe", "/NH"]);
+    let output = output_hidden("tasklist", &["/NH"]);
     match output {
-        Ok(output) => String::from_utf8_lossy(&output.stdout).to_lowercase().contains("opencode.exe"),
+        Ok(output) => {
+            let text = String::from_utf8_lossy(&output.stdout).to_lowercase();
+            ["opencode-desktop.exe", "opencode.exe", "opencode-cli.exe"]
+                .iter()
+                .any(|name| text.lines().any(|line| line.contains(name)))
+        }
         Err(_) => false,
     }
 }
@@ -345,15 +379,18 @@ pub struct OpenCodeStatus {
     pub running: bool,
     pub exe_path: Option<String>,
     pub config_path: Option<String>,
+    pub config_exists: bool,
     pub base_url: String,
     pub token_set: bool,
 }
 
 pub fn status(settings: &AppSettings, running: bool) -> OpenCodeStatus {
+    let config = config_path();
     OpenCodeStatus {
         running,
         exe_path: opencode_exe().map(|p| p.to_string_lossy().to_string()),
-        config_path: config_path().map(|p| p.to_string_lossy().to_string()),
+        config_exists: config.as_ref().map(|p| p.exists()).unwrap_or(false),
+        config_path: config.map(|p| p.to_string_lossy().to_string()),
         base_url: settings.active_base_url(),
         token_set: !settings.proxy_token.is_empty(),
     }
@@ -373,7 +410,7 @@ pub fn start() -> Result<(), String> {
 }
 
 pub fn restart() -> Result<(), String> {
-    for image in ["OpenCode.exe", "opencode-cli.exe", "opencode-pty.exe"] {
+    for image in ["opencode-desktop.exe", "OpenCode.exe", "opencode-cli.exe", "opencode-pty.exe"] {
         let _ = output_hidden("taskkill", &["/IM", image, "/T", "/F"]);
     }
     std::thread::sleep(std::time::Duration::from_millis(1500));

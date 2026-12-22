@@ -2,7 +2,19 @@
 
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowRight, CheckCircle2, KeyRound, Play, ShieldCheck, Sparkles, Wifi, X } from 'lucide-react';
+import {
+  ArrowRight,
+  CheckCircle2,
+  Download,
+  ExternalLink,
+  KeyRound,
+  Play,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
+  Wifi,
+  X,
+} from 'lucide-react';
 import { CloudMark } from '@/components/ui/cloud-mark';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -20,15 +32,24 @@ import {
 } from '@/lib/api';
 import { refreshAll, useKeys, usePanel, useProxyStatus, useSettings } from '@/lib/hooks';
 
+const OPENCODE_DOWNLOAD_URL = 'https://opencode.ai/desktop';
+
 const STEPS = [
   { id: 0, title: 'Знакомство', icon: Sparkles },
-  { id: 1, title: 'Ключи провайдера', icon: KeyRound },
-  { id: 2, title: 'Локальный пул', icon: Wifi },
-  { id: 3, title: 'Проверка OpenCode', icon: ShieldCheck },
+  { id: 1, title: 'OpenCode', icon: Download },
+  { id: 2, title: 'Ключи', icon: KeyRound },
+  { id: 3, title: 'Пул', icon: Wifi },
+  { id: 4, title: 'Проверка', icon: ShieldCheck },
 ];
 
-/** First-run setup: three short steps, each with one clear action and a live result. */
-export function Onboarding({ onDone }: { onDone: () => void }) {
+interface OnboardingProps {
+  onDone: () => void;
+  /** Reopened from «Как работает»: just a tour, nothing to save. */
+  replay?: boolean;
+}
+
+/** First-run setup: short steps, each with one clear action and a live result. */
+export function Onboarding({ onDone, replay = false }: OnboardingProps) {
   const { addToast } = useToast();
   const keysState = useKeys();
   const proxyState = useProxyStatus();
@@ -47,6 +68,8 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   const proxy = proxyState.data;
   const poolEnabled = usePool ?? proxy?.usePool ?? settingsState.data?.usePool ?? false;
   const bot = panelState.data?.bot?.trim();
+  const installed = !!opencode?.exePath;
+  const missing = opencode !== null && !opencode.exePath;
 
   useEffect(() => {
     if (!proxy) return;
@@ -54,7 +77,18 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   }, [proxy, usePool]);
 
   useEffect(() => {
-    if (step !== 3) return;
+    let alive = true;
+    getOpenCodeStatus()
+      .then((status) => alive && setOpencode(status))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // Re-check when the user reaches the OpenCode step or the final check.
+  useEffect(() => {
+    if (step !== 1 && step !== 4) return;
     let alive = true;
     getOpenCodeStatus()
       .then((status) => alive && setOpencode(status))
@@ -65,6 +99,10 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   }, [step]);
 
   const finish = async () => {
+    if (replay) {
+      onDone();
+      return;
+    }
     setBusy('finish');
     try {
       await updateSettings({ FirstRunDone: true, IntroSeen: true });
@@ -78,6 +116,10 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   };
 
   const skip = async () => {
+    if (replay) {
+      onDone();
+      return;
+    }
     setBusy('skip');
     try {
       await updateSettings({ FirstRunDone: true, IntroSeen: true });
@@ -152,15 +194,52 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
     }
   };
 
-  const current = STEPS[step];
+  const handleRecheck = async () => {
+    setBusy('recheck');
+    try {
+      const status = await getOpenCodeStatus();
+      setOpencode(status);
+      addToast({
+        title: status.exePath ? 'OpenCode найден' : 'OpenCode пока не найден',
+        type: status.exePath ? 'success' : 'warning',
+      });
+    } catch (err) {
+      addToast({ title: 'Не удалось проверить OpenCode', description: (err as Error).message, type: 'error' });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleOpen = async () => {
+    setBusy('open');
+    try {
+      await openOpenCode();
+      addToast({ title: 'OpenCode запущен', type: 'success' });
+      const status = await getOpenCodeStatus();
+      setOpencode(status);
+    } catch (err) {
+      addToast({ title: 'Не удалось открыть OpenCode', description: (err as Error).message, type: 'error' });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const openDownload = () => {
+    openUrl(OPENCODE_DOWNLOAD_URL).catch((err) =>
+      addToast({ title: 'Не удалось открыть сайт', description: (err as Error).message, type: 'error' })
+    );
+  };
+
   const available = keys.filter((item) => item.available).length;
+  const lastStep = STEPS.length - 1;
+  const configReady = !!configPath || !!opencode?.configExists;
 
   return (
     <div
       className="fixed inset-0 z-[100] flex items-center justify-center bg-[var(--bg)] px-6 py-8"
       role="dialog"
       aria-modal="true"
-      aria-label="Первый запуск TokenHub"
+      aria-label={replay ? 'Как работает TokenHub' : 'Первый запуск TokenHub'}
     >
       <div className="pointer-events-none absolute inset-0 opacity-70" aria-hidden>
         <div className="absolute left-1/2 top-0 h-72 w-[min(720px,90vw)] -translate-x-1/2 rounded-full bg-[var(--accent)] opacity-[0.07] blur-3xl" />
@@ -177,7 +256,9 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
             <CloudMark className="h-8 w-auto" />
             <div>
               <p className="text-[15px] font-semibold">TokenHub</p>
-              <p className="text-xs text-[var(--muted)]">Первый запуск</p>
+              <p className="text-xs text-[var(--muted)]">
+                {replay ? 'Как это работает' : 'Первый запуск'}
+              </p>
             </div>
           </div>
           <button
@@ -185,14 +266,14 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
             onClick={skip}
             disabled={busy !== null}
             className="rounded-lg p-2 text-[var(--muted)] transition-colors hover:bg-[var(--card-hover)] hover:text-[var(--text)] disabled:opacity-50"
-            aria-label="Пропустить настройку"
+            aria-label={replay ? 'Закрыть' : 'Пропустить настройку'}
           >
             <X className="size-4" />
           </button>
         </div>
 
         {/* Step rail */}
-        <ol className="mt-7 grid grid-cols-4 gap-2" aria-label="Шаги настройки">
+        <ol className="mt-7 grid grid-cols-5 gap-2" aria-label="Шаги настройки">
           {STEPS.map((item) => {
             const done = step > item.id;
             const active = step === item.id;
@@ -217,7 +298,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
           })}
         </ol>
 
-        <div className="mt-6 min-h-[236px]">
+        <div className="mt-6 min-h-[284px]">
           <AnimatePresence mode="wait">
             <motion.div
               key={step}
@@ -229,15 +310,17 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
               {step === 0 && (
                 <div>
                   <h1 className="text-[22px] font-semibold tracking-[-0.02em]">Добро пожаловать в TokenHub</h1>
-                  <p className="mt-2 max-w-xl text-[13px] leading-relaxed text-[var(--text-2)]">
-                    TokenHub держит ваши ключи в одном локальном пуле и сам переключает их, когда один
-                    упирается в лимит. Настроим три вещи — это займёт меньше минуты.
+                  <p className="mt-2 text-[13px] leading-relaxed text-[var(--text-2)]">
+                    TokenHub — это пульт для ваших ключей. Сам он не отвечает на вопросы: он принимает
+                    запросы от OpenCode, выбирает рабочий ключ и передаёт запрос дальше. Поэтому рядом
+                    нужен <span className="font-medium text-[var(--text)]">OpenCode</span> — приложение,
+                    в котором вы работаете с ассистентом.
                   </p>
-                  <ul className="mt-5 space-y-3 text-[13px]">
+                  <ul className="mt-4 space-y-2.5 text-[13px]">
                     {[
-                      ['Добавьте ключи провайдера', 'Они хранятся на этом компьютере в зашифрованном виде.'],
-                      ['Включите локальный пул', 'Запросы OpenCode пойдут через резервные ключи с автопереключением.'],
-                      ['Проверьте OpenCode', 'Одна кнопка запишет конфиг и запустит клиент.'],
+                      ['Один пул вместо одного ключа', 'Когда один ключ упирается в лимит, TokenHub незаметно берёт следующий — диалог в OpenCode не прерывается.'],
+                      ['OpenCode настраивается сам', 'TokenHub сам создаст и обновит opencode.json. В конфиг попадает служебный ключ, а не ваши настоящие.'],
+                      ['Скиллы под рукой', 'Готовые наборы инструкций для OpenCode уже в комплекте — их можно включать в разделе «Скиллы».'],
                     ].map(([title, text], index) => (
                       <li key={title} className="flex gap-3">
                         <span className="mono mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md border border-[var(--border)] bg-[var(--bg-subtle)] text-[11px] text-[var(--text-2)]">
@@ -250,14 +333,137 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
                       </li>
                     ))}
                   </ul>
+
+                  <div className="mt-5 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] p-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <p className="flex items-center gap-2 text-[13px] font-medium">
+                          <Download className="size-4 text-[var(--accent)]" strokeWidth={1.5} />
+                          Сначала установите OpenCode
+                        </p>
+                        <p className="mt-1 text-[12px] leading-relaxed text-[var(--muted)]">
+                          Без OpenCode TokenHub работать не сможет — именно OpenCode отправляет запросы
+                          к моделям. Если его ещё нет на компьютере, скачайте и установите.
+                        </p>
+                        {opencode && (
+                          <p
+                            className={
+                              'mt-2 flex items-center gap-1.5 text-[12px] ' +
+                              (installed ? 'text-[var(--ok)]' : 'text-[var(--warn)]')
+                            }
+                          >
+                            <span
+                              className={'led size-1.5 rounded-full ' + (installed ? 'bg-[var(--ok)]' : 'bg-[var(--warn)]')}
+                              aria-hidden
+                            />
+                            {installed
+                              ? 'OpenCode уже установлен на этом компьютере'
+                              : 'OpenCode пока не найден — установите его до последнего шага'}
+                          </p>
+                        )}
+                      </div>
+                      <Button variant="outline" size="sm" onClick={openDownload} className="shrink-0">
+                        <Download className="mr-2 size-4" strokeWidth={1.5} />
+                        Скачать OpenCode
+                      </Button>
+                    </div>
+                  </div>
+
+                  <p className="mt-4 text-xs text-[var(--muted)]">
+                    Дальше — четыре коротких шага: OpenCode, ключи, локальный пул и проверка. Это
+                    займёт меньше минуты.
+                  </p>
                 </div>
               )}
 
               {step === 1 && (
                 <div>
+                  <h1 className="text-[20px] font-semibold tracking-[-0.02em]">Установите OpenCode</h1>
+                  <p className="mt-2 text-[13px] leading-relaxed text-[var(--text-2)]">
+                    OpenCode — это приложение, в котором вы общаетесь с ассистентом. TokenHub не заменяет
+                    его, а подключает к нему пул ключей: без OpenCode запросы отправлять некуда.
+                  </p>
+                  <ol className="mt-4 space-y-2 text-[13px] text-[var(--text-2)]">
+                    {[
+                      'Скачайте OpenCode с opencode.ai/desktop и установите его.',
+                      'Вернитесь сюда и нажмите «Проверить снова».',
+                      'На последнем шаге TokenHub сам пропишет конфиг и запустит OpenCode.',
+                    ].map((text, index) => (
+                      <li key={text} className="flex gap-3">
+                        <span className="mono mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md border border-[var(--border)] bg-[var(--bg-subtle)] text-[11px] text-[var(--text-2)]">
+                          {index + 1}
+                        </span>
+                        <span>{text}</span>
+                      </li>
+                    ))}
+                  </ol>
+
+                  <div className="mt-5 flex items-center justify-between gap-4 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] p-4">
+                    <div>
+                      <p className="text-xs text-[var(--muted)]">OpenCode на этом компьютере</p>
+                      <p className="mt-1 flex items-center gap-2 text-[13px] font-medium">
+                        <span
+                          className={
+                            'led size-1.5 rounded-full ' +
+                            (opencode === null
+                              ? 'bg-[var(--muted)]'
+                              : installed
+                                ? opencode.running
+                                  ? 'bg-[var(--ok)]'
+                                  : 'bg-[var(--accent)]'
+                                : 'bg-[var(--danger)]')
+                          }
+                          aria-hidden
+                        />
+                        {opencode === null
+                          ? 'Проверяем…'
+                          : installed
+                            ? opencode.running
+                              ? 'Найден и запущен'
+                              : 'Найден, пока не запущен'
+                            : 'Не найден'}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                      <Button variant="outline" onClick={handleRecheck} loading={busy === 'recheck'} disabled={busy !== null}>
+                        <RefreshCw className="mr-2 size-4" strokeWidth={1.5} />
+                        Проверить снова
+                      </Button>
+                      <Button variant={missing ? 'default' : 'outline'} onClick={openDownload}>
+                        <Download className="mr-2 size-4" strokeWidth={1.5} />
+                        Скачать OpenCode
+                      </Button>
+                    </div>
+                  </div>
+
+                  {missing && (
+                    <p className="mt-3 text-xs leading-relaxed text-[var(--muted)]">
+                      Можно продолжить настройку и установить OpenCode позже — тогда просто вернитесь
+                      сюда или в раздел «Запуск OpenCode».
+                    </p>
+                  )}
+                  {installed && (
+                    <p className="mt-3 flex items-center gap-2 text-[13px] text-[var(--ok)]">
+                      <CheckCircle2 className="size-4" strokeWidth={1.5} />
+                      OpenCode установлен — можно переходить к ключам
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {step === 2 && (
+                <div>
                   <h1 className="text-[20px] font-semibold tracking-[-0.02em]">Ключи провайдера</h1>
                   <p className="mt-2 text-[13px] leading-relaxed text-[var(--text-2)]">
-                    Вставьте ключ доступа — метка нужна только чтобы различать ключи в пуле.
+                    Ключи — это доступы к моделям (например, от Token Harbor). Один ключ быстро
+                    упирается в лимит, поэтому TokenHub хранит несколько и переключает их сам.
+                  </p>
+                  <p className="mt-2 text-[12px] leading-relaxed text-[var(--muted)]">
+                    Если панель уже передала ключи, они появятся здесь автоматически — можно сразу
+                    нажать «Далее». Свои ключи добавьте вручную: метка нужна только чтобы различать их
+                    в пуле. Ключи хранятся только на этом компьютере в зашифрованном виде.
+                  </p>
+                  <p className="mt-3 text-[13px] text-[var(--text-2)]">
                     Уже добавлено: <span className="font-medium text-[var(--text)]">{keys.length}</span>
                     {keys.length > 0 && (
                       <span className="text-[var(--muted)]"> · доступны: {available}</span>
@@ -306,16 +512,33 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
                       )}
                     </div>
                   )}
+                  {keys.length === 0 && (
+                    <p className="mt-4 text-xs leading-relaxed text-[var(--muted)]">
+                      Без ключа пул не сможет работать. Добавьте хотя бы один ключ или закройте
+                      настройку и добавьте его позже в разделе «Резервные ключи».
+                    </p>
+                  )}
                 </div>
               )}
 
-              {step === 2 && (
+              {step === 3 && (
                 <div>
                   <h1 className="text-[20px] font-semibold tracking-[-0.02em]">Локальный пул</h1>
                   <p className="mt-2 text-[13px] leading-relaxed text-[var(--text-2)]">
-                    Когда пул включён, OpenCode отправляет запросы в TokenHub, а TokenHub сам выбирает
-                    рабочий ключ. Если один ключ недоступен, запрос уходит на следующий.
+                    Когда пул включён, OpenCode отправляет запросы в TokenHub, а TokenHub выбирает
+                    рабочий ключ. Если ключ упёрся в лимит или не отвечает, запрос незаметно уходит на
+                    следующий — диалог не прерывается.
                   </p>
+                  <div className="mt-4 flex flex-wrap items-center gap-2 text-[12px] text-[var(--text-2)]">
+                    {['OpenCode', 'TokenHub', 'Ваши ключи'].map((item, index) => (
+                      <span key={item} className="flex items-center gap-2">
+                        <span className="rounded-md border border-[var(--border)] bg-[var(--bg-subtle)] px-2.5 py-1.5 font-medium">
+                          {item}
+                        </span>
+                        {index < 2 && <ArrowRight className="size-3.5 text-[var(--muted)]" strokeWidth={1.5} />}
+                      </span>
+                    ))}
+                  </div>
                   <div className="mt-5 flex items-center justify-between gap-4 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] p-4">
                     <div>
                       <p className="text-[13px] font-medium">Использовать локальный пул</p>
@@ -340,36 +563,79 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
                 </div>
               )}
 
-              {step === 3 && (
+              {step === 4 && (
                 <div>
                   <h1 className="text-[20px] font-semibold tracking-[-0.02em]">Проверка OpenCode</h1>
                   <p className="mt-2 text-[13px] leading-relaxed text-[var(--text-2)]">
-                    Запишем провайдера в <span className="mono text-[var(--text-2)]">opencode.json</span> и
-                    убедимся, что OpenCode готов принимать запросы через TokenHub.
+                    Остался последний шаг: TokenHub пропишет адрес пула в{' '}
+                    <span className="mono text-[var(--text-2)]">opencode.json</span> и поможет запустить
+                    OpenCode. Старый конфиг он сохранит в резервной копии, а ваши остальные настройки не
+                    тронет.
                   </p>
                   <div className="mt-5 grid gap-3 sm:grid-cols-2">
                     <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] p-4">
                       <p className="text-xs text-[var(--muted)]">Конфигурация</p>
                       <p className="mt-1 text-[13px] font-medium">
-                        {configPath || opencode?.configPath ? 'opencode.json найден' : 'Файл ещё не записан'}
+                        {configPath
+                          ? 'opencode.json записан'
+                          : opencode?.configExists
+                            ? 'opencode.json найден'
+                            : 'Файл ещё не записан'}
                       </p>
                     </div>
                     <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] p-4">
                       <p className="text-xs text-[var(--muted)]">OpenCode</p>
                       <p className="mt-1 flex items-center gap-2 text-[13px] font-medium">
                         <span
-                          className={'led size-1.5 rounded-full ' + (opencode?.running ? 'bg-[var(--ok)]' : 'bg-[var(--warn)]')}
+                          className={
+                            'led size-1.5 rounded-full ' +
+                            (opencode === null
+                              ? 'bg-[var(--muted)]'
+                              : !installed
+                                ? 'bg-[var(--danger)]'
+                                : opencode.running
+                                  ? 'bg-[var(--ok)]'
+                                  : 'bg-[var(--warn)]')
+                          }
                           aria-hidden
                         />
-                        {opencode ? (opencode.running ? 'Запущен' : 'Не запущен') : 'Проверяем…'}
+                        {opencode === null
+                          ? 'Проверяем…'
+                          : !installed
+                            ? 'Не найден'
+                            : opencode.running
+                              ? 'Запущен'
+                              : 'Установлен, не запущен'}
                       </p>
                     </div>
                   </div>
+                  {missing && (
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--danger-bd)] bg-[var(--danger-bg)] p-3">
+                      <p className="text-[12px] leading-relaxed text-[var(--danger)]">
+                        OpenCode не найден — без него TokenHub не сможет отправлять запросы. Установите
+                        его и нажмите «Проверить снова».
+                      </p>
+                      <div className="flex shrink-0 gap-2">
+                        <Button variant="outline" size="sm" onClick={handleRecheck} loading={busy === 'recheck'}>
+                          Проверить снова
+                        </Button>
+                        <Button size="sm" onClick={openDownload}>
+                          <Download className="mr-1.5 size-4" strokeWidth={1.5} />
+                          Скачать
+                        </Button>
+                      </div>
+                    </div>
+                  )}
                   <div className="mt-4 flex flex-wrap gap-2">
-                    <Button onClick={handleApply} loading={busy === 'apply'}>
+                    <Button onClick={handleApply} loading={busy === 'apply'} disabled={busy !== null}>
                       Записать конфиг OpenCode
                     </Button>
-                    <Button variant="outline" onClick={() => openOpenCode().catch(() => undefined)}>
+                    <Button
+                      variant="outline"
+                      onClick={handleOpen}
+                      loading={busy === 'open'}
+                      disabled={!installed || busy !== null}
+                    >
                       <Play className="mr-2 size-4" strokeWidth={1.5} />
                       Открыть OpenCode
                     </Button>
@@ -382,10 +648,16 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
                           )
                         }
                       >
+                        <ExternalLink className="mr-2 size-4" strokeWidth={1.5} />
                         Открыть бота
                       </Button>
                     )}
                   </div>
+                  {!missing && opencode?.configExists && !configPath && (
+                    <p className="mt-3 text-xs text-[var(--muted)]">
+                      Нажмите «Записать конфиг OpenCode», чтобы добавить в него провайдера TokenHub.
+                    </p>
+                  )}
                 </div>
               )}
             </motion.div>
@@ -399,7 +671,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
             disabled={busy !== null}
             className="text-xs text-[var(--muted)] transition-colors hover:text-[var(--text)] disabled:opacity-50"
           >
-            Пропустить и перейти в приложение
+            {replay ? 'Закрыть' : 'Пропустить и перейти в приложение'}
           </button>
           <div className="flex items-center gap-2">
             {step > 0 && (
@@ -407,8 +679,8 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
                 Назад
               </Button>
             )}
-            {step < 3 ? (
-              <Button onClick={() => setStep((value) => value + 1)} disabled={step === 1 && keys.length === 0}>
+            {step < lastStep ? (
+              <Button onClick={() => setStep((value) => value + 1)} disabled={!replay && step === 2 && keys.length === 0}>
                 Далее
                 <ArrowRight className="ml-2 size-4" strokeWidth={1.5} />
               </Button>

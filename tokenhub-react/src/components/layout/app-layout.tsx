@@ -44,9 +44,10 @@ interface AppLayoutProps {
   children: React.ReactNode;
   currentView: string;
   onNavigate: (id: string) => void;
+  onOpenTour: () => void;
 }
 
-export function AppLayout({ children, currentView, onNavigate }: AppLayoutProps) {
+export function AppLayout({ children, currentView, onNavigate, onOpenTour }: AppLayoutProps) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
@@ -86,6 +87,7 @@ export function AppLayout({ children, currentView, onNavigate }: AppLayoutProps)
             onNavigate(id);
             setMobileMenuOpen(false);
           }}
+          onOpenTour={onOpenTour}
           collapsed={sidebarCollapsed}
         />
       )}
