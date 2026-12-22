@@ -116,6 +116,7 @@ export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, title, 
   const proxyState = useProxyStatus();
   const channel: 'stable' | 'preview' = settingsState.data?.updateChannel === 'preview' ? 'preview' : 'stable';
   const checkingRef = useRef(false);
+  const lastCheckRef = useRef(0);
 
   // No panel means no account: say so instead of showing the app name as a user name.
   const label = panelState.data?.label?.trim() || 'Не подключено';
@@ -124,6 +125,7 @@ export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, title, 
   const runCheck = useCallback(async (silent: boolean) => {
     if (!isTauri() || checkingRef.current) return;
     checkingRef.current = true;
+    lastCheckRef.current = Date.now();
     if (!silent) setCheckingUpdate(true);
     try {
       const result = await checkUpdates();
@@ -136,15 +138,30 @@ export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, title, 
     }
   }, [addToast]);
 
-  // Background update check: once shortly after opening the app, then every six hours.
+  // Background update check: shortly after opening the app, every few minutes while it stays
+  // open, and when the window regains focus. Releases can land at any time, so a check only
+  // at startup plus a six-hour timer left the update badge hidden until a restart.
   // Re-runs when the user switches the channel (stable / preview).
   useEffect(() => {
     if (!isTauri()) return;
+    const checkIfIdle = () => {
+      if (Date.now() - lastCheckRef.current < 60_000) return;
+      void runCheck(true);
+    };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') checkIfIdle();
+    };
     const first = window.setTimeout(() => void runCheck(true), 8000);
-    const timer = window.setInterval(() => void runCheck(true), 6 * 60 * 60 * 1000);
+    const timer = window.setInterval(() => void runCheck(true), 5 * 60 * 1000);
+    window.addEventListener('focus', checkIfIdle);
+    window.addEventListener('online', checkIfIdle);
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       window.clearTimeout(first);
       window.clearInterval(timer);
+      window.removeEventListener('focus', checkIfIdle);
+      window.removeEventListener('online', checkIfIdle);
+      document.removeEventListener('visibilitychange', onVisible);
     };
   }, [runCheck, channel]);
 
