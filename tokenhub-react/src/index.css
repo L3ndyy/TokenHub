@@ -493,78 +493,128 @@ a:hover { text-decoration: underline; }
   80% { transform: translateX(3px); }
 }
 
-/* Home backdrop: dot/line layers and drifting specks that follow the cursor with parallax.
-   Only transform animates; the static patterns are painted once. */
+/* Home backdrop: slow aurora light, drifting ribbons and a sparse starfield with cursor parallax. */
 .home-backdrop {
-  --px: 0;
-  --py: 0;
+  --aurora-a: color-mix(in srgb, var(--accent) 30%, transparent);
+  --aurora-b: color-mix(in srgb, var(--ok) 20%, transparent);
+  --aurora-c: color-mix(in srgb, var(--info) 17%, transparent);
+  --ribbon-a: color-mix(in srgb, var(--accent) 15%, transparent);
+  --ribbon-b: color-mix(in srgb, var(--ok) 10%, transparent);
+  --star-text: color-mix(in srgb, var(--text) 55%, transparent);
+  --star-accent: color-mix(in srgb, var(--accent) 70%, transparent);
+  --star-ok: color-mix(in srgb, var(--ok) 65%, transparent);
+}
+[data-theme="light"] .home-backdrop {
+  --aurora-a: color-mix(in srgb, var(--accent) 15%, transparent);
+  --aurora-b: color-mix(in srgb, var(--ok) 11%, transparent);
+  --aurora-c: color-mix(in srgb, var(--info) 10%, transparent);
+  --ribbon-a: color-mix(in srgb, var(--accent) 9%, transparent);
+  --ribbon-b: color-mix(in srgb, var(--ok) 7%, transparent);
+  --star-text: color-mix(in srgb, var(--text) 32%, transparent);
+  --star-accent: color-mix(in srgb, var(--accent) 38%, transparent);
+  --star-ok: color-mix(in srgb, var(--ok) 38%, transparent);
 }
 .home-backdrop-layer {
   position: absolute;
-  inset: -64px;
+  inset: 0;
   will-change: transform;
-  transition: transform 650ms var(--ease-out);
-  transform: translate3d(
-    calc(var(--px) * var(--depth, 14px)),
-    calc(var(--py) * var(--depth, 14px)),
-    0
+}
+.home-aurora {
+  position: absolute;
+  border-radius: 9999px;
+  will-change: transform;
+  animation: auroraDriftA 32s ease-in-out infinite alternate;
+}
+.home-aurora-1 {
+  left: -14%;
+  top: -22%;
+  width: clamp(520px, 64vw, 920px);
+  aspect-ratio: 1;
+  background: radial-gradient(circle, var(--aurora-a) 0%, transparent 66%);
+  animation-duration: 34s;
+}
+.home-aurora-2 {
+  right: -12%;
+  bottom: -26%;
+  width: clamp(480px, 58vw, 840px);
+  aspect-ratio: 1;
+  background: radial-gradient(circle, var(--aurora-b) 0%, transparent 66%);
+  animation-name: auroraDriftB;
+  animation-duration: 40s;
+}
+.home-aurora-3 {
+  left: 34%;
+  top: 2%;
+  width: clamp(420px, 46vw, 700px);
+  aspect-ratio: 1;
+  background: radial-gradient(circle, var(--aurora-c) 0%, transparent 68%);
+  animation-duration: 28s;
+  animation-delay: -9s;
+}
+@keyframes auroraDriftA {
+  from { transform: translate3d(-4%, -3%, 0) scale(1) rotate(0deg); }
+  to { transform: translate3d(5%, 4%, 0) scale(1.14) rotate(14deg); }
+}
+@keyframes auroraDriftB {
+  from { transform: translate3d(3%, 4%, 0) scale(1.08) rotate(0deg); }
+  to { transform: translate3d(-5%, -4%, 0) scale(0.94) rotate(-12deg); }
+}
+.home-ribbon {
+  position: absolute;
+  left: -30%;
+  width: 160%;
+  height: 240px;
+  background: linear-gradient(180deg, transparent 0%, var(--ribbon-a) 40%, var(--ribbon-b) 60%, transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 24%, #000 76%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 24%, #000 76%, transparent);
+  will-change: transform;
+  animation: ribbonDriftA 30s ease-in-out infinite alternate;
+}
+.home-ribbon-1 {
+  top: 12%;
+}
+.home-ribbon-2 {
+  top: 56%;
+  opacity: 0.75;
+  animation-name: ribbonDriftB;
+  animation-duration: 36s;
+}
+@keyframes ribbonDriftA {
+  from { transform: translate3d(-3%, -4%, 0) rotate(-17deg); }
+  to { transform: translate3d(4%, 5%, 0) rotate(-11deg); }
+}
+@keyframes ribbonDriftB {
+  from { transform: translate3d(3%, 4%, 0) rotate(14deg); }
+  to { transform: translate3d(-4%, -5%, 0) rotate(8deg); }
+}
+.home-star {
+  position: absolute;
+  display: block;
+  border-radius: 9999px;
+  opacity: 0.2;
+  will-change: opacity;
+  animation: starTwinkle 5s ease-in-out infinite alternate;
+}
+.home-star-text { background: var(--star-text); }
+.home-star-accent { background: var(--star-accent); }
+.home-star-ok { background: var(--star-ok); }
+@keyframes starTwinkle {
+  from { opacity: 0.1; }
+  to { opacity: 0.72; }
+}
+.home-backdrop-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse 92% 82% at 50% 46%,
+    transparent 30%,
+    color-mix(in srgb, var(--bg) 74%, transparent) 100%
   );
 }
-.home-backdrop-grid {
-  --depth: 10px;
-  background-image:
-    linear-gradient(to right, color-mix(in srgb, var(--text) 7%, transparent) 1px, transparent 1px),
-    linear-gradient(to bottom, color-mix(in srgb, var(--text) 7%, transparent) 1px, transparent 1px);
-  background-size: 72px 72px;
-  -webkit-mask-image: radial-gradient(ellipse 72% 68% at 50% 46%, #000 8%, transparent 78%);
-  mask-image: radial-gradient(ellipse 72% 68% at 50% 46%, #000 8%, transparent 78%);
-  opacity: 0.85;
-}
-.home-backdrop-dots {
-  --depth: 20px;
-  background-image: radial-gradient(circle, color-mix(in srgb, var(--text) 22%, transparent) 1.1px, transparent 1.6px);
-  background-size: 32px 32px;
-  background-position: 16px 16px;
-  -webkit-mask-image: radial-gradient(ellipse 62% 60% at 50% 46%, #000 5%, transparent 72%);
-  mask-image: radial-gradient(ellipse 62% 60% at 50% 46%, #000 5%, transparent 72%);
-  opacity: 0.55;
-}
-.home-backdrop-spot {
-  position: absolute;
-  left: 50%;
-  top: 46%;
-  width: min(78vw, 760px);
-  aspect-ratio: 1;
-  border-radius: 9999px;
-  background: radial-gradient(circle, color-mix(in srgb, var(--accent) 9%, transparent) 0%, transparent 64%);
-  will-change: transform;
-  transition: transform 750ms var(--ease-out);
-  transform: translate(-50%, -50%) translate3d(calc(var(--px) * 38px), calc(var(--py) * 38px), 0);
-}
-.home-backdrop-speck {
-  position: absolute;
-  display: block;
-  will-change: transform;
-  transition: transform 700ms var(--ease-out);
-  transform: translate3d(calc(var(--px) * var(--depth, 24px)), calc(var(--py) * var(--depth, 24px)), 0);
-}
-.home-backdrop-speck-dot {
-  display: block;
-  border-radius: 9999px;
-  animation-name: speckFloat;
-  animation-timing-function: ease-in-out;
-  animation-iteration-count: infinite;
-  animation-direction: alternate;
-}
-@keyframes speckFloat {
-  from { transform: translate3d(0, 0, 0); }
-  to { transform: translate3d(7px, -11px, 0); }
-}
 @media (prefers-reduced-motion: reduce) {
-  .home-backdrop-layer,
-  .home-backdrop-spot,
-  .home-backdrop-speck { transition: none; }
-  .home-backdrop-speck-dot { animation: none; }
+  .home-aurora,
+  .home-ribbon,
+  .home-star { animation: none; }
 }
 
 /* Compact mode: tighter vertical rhythm and denser cards, same materials. */
