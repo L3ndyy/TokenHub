@@ -1,11 +1,10 @@
 'use client';
 
 import { AnimatePresence, motion } from 'framer-motion';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { clsx } from 'clsx';
 import {
   AlertTriangle,
-  Bell,
   CheckCircle2,
   ChevronDown,
   Download,
@@ -91,18 +90,6 @@ function menuKeys(event: React.KeyboardEvent<HTMLElement>) {
   items[next].focus();
 }
 
-const READ_KEY = 'tokenhub:read-messages';
-
-function loadReadIds(): Set<string> {
-  try {
-    const raw = localStorage.getItem(READ_KEY);
-    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
-    return new Set(Array.isArray(parsed) ? parsed.map(String) : []);
-  } catch {
-    return new Set();
-  }
-}
-
 interface HeaderProps {
   onMenuClick: () => void;
   onToggleSidebar: () => void;
@@ -117,14 +104,12 @@ export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, title, 
   const { theme, setTheme, resolvedTheme } = useTheme();
   const { addToast } = useToast();
   const { confirm: logoutConfirm, dialog: confirmDialog } = useConfirm();
-  const [openMenu, setOpenMenu] = useState<'theme' | 'profile' | 'messages' | 'update' | null>(null);
+  const [openMenu, setOpenMenu] = useState<'theme' | 'profile' | 'update' | null>(null);
   const [info, setInfo] = useState<UpdateInfo | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updating, setUpdating] = useState(false);
   const [progress, setProgress] = useState<UpdateProgress | null>(null);
   const [installScreen, setInstallScreen] = useState(false);
-  const [notifyFilter, setNotifyFilter] = useState<'all' | 'errors'>('all');
-  const [readIds, setReadIds] = useState<Set<string>>(loadReadIds);
   const [retryingPort, setRetryingPort] = useState(false);
   const panelState = usePanel();
   const settingsState = useSettings();
@@ -134,34 +119,7 @@ export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, title, 
 
   // No panel means no account: say so instead of showing the app name as a user name.
   const label = panelState.data?.label?.trim() || 'Не подключено';
-  const messages = useMemo(() => panelState.data?.messages ?? [], [panelState.data?.messages]);
-  const unreadCount = messages.filter((message) => !readIds.has(message.id)).length;
-  const visibleMessages = messages.filter((message) =>
-    notifyFilter === 'all' ? true : ['error', 'warning', 'critical'].includes((message.severity || '').toLowerCase())
-  );
   const portBusy = !!proxyState.data?.portBusy;
-
-  const persistRead = (next: Set<string>) => {
-    setReadIds(next);
-    try {
-      localStorage.setItem(READ_KEY, JSON.stringify([...next]));
-    } catch {
-      /* localStorage may be unavailable */
-    }
-  };
-
-  const markRead = (id: string) => {
-    if (!id || readIds.has(id)) return;
-    const next = new Set(readIds);
-    next.add(id);
-    persistRead(next);
-  };
-
-  const markAllRead = () => {
-    const next = new Set(readIds);
-    messages.forEach((message) => next.add(message.id));
-    persistRead(next);
-  };
 
   const runCheck = useCallback(async (silent: boolean) => {
     if (!isTauri() || checkingRef.current) return;
@@ -397,7 +355,7 @@ export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, title, 
                     onKeyDown={menuKeys}
                     role="dialog"
                     aria-label="Что нового"
-                    className="absolute right-0 top-full mt-2 w-[360px] max-w-[calc(100vw-24px)] plate rounded-xl p-4 z-50"
+                    className="absolute left-0 top-full mt-2 w-[360px] max-w-[calc(100vw-24px)] plate rounded-xl p-4 z-50"
                     transition={{ duration: 0.15, ease: [0.23, 1, 0.32, 1] }}
                   >
                     <div className="flex items-start justify-between gap-3">
@@ -550,113 +508,6 @@ export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, title, 
             </AnimatePresence>
           </div>
 
-          <div className="relative">
-            <Tooltip label={unreadCount > 0 ? `Уведомления: ${unreadCount} новых` : 'Уведомления'}>
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setOpenMenu(openMenu === 'messages' ? null : 'messages');
-                }}
-                className={clsx(
-                  'relative p-2 rounded-lg text-[var(--text-2)] hover:bg-[var(--card-hover)] hover:text-[var(--text)]',
-                  'transition-colors duration-150 btn-active'
-                )}
-                aria-label={unreadCount > 0 ? `Уведомления: ${unreadCount} новых` : 'Уведомления'}
-                aria-haspopup="dialog"
-                aria-expanded={openMenu === 'messages'}
-              >
-                <Bell className="size-[18px]" strokeWidth={1.5} />
-                {unreadCount > 0 && (
-                  <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--accent)] text-[10px] font-medium px-1 text-white">
-                    {unreadCount > 9 ? '9+' : unreadCount}
-                  </span>
-                )}
-              </button>
-            </Tooltip>
-            <AnimatePresence>
-              {openMenu === 'messages' && (
-                <motion.div
-                  key="messages-menu"
-                  role="dialog"
-                  aria-label="Уведомления"
-                  initial={{ opacity: 0, scale: 0.95, y: 4 }}
-                  animate={{ opacity: 1, scale: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.95, y: 4 }}
-                  onClick={(e) => e.stopPropagation()}
-                  className="absolute right-0 top-full mt-2 w-80 plate rounded-lg py-2 z-50 max-h-96 overflow-y-auto"
-                  transition={{ duration: 0.15, ease: [0.23, 1, 0.32, 1] }}
-                >
-                  <div className="flex items-center justify-between gap-2 px-3 pb-2">
-                    <p className="text-xs font-medium text-[var(--muted)]">Уведомления</p>
-                    {unreadCount > 0 && (
-                      <button
-                        type="button"
-                        onClick={markAllRead}
-                        className="text-[11px] text-[var(--accent)] transition-opacity hover:opacity-80"
-                      >
-                        Прочитать все
-                      </button>
-                    )}
-                  </div>
-                  <div className="flex gap-1 px-3 pb-2">
-                    {(['all', 'errors'] as const).map((value) => (
-                      <button
-                        key={value}
-                        type="button"
-                        onClick={() => setNotifyFilter(value)}
-                        aria-pressed={notifyFilter === value}
-                        className={cn(
-                          'rounded-md px-2 py-1 text-[11px] transition-colors',
-                          notifyFilter === value
-                            ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                            : 'text-[var(--muted)] hover:bg-[var(--card-hover)] hover:text-[var(--text-2)]'
-                        )}
-                      >
-                        {value === 'all' ? 'Все' : 'Ошибки'}
-                      </button>
-                    ))}
-                  </div>
-                  {visibleMessages.length === 0 && (
-                    <p className="px-3 py-4 text-sm text-[var(--muted)]">
-                      {panelState.loading
-                        ? 'Загрузка…'
-                        : messages.length === 0
-                          ? 'Сообщений нет'
-                          : 'Ошибок и предупреждений нет'}
-                    </p>
-                  )}
-                  {visibleMessages.map((message) => {
-                    const unread = !readIds.has(message.id);
-                    const severity = (message.severity || 'info').toLowerCase();
-                    const isProblem = ['error', 'warning', 'critical'].includes(severity);
-                    return (
-                      <button
-                        key={message.id}
-                        type="button"
-                        onClick={() => markRead(message.id)}
-                        className="flex w-full items-start gap-2 px-3 py-2 text-left transition-colors hover:bg-[var(--card-hover)]"
-                      >
-                        <span
-                          className={cn(
-                            'mt-1.5 led size-1.5 shrink-0 rounded-full',
-                            unread ? (isProblem ? 'bg-[var(--danger)]' : 'bg-[var(--accent)]') : 'bg-transparent'
-                          )}
-                          aria-hidden
-                        />
-                        <span className="min-w-0">
-                          <span className={cn('block text-sm', unread ? 'font-medium text-[var(--text)]' : 'text-[var(--text-2)]')}>
-                            {message.title}
-                          </span>
-                          <span className="mt-0.5 block text-xs text-[var(--muted)]">{message.body}</span>
-                        </span>
-                      </button>
-                    );
-                  })}
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-
           <div className="w-px h-6 bg-[var(--border)] mx-1" />
 
           <div className="relative">
@@ -665,21 +516,21 @@ export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, title, 
                 e.stopPropagation();
                 setOpenMenu(openMenu === 'profile' ? null : 'profile');
               }}
-              className="flex items-center gap-2 p-1.5 rounded-lg hover:bg-[var(--card-hover)] transition-colors"
+              className="flex items-center gap-1.5 px-1.5 py-1 rounded-lg hover:bg-[var(--card-hover)] transition-colors"
               aria-label={`Профиль: ${label}`}
               aria-haspopup="menu"
               aria-expanded={openMenu === 'profile'}
             >
-              <div className="w-8 h-8 rounded-full bg-[var(--accent)] flex items-center justify-center">
-                <span className="text-white font-semibold text-sm">{oneLetter(label)}</span>
+              <div className="w-6 h-6 shrink-0 rounded-full bg-[var(--accent)] flex items-center justify-center">
+                <span className="text-white font-semibold text-[11px]">{oneLetter(label)}</span>
               </div>
-              <div className="hidden md:block text-left">
-                <p className="text-sm font-medium">{label}</p>
-                <p className="text-xs text-[var(--muted)]">
+              <div className="hidden md:block min-w-0 max-w-[150px] text-left leading-tight">
+                <p className="truncate text-xs font-medium">{label}</p>
+                <p className="truncate text-[10px] text-[var(--muted)]">
                   {panelState.data?.label ? 'Панель подключена' : 'Аккаунт не активирован'}
                 </p>
               </div>
-              <ChevronDown className="size-4 text-[var(--muted)]" />
+              <ChevronDown className="size-3.5 shrink-0 text-[var(--muted)]" />
             </button>
             <AnimatePresence>
               {openMenu === 'profile' && (

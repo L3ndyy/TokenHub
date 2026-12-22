@@ -38,16 +38,6 @@ type UpdateState =
   | { kind: 'installing'; latest: string }
   | { kind: 'error'; message: string };
 
-/** One letter for the avatar: «Никита — домашний ПК» → «Н» (punctuation is skipped). */
-function initialsOf(label: string): string {
-  const firstLetter = (label || '')
-    .split(/\s+/)
-    .map((part) => part.replace(/[^\p{L}\p{N}]/gu, ''))
-    .find((part) => part.length > 0);
-  if (!firstLetter) return 'Т';
-  return firstLetter.charAt(0).toUpperCase();
-}
-
 function dateLabel(value: string | null): string | null {
   if (!value) return null;
   const date = new Date(value);
@@ -217,28 +207,17 @@ export function ProfileView() {
 
       {/* Profile Hero */}
       <Card>
-        <div className="flex items-start gap-6">
-          <div className="relative shrink-0">
-            <div className="flex size-20 items-center justify-center rounded-full bg-[var(--accent)]">
-              <span className="text-3xl font-medium text-white">{initialsOf(label)}</span>
-            </div>
-            <span
-              className={cn('led absolute -bottom-1 -right-1 size-3 rounded-full border-2 border-[var(--card)]', active ? 'bg-[var(--ok)]' : 'bg-[var(--warn)]')}
-              aria-hidden
-            />
+        <div>
+          <div className="mb-2 flex items-center gap-3">
+            <h2 className="text-[22px] font-semibold">{label}</h2>
+            {active && (
+              <span className="inline-flex items-center gap-2 text-xs text-[var(--text-2)]">
+                <span className="led size-1.5 rounded-full bg-[var(--ok)]" aria-hidden />
+                активен
+              </span>
+            )}
           </div>
-          <div className="flex-1 pt-1">
-            <div className="mb-2 flex items-center gap-3">
-              <h2 className="text-[22px] font-semibold">{label}</h2>
-              {active && (
-                <span className="inline-flex items-center gap-2 text-xs text-[var(--text-2)]">
-                  <span className="led size-1.5 rounded-full bg-[var(--ok)]" aria-hidden />
-                  активен
-                </span>
-              )}
-            </div>
-            <p className="text-[13px] text-[var(--muted)]">{sinceText ? `с ${sinceText}` : 'дата активации неизвестна'}</p>
-          </div>
+          <p className="text-[13px] text-[var(--muted)]">{sinceText ? `с ${sinceText}` : 'дата активации неизвестна'}</p>
         </div>
 
         <div className="mt-6 space-y-4">
