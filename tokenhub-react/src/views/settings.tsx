@@ -29,7 +29,23 @@ import {
   Database,
   Zap,
   CircleHelp,
+  Check,
+  ChevronRight,
+  Monitor,
+  Moon,
+  Sun,
+  Palette,
+  Droplet,
+  SlidersHorizontal,
+  MoreHorizontal,
+  PanelLeft,
+  Minimize2,
+  Power,
+  Sparkles,
+  Activity,
+  Settings,
 } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { useToast } from '@/components/ui/toaster';
 import { RowsSkeleton } from '@/components/ui/skeleton';
 import { useTheme } from '@/components/providers/theme-provider';
@@ -76,6 +92,57 @@ const SECTIONS = [
   { id: 'memory', label: 'Память ассистента', icon: Database },
   { id: 'launch', label: 'Запуск OpenCode', icon: Zap },
 ];
+
+const THEMES = [
+  { value: 'system', label: 'Как в системе', hint: 'Следовать настройкам Windows', icon: Monitor },
+  { value: 'dark', label: 'Тёмная', hint: 'Глубокий графит', icon: Moon },
+  { value: 'light', label: 'Светлая', hint: 'Мягкий светлый фон', icon: Sun },
+] as const;
+
+function SectionTitle({ icon: Icon, title, description }: { icon: LucideIcon; title: string; description?: string }) {
+  return (
+    <div className="mb-4 flex items-start gap-3">
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-[var(--hairline)] bg-[var(--bg-subtle)] text-[var(--text-2)]">
+        <Icon className="size-[18px]" strokeWidth={1.5} />
+      </span>
+      <div className="min-w-0">
+        <h3 className="text-[13px] font-semibold text-[var(--text)]">{title}</h3>
+        {description && (
+          <p className="mt-0.5 text-[12.5px] leading-relaxed text-[var(--muted)]">{description}</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function SettingRow({
+  icon: Icon,
+  title,
+  description,
+  control,
+  muted,
+}: {
+  icon: LucideIcon;
+  title: string;
+  description: string;
+  control: React.ReactNode;
+  muted?: boolean;
+}) {
+  return (
+    <div className="flex items-center gap-4">
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-[var(--hairline)] bg-[var(--bg-subtle)] text-[var(--text-2)]">
+        <Icon className="size-[18px]" strokeWidth={1.5} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className={cn('text-[13px] font-semibold', muted ? 'text-[var(--muted)]' : 'text-[var(--text)]')}>
+          {title}
+        </p>
+        <p className="mt-0.5 text-[12.5px] leading-relaxed text-[var(--muted)]">{description}</p>
+      </div>
+      {control}
+    </div>
+  );
+}
 
 const ACCENT_COLORS = [
   { name: 'Голубой', value: '#4cc2ff', color: '#4cc2ff' },
@@ -400,12 +467,17 @@ export function SettingsView({
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-[22px] font-semibold engrave">Настройки</h1>
-          <p className="text-[13px] text-[var(--muted)]">Внешний вид и поведение</p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl plate text-[var(--accent)]">
+            <Settings className="size-5" strokeWidth={1.5} />
+          </span>
+          <div>
+            <h1 className="text-[22px] font-semibold engrave">Настройки</h1>
+            <p className="text-[13px] text-[var(--muted)]">Внешний вид и поведение</p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
           <div className="relative">
             <Search
               className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--muted)]"
@@ -459,41 +531,74 @@ export function SettingsView({
 
       {/* Section navigation: the header keeps only one settings button when the sidebar is hidden */}
       {!needle && (
-        <Card>
-          <div className="mb-4 flex items-center justify-between gap-4">
-            <h3 className="engrave text-[13px] font-medium text-[var(--text-2)]">Разделы</h3>
-            {onOpenTour && (
-              <Button variant="ghost" size="sm" onClick={onOpenTour}>
-                <CircleHelp className="mr-1.5 size-4" strokeWidth={1.5} />
-                Как работает
-              </Button>
-            )}
+        <Card className="p-5">
+          <div className="mb-4">
+            <h3 className="text-[13px] font-semibold">Разделы</h3>
+            <p className="mt-0.5 text-[12.5px] text-[var(--muted)]">Быстрый переход по приложению</p>
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             {SECTIONS.map((section) => (
               <button
                 key={section.id}
                 type="button"
                 onClick={() => onNavigate?.(section.id)}
                 className={cn(
-                  'flex items-center gap-2 rounded-lg border border-[var(--hairline)] bg-[var(--bg-subtle)] px-3 py-2 text-left text-[13px] font-medium text-[var(--text-2)]',
-                  'transition-colors duration-150 ease-out hover:bg-[var(--card-hover)] hover:text-[var(--text)] active:translate-y-px'
+                  'group flex items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] p-2.5 text-left',
+                  'transition-all duration-150 ease-out hover:border-[var(--border-strong)] hover:bg-[var(--card-hover)] active:translate-y-px'
                 )}
               >
-                <section.icon className="size-4 shrink-0" strokeWidth={1.5} />
-                <span className="truncate">{section.label}</span>
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-[var(--hairline)] bg-[var(--card)] text-[var(--text-2)] transition-colors duration-150 group-hover:text-[var(--accent)]">
+                  <section.icon className="size-[18px]" strokeWidth={1.5} />
+                </span>
+                <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-[var(--text)]">
+                  {section.label}
+                </span>
+                <ChevronRight
+                  className="size-4 shrink-0 -translate-x-1 text-[var(--muted)] opacity-0 transition-all duration-150 group-hover:translate-x-0 group-hover:opacity-100"
+                  strokeWidth={1.5}
+                />
               </button>
             ))}
+            {onOpenTour && (
+              <button
+                type="button"
+                onClick={onOpenTour}
+                className={cn(
+                  'group flex items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] p-2.5 text-left',
+                  'transition-all duration-150 ease-out hover:border-[var(--border-strong)] hover:bg-[var(--card-hover)] active:translate-y-px'
+                )}
+              >
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-[var(--hairline)] bg-[var(--card)] text-[var(--text-2)] transition-colors duration-150 group-hover:text-[var(--accent)]">
+                  <CircleHelp className="size-[18px]" strokeWidth={1.5} />
+                </span>
+                <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-[var(--text)]">
+                  Как работает
+                </span>
+                <ChevronRight
+                  className="size-4 shrink-0 -translate-x-1 text-[var(--muted)] opacity-0 transition-all duration-150 group-hover:translate-x-0 group-hover:opacity-100"
+                  strokeWidth={1.5}
+                />
+              </button>
+            )}
           </div>
         </Card>
       )}
 
       {/* Tabs */}
       <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'appearance' | 'behavior' | 'advanced')} className="w-full">
-        <TabsList className="bg-[var(--bg-subtle)] border border-[var(--border)]">
-          <TabsTrigger value="appearance">Вид</TabsTrigger>
-          <TabsTrigger value="behavior">Поведение</TabsTrigger>
-          <TabsTrigger value="advanced">Ещё</TabsTrigger>
+        <TabsList className="h-11 gap-1 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] p-1.5">
+          <TabsTrigger value="appearance" className="gap-2 rounded-lg px-4 py-2">
+            <Palette className="size-4" strokeWidth={1.5} />
+            Вид
+          </TabsTrigger>
+          <TabsTrigger value="behavior" className="gap-2 rounded-lg px-4 py-2">
+            <SlidersHorizontal className="size-4" strokeWidth={1.5} />
+            Поведение
+          </TabsTrigger>
+          <TabsTrigger value="advanced" className="gap-2 rounded-lg px-4 py-2">
+            <MoreHorizontal className="size-4" strokeWidth={1.5} />
+            Ещё
+          </TabsTrigger>
         </TabsList>
 
         {/* Appearance Tab */}
@@ -510,20 +615,42 @@ export function SettingsView({
           {/* Theme */}
           {showTheme && (
             <Card>
-              <h3 className="engrave mb-4 text-[13px] font-medium text-[var(--text-2)]">Тема</h3>
-              <RadioGroup value={theme} onValueChange={(v) => handleTheme(v as 'light' | 'dark' | 'system')} className="flex gap-6">
-                <label className="flex cursor-pointer items-center gap-2">
-                  <RadioGroupItem value="system" className="size-4 border-[var(--border)] bg-[var(--bg)] text-[var(--accent)] focus:ring-[var(--accent)]" />
-                  <span>Как в системе</span>
-                </label>
-                <label className="flex cursor-pointer items-center gap-2">
-                  <RadioGroupItem value="dark" className="size-4 border-[var(--border)] bg-[var(--bg)] text-[var(--accent)] focus:ring-[var(--accent)]" />
-                  <span>Тёмная</span>
-                </label>
-                <label className="flex cursor-pointer items-center gap-2">
-                  <RadioGroupItem value="light" className="size-4 border-[var(--border)] bg-[var(--bg)] text-[var(--accent)] focus:ring-[var(--accent)]" />
-                  <span>Светлая</span>
-                </label>
+              <SectionTitle icon={Palette} title="Тема" description="Оформление интерфейса" />
+              <RadioGroup
+                value={theme}
+                onValueChange={(v) => handleTheme(v as 'light' | 'dark' | 'system')}
+                className="grid gap-2.5 sm:grid-cols-3"
+              >
+                {THEMES.map((item) => {
+                  const selected = theme === item.value;
+                  return (
+                    <label
+                      key={item.value}
+                      className={cn(
+                        'flex cursor-pointer items-center gap-3 rounded-xl border p-3.5 transition-all duration-150 ease-out',
+                        'focus-within:ring-2 focus-within:ring-[var(--accent)]/40',
+                        selected
+                          ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                          : 'border-[var(--border)] bg-[var(--bg-subtle)] hover:border-[var(--border-strong)] hover:bg-[var(--card-hover)]'
+                      )}
+                    >
+                      <RadioGroupItem value={item.value} className="sr-only" />
+                      <span
+                        className={cn(
+                          'flex size-9 shrink-0 items-center justify-center rounded-lg transition-colors',
+                          selected ? 'bg-[var(--accent)] text-white' : 'bg-[var(--card)] text-[var(--text-2)]'
+                        )}
+                      >
+                        <item.icon className="size-[18px]" strokeWidth={1.5} />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[13px] font-medium text-[var(--text)]">{item.label}</span>
+                        <span className="mt-0.5 block text-[11.5px] text-[var(--muted)]">{item.hint}</span>
+                      </span>
+                      {selected && <Check className="size-4 shrink-0 text-[var(--accent)]" strokeWidth={2} />}
+                    </label>
+                  );
+                })}
               </RadioGroup>
             </Card>
           )}
@@ -531,64 +658,70 @@ export function SettingsView({
           {/* Accent */}
           {showAccent && (
             <Card>
-              <h3 className="engrave mb-4 text-[13px] font-medium text-[var(--text-2)]">Акцентный цвет</h3>
-              <div className="flex flex-wrap gap-3">
-                {ACCENT_COLORS.map((a) => (
-                  <Tooltip key={a.value} label={a.name}>
+              <SectionTitle icon={Droplet} title="Акцентный цвет" description="Цвет кнопок, ссылок и активных элементов" />
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+                {ACCENT_COLORS.map((a) => {
+                  const selected = accent.toLowerCase() === a.value.toLowerCase();
+                  return (
                     <button
+                      key={a.value}
                       type="button"
                       aria-label={a.name}
-                      aria-pressed={accent.toLowerCase() === a.value.toLowerCase()}
+                      aria-pressed={selected}
                       onClick={() => handleAccent(a.value)}
                       className={cn(
-                        'size-10 rounded-full border transition-colors duration-[120ms] ease-out',
-                        accent.toLowerCase() === a.value.toLowerCase()
-                          ? 'border-[var(--accent)] ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--bg)]'
-                          : 'border-[var(--border)]'
+                        'flex items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-[12.5px] transition-all duration-150 ease-out',
+                        selected
+                          ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text)]'
+                          : 'border-[var(--border)] bg-[var(--bg-subtle)] text-[var(--text-2)] hover:border-[var(--border-strong)] hover:bg-[var(--card-hover)]'
                       )}
-                      style={{ backgroundColor: a.color }}
-                    />
-                  </Tooltip>
-                ))}
+                    >
+                      <span
+                        className="size-4 shrink-0 rounded-full ring-1 ring-black/20"
+                        style={{ backgroundColor: a.color }}
+                      />
+                      <span className="min-w-0 flex-1 truncate">{a.name}</span>
+                      {selected && <Check className="size-3.5 shrink-0 text-[var(--accent)]" strokeWidth={2} />}
+                    </button>
+                  );
+                })}
               </div>
             </Card>
           )}
 
           {/* Compact mode */}
           {showCompact && (
-            <Card>
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <h3 className="engrave text-[13px] font-medium text-[var(--text-2)]">Компактный режим</h3>
-                  <p className="text-[13px] text-[var(--muted)]">
-                    Меньше отступов между блоками и внутри карточек — на экране помещается больше настроек.
-                  </p>
-                </div>
-                <Switch
-                  checked={settings.compactMode}
-                  onCheckedChange={handleCompactMode}
-                  aria-label="Компактный режим"
-                />
-              </div>
+            <Card className="p-5">
+              <SettingRow
+                icon={Minimize2}
+                title="Компактный режим"
+                description="Меньше отступов между блоками и внутри карточек — на экране помещается больше настроек."
+                control={
+                  <Switch
+                    checked={settings.compactMode}
+                    onCheckedChange={handleCompactMode}
+                    aria-label="Компактный режим"
+                  />
+                }
+              />
             </Card>
           )}
 
           {/* Sidebar */}
           {showSidebar && (
-            <Card>
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <h3 className="engrave text-[13px] font-medium text-[var(--text-2)]">Боковая панель</h3>
-                  <p className="text-[13px] text-[var(--muted)]">
-                    Показывать меню разделов слева. Если выключено, в шапке остаётся одна кнопка настроек.
-                  </p>
-                </div>
-                <Switch
-                  checked={!sidebarHidden}
-                  onCheckedChange={(value) => onSidebarHiddenChange?.(!value)}
-                  aria-label="Боковая панель"
-                />
-              </div>
+            <Card className="p-5">
+              <SettingRow
+                icon={PanelLeft}
+                title="Боковая панель"
+                description="Показывать меню разделов слева. Если выключено, в шапке остаётся одна кнопка настроек."
+                control={
+                  <Switch
+                    checked={!sidebarHidden}
+                    onCheckedChange={(value) => onSidebarHiddenChange?.(!value)}
+                    aria-label="Боковая панель"
+                  />
+                }
+              />
             </Card>
           )}
 
@@ -613,14 +746,12 @@ export function SettingsView({
 
           {/* Startup */}
           {showStartup && (
-            <Card>
-              <h3 className="engrave mb-4 text-[13px] font-medium text-[var(--text-2)]">Запуск</h3>
-              <div className="space-y-4">
-                <div className="flex items-center justify-between gap-4">
-                  <div>
-                    <p className="font-medium text-[13px]">Запускать при входе в Windows</p>
-                    <p className="text-[13px] text-[var(--muted)]">TokenHub откроется сразу после входа в систему</p>
-                  </div>
+            <Card className="space-y-4">
+              <SettingRow
+                icon={Power}
+                title="Запускать при входе в Windows"
+                description="TokenHub откроется сразу после входа в систему"
+                control={
                   <Switch
                     checked={settings.autostart}
                     onCheckedChange={(value) =>
@@ -628,45 +759,45 @@ export function SettingsView({
                     }
                     aria-label="Запускать при входе в Windows"
                   />
-                </div>
-                <div className="flex items-center justify-between gap-4">
-                  <div>
-                    <p className={cn('font-medium text-[13px]', !settings.autostart && 'text-[var(--muted)]')}>
-                      При автозапуске открывать свёрнутым в трей
-                    </p>
-                    <p className="text-[13px] text-[var(--muted)]">
-                      {settings.autostart
-                        ? 'При входе в Windows окно не появится — сразу заработает только значок у часов. При ручном запуске окно открывается как обычно'
-                        : 'Зависит от автозапуска: сначала включите «Запускать при входе в Windows»'}
-                    </p>
-                  </div>
+                }
+              />
+              <div className="border-t border-[var(--hairline)]" />
+              <SettingRow
+                icon={Minimize2}
+                title="При автозапуске открывать свёрнутым в трей"
+                description={
+                  settings.autostart
+                    ? 'При входе в Windows окно не появится — сразу заработает только значок у часов. При ручном запуске окно открывается как обычно'
+                    : 'Зависит от автозапуска: сначала включите «Запускать при входе в Windows»'
+                }
+                muted={!settings.autostart}
+                control={
                   <Switch
                     checked={settings.startMinimized}
                     onCheckedChange={(value) => patch({ StartMinimized: value })}
                     disabled={!settings.autostart}
                     aria-label="При автозапуске открывать свёрнутым в трей"
                   />
-                </div>
-              </div>
+                }
+              />
             </Card>
           )}
 
           {/* Free models only */}
           {showFree && (
-            <Card>
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <h3 className="engrave text-[13px] font-medium text-[var(--text-2)]">Только бесплатные модели</h3>
-                  <p className="text-[13px] text-[var(--muted)]">
-                    В списке останутся только DeepSeek V4.1 Flash и DeepSeek V4 — платные модели не появятся даже по ошибке.
-                  </p>
-                </div>
-                <Switch
-                  checked={settings.freeOnly}
-                  onCheckedChange={(value) => patch({ FreeOnly: value })}
-                  aria-label="Только бесплатные модели"
-                />
-              </div>
+            <Card className="p-5">
+              <SettingRow
+                icon={Sparkles}
+                title="Только бесплатные модели"
+                description="В списке останутся только DeepSeek V4.1 Flash и DeepSeek V4 — платные модели не появятся даже по ошибке."
+                control={
+                  <Switch
+                    checked={settings.freeOnly}
+                    onCheckedChange={(value) => patch({ FreeOnly: value })}
+                    aria-label="Только бесплатные модели"
+                  />
+                }
+              />
             </Card>
           )}
 
@@ -718,17 +849,17 @@ export function SettingsView({
 
           {showApplication && (
           <Card>
-            <h3 className="engrave mb-4 text-[13px] font-medium text-[var(--text-2)]">Приложение</h3>
-            <div className="space-y-3 text-[13px]">
-              <div className="flex items-center justify-between gap-4">
+            <SectionTitle icon={RefreshCw} title="Приложение" description="Версия и обновления" />
+            <div className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-subtle)] px-4 text-[13px]">
+              <div className="flex items-center justify-between gap-4 py-3">
                 <span className="text-[var(--muted)]">Приложение</span>
                 <span className="text-[var(--text-2)]">{appName}</span>
               </div>
-              <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center justify-between gap-4 border-t border-[var(--hairline)] py-3">
                 <span className="text-[var(--muted)]">Версия</span>
                 <span className="mono tabular-nums text-[var(--text-2)]">{appInfo?.version ?? '—'}</span>
               </div>
-              <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center justify-between gap-4 border-t border-[var(--hairline)] py-2.5">
                 <span className="text-[var(--muted)]">Обновления</span>
                 <Button variant="ghost" size="sm" onClick={handleCheckUpdates} disabled={update.kind === 'checking'}>
                   <RefreshCw className={cn('mr-1 size-4', update.kind === 'checking' && 'animate-spin')} strokeWidth={1.5} />
@@ -737,11 +868,11 @@ export function SettingsView({
               </div>
 
               {update.kind === 'none' && (
-                <p className="mono text-xs text-[var(--muted)]">обновлений нет</p>
+                <p className="mono border-t border-[var(--hairline)] py-3 text-xs text-[var(--muted)]">обновлений нет</p>
               )}
 
               {update.kind === 'available' && (
-                <div className="flex items-center justify-between gap-4 rounded-lg border border-[var(--hairline)] p-3">
+                <div className="flex items-center justify-between gap-4 border-t border-[var(--hairline)] py-3">
                   <div className="min-w-0">
                     <p className="mono tabular-nums text-[var(--text-2)]">доступна {update.latest}</p>
                     <p className="mt-0.5 text-xs text-[var(--muted)]">приложение закрывается, чтобы установить обновление</p>
@@ -753,11 +884,11 @@ export function SettingsView({
               )}
 
               {update.kind === 'installing' && (
-                <p className="mono text-xs text-[var(--muted)] tabular-nums">загружаю обновление {update.latest}</p>
+                <p className="mono border-t border-[var(--hairline)] py-3 text-xs text-[var(--muted)] tabular-nums">загружаю обновление {update.latest}</p>
               )}
 
               {update.kind === 'error' && (
-                <p className="text-xs text-[var(--danger)]">{update.message}</p>
+                <p className="border-t border-[var(--hairline)] py-3 text-xs text-[var(--danger)]">{update.message}</p>
               )}
             </div>
           </Card>
@@ -765,8 +896,11 @@ export function SettingsView({
 
           {showDiag && (
           <Card>
-            <h3 className="engrave mb-4 text-[13px] font-medium text-[var(--text-2)]">Диагностика</h3>
-            <p className="mb-4 text-[13px] text-[var(--muted)]">Версия, служба пула, доступность сервера подключения и последние события — чтобы понять «почему не работает» за один экран.</p>
+            <SectionTitle
+              icon={Activity}
+              title="Диагностика"
+              description="Версия, служба пула, доступность сервера подключения и последние события — чтобы понять «почему не работает» за один экран."
+            />
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" onClick={handleRefreshReport}>
                 <RefreshCw className="mr-2 size-4" strokeWidth={1.5} />
@@ -777,9 +911,9 @@ export function SettingsView({
               </Button>
             </div>
 
-            <div className="mt-6 space-y-2">
+            <div className="mt-5 space-y-1 rounded-xl border border-[var(--hairline)] bg-[var(--bg-subtle)] px-4 py-2 text-[13px]">
               {diagnostics.map((row) => (
-                <div key={row.label} className="flex items-center justify-between gap-4 text-[13px]">
+                <div key={row.label} className="flex items-center justify-between gap-4 border-t border-[var(--hairline)] py-2.5 first:border-t-0">
                   <span className="shrink-0 text-[var(--muted)]">{row.label}</span>
                   <span className="mono truncate text-[var(--text-2)] tabular-nums">{row.value}</span>
                   {row.path && (
@@ -802,8 +936,11 @@ export function SettingsView({
 
           {showFiles && (
           <Card>
-            <h3 className="engrave mb-4 text-[13px] font-medium text-[var(--text-2)]">Файлы приложения</h3>
-            <p className="mb-4 text-[13px] text-[var(--muted)]">Настройки и конфигурация OpenCode лежат в папке данных. Их можно открыть напрямую.</p>
+            <SectionTitle
+              icon={FolderOpen}
+              title="Файлы приложения"
+              description="Настройки и конфигурация OpenCode лежат в папке данных. Их можно открыть напрямую."
+            />
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" onClick={() => appInfo?.dataDir ? revealPath(appInfo.dataDir) : undefined}>
                 Папка данных
@@ -817,8 +954,11 @@ export function SettingsView({
 
           {showMaint && (
           <Card>
-            <h3 className="engrave mb-4 text-[13px] font-medium text-[var(--text-2)]">Обслуживание</h3>
-            <p className="mb-4 text-[13px] text-[var(--muted)]">Сброс обнуляет сегодняшние счётчики и историю по дням — график в профиле начнётся заново. Ключи и настройки не затрагиваются.</p>
+            <SectionTitle
+              icon={RotateCcw}
+              title="Обслуживание"
+              description="Сброс обнуляет сегодняшние счётчики и историю по дням — график в профиле начнётся заново. Ключи и настройки не затрагиваются."
+            />
             <Button variant="outline" onClick={handleResetStats}>
               Сбросить счётчики статистики
             </Button>
@@ -827,11 +967,11 @@ export function SettingsView({
 
           {showKeys && (
           <Card>
-            <h3 className="engrave mb-4 text-[13px] font-medium text-[var(--text-2)]">Ключи и отчёт</h3>
-            <p className="mb-4 text-[13px] text-[var(--muted)]">
-              Резервная копия ключей кладётся в «Документы» отдельным файлом — его можно перенести на другой компьютер.
-              Отчёт — это текстовый файл без секретов: версия, состояние пула, маски ключей, задержки и журнал.
-            </p>
+            <SectionTitle
+              icon={KeyRound}
+              title="Ключи и отчёт"
+              description="Резервная копия ключей кладётся в «Документы» отдельным файлом — его можно перенести на другой компьютер. Отчёт — это текстовый файл без секретов: версия, состояние пула, маски ключей, задержки и журнал."
+            />
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" onClick={handleExportKeys} loading={busy === 'export-keys'}>
                 <KeyRound className="mr-2 size-4" strokeWidth={1.5} />

@@ -106,6 +106,7 @@ export function AppLayout({ children, currentView, onNavigate, onOpenTour, sideb
           onToggleSidebar={() => setSidebarCollapsed(!sidebarCollapsed)}
           sidebarCollapsed={sidebarCollapsed}
           sidebarHidden={sidebarHidden}
+          currentView={currentView}
           title={viewInfo.title}
           subtitle={viewInfo.subtitle}
           onNavigate={onNavigate}

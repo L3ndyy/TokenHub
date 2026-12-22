@@ -96,13 +96,14 @@ interface HeaderProps {
   onToggleSidebar: () => void;
   sidebarCollapsed: boolean;
   sidebarHidden: boolean;
+  currentView: string;
   title: string;
   subtitle?: string;
   actions?: React.ReactNode;
   onNavigate?: (id: string) => void;
 }
 
-export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, sidebarHidden, title, subtitle, actions, onNavigate }: HeaderProps) {
+export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, sidebarHidden, currentView, title, subtitle, actions, onNavigate }: HeaderProps) {
   const { theme, setTheme, resolvedTheme } = useTheme();
   const { addToast } = useToast();
   const { confirm: logoutConfirm, dialog: confirmDialog } = useConfirm();
@@ -308,11 +309,16 @@ export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, sidebar
       >
         <div className="flex items-center gap-4" data-tauri-drag-region>
           {sidebarHidden ? (
-            <Tooltip label="Настройки">
+            <Tooltip label={currentView === 'settings' ? 'На главную' : 'Настройки'}>
               <button
-                onClick={() => onNavigate?.('settings')}
-                className="p-2 rounded-lg text-[var(--text-2)] hover:bg-[var(--card-hover)] hover:text-[var(--text)] transition-colors duration-150 press"
-                aria-label="Открыть настройки"
+                onClick={() => onNavigate?.(currentView === 'settings' ? 'home' : 'settings')}
+                className={clsx(
+                  'p-2 rounded-lg transition-colors duration-150 press',
+                  currentView === 'settings'
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)] hover:bg-[var(--accent-soft)]'
+                    : 'text-[var(--text-2)] hover:bg-[var(--card-hover)] hover:text-[var(--text)]'
+                )}
+                aria-label={currentView === 'settings' ? 'На главную' : 'Открыть настройки'}
               >
                 <Settings className="size-[18px]" strokeWidth={1.5} />
               </button>
