@@ -405,6 +405,94 @@ a:hover { text-decoration: underline; }
   to { transform: translateX(220%); }
 }
 
+/* Home: the one cloud power button. Only transform/opacity animate; the static
+   border and shadow carry the state. */
+.cloud-button {
+  background-color: var(--card);
+  background-image: var(--plate-bg);
+  border-color: var(--border);
+  box-shadow: var(--raise-shadow);
+}
+.cloud-button:hover:not(:disabled) {
+  box-shadow: var(--raise-shadow-hover);
+}
+.cloud-button.is-on {
+  border-color: color-mix(in srgb, var(--ok) 55%, var(--border));
+  box-shadow:
+    inset 0 1px 0 var(--plate-top),
+    0 0 0 1px color-mix(in srgb, var(--ok) 26%, transparent),
+    0 0 44px color-mix(in srgb, var(--ok) 24%, transparent);
+}
+.cloud-button.is-error {
+  border-color: var(--danger-bd);
+  box-shadow:
+    inset 0 1px 0 var(--plate-top),
+    0 0 0 1px color-mix(in srgb, var(--danger) 20%, transparent),
+    0 0 32px color-mix(in srgb, var(--danger) 14%, transparent);
+}
+.cloud-halo {
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--ok) 22%, transparent) 0%,
+    transparent 68%
+  );
+  opacity: 0;
+  transition: opacity 400ms var(--ease-out);
+}
+.cloud-halo.is-on {
+  opacity: 1;
+  animation: cloudHalo 4200ms ease-in-out infinite;
+}
+.cloud-pulse {
+  border: 1px solid color-mix(in srgb, var(--ok) 42%, transparent);
+  opacity: 0;
+  animation: cloudPulse 3600ms var(--ease-out) infinite;
+}
+.cloud-pulse + .cloud-pulse {
+  animation-delay: 1800ms;
+}
+.cloud-busy-ring {
+  border: 2px solid transparent;
+  border-top-color: var(--accent);
+  border-right-color: color-mix(in srgb, var(--accent) 35%, transparent);
+  animation: cloudSpin 1000ms linear infinite;
+}
+.cloud-mark-idle { animation: cloudIdle 6000ms ease-in-out infinite; }
+.cloud-mark-busy { animation: cloudBusy 1500ms ease-in-out infinite; }
+.cloud-mark-on { animation: cloudFloat 3800ms ease-in-out infinite; }
+.cloud-mark-error { animation: cloudNope 420ms var(--ease-out); }
+@keyframes cloudSpin {
+  to { transform: rotate(360deg); }
+}
+@keyframes cloudIdle {
+  0%, 100% { transform: translateY(0); opacity: 0.78; }
+  50% { transform: translateY(-3px); opacity: 1; }
+}
+@keyframes cloudBusy {
+  0%, 100% { transform: scale(0.97); }
+  50% { transform: scale(1.03); }
+}
+@keyframes cloudFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+@keyframes cloudHalo {
+  0%, 100% { transform: scale(0.94); opacity: 0.55; }
+  50% { transform: scale(1.06); opacity: 1; }
+}
+@keyframes cloudPulse {
+  0% { transform: scale(0.78); opacity: 0.55; }
+  70% { opacity: 0.12; }
+  100% { transform: scale(1.28); opacity: 0; }
+}
+@keyframes cloudNope {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-5px); }
+  40% { transform: translateX(5px); }
+  60% { transform: translateX(-3px); }
+  80% { transform: translateX(3px); }
+}
+
 /* Compact mode: tighter vertical rhythm and denser cards, same materials. */
 [data-compact="true"] .space-y-6 > :not([hidden]) ~ :not([hidden]) {
   margin-top: 1rem;
