@@ -53,15 +53,20 @@ pub async fn update_settings(app: State<'_, SharedApp>, updates: Value) -> Resul
     }
     let port_changed = app.settings.read().unwrap_or_else(|e| e.into_inner()).local_port != previous_port;
     let pool_started = !previous_use_pool && app.settings.read().unwrap_or_else(|e| e.into_inner()).use_pool;
+    let pool_running = app.pool.read().unwrap_or_else(|e| e.into_inner()).running;
     persist(&app);
     // A new port must take effect at once: restart the server and follow it in opencode.json.
     if port_changed || pool_started {
         let use_pool = app.settings.read().unwrap_or_else(|e| e.into_inner()).use_pool;
         if use_pool {
-            proxy::stop(&app);
-            if let Err(err) = proxy::start(app.inner().clone(), None).await {
-                crate::logs::error(&app.dir, "update_settings", &err);
-                return Err(err);
+            // The home button starts the pool before flipping UsePool; restarting a live pool
+            // only swaps its socket mid-flight, so keep it when the port did not change.
+            if port_changed || !pool_running {
+                proxy::stop(&app).await;
+                if let Err(err) = proxy::start(app.inner().clone(), None).await {
+                    crate::logs::error(&app.dir, "update_settings", &err);
+                    return Err(err);
+                }
             }
             if let Err(err) = crate::sync_opencode(&app) {
                 crate::logs::error(&app.dir, "update_settings", &format!("opencode.json: {err}"));
@@ -178,15 +183,15 @@ pub async fn start_proxy(app: State<'_, SharedApp>) -> Result<u16, String> {
 #[tauri::command]
 pub async fn restart_proxy(app: State<'_, SharedApp>) -> Result<ProxyStatus, String> {
     let handle = app.inner().clone();
-    proxy::stop(&handle);
+    proxy::stop(&handle).await;
     proxy::start(handle.clone(), None).await?;
     Ok(proxy::status_of(&handle))
 }
 
 #[tauri::command]
-pub fn stop_proxy(app: State<'_, SharedApp>) -> ProxyStatus {
-    proxy::stop(&app);
-    proxy::status_of(&app)
+pub async fn stop_proxy(app: State<'_, SharedApp>) -> Result<ProxyStatus, String> {
+    proxy::stop(&app).await;
+    Ok(proxy::status_of(&app))
 }
 
 #[tauri::command]
