@@ -40,12 +40,12 @@ const STAR_LAYERS = [
 
 /** Clouds flow right-to-left; negative delays spread them across the screen on load. */
 const CLOUDS = [
-  { top: '5%', width: 34, duration: 150, delay: -40, depth: 6, opacity: 0.55 },
-  { top: '26%', width: 17, duration: 100, delay: -70, depth: 14, opacity: 0.72 },
-  { top: '44%', width: 27, duration: 130, delay: -95, depth: 9, opacity: 0.5 },
-  { top: '62%', width: 13, duration: 82, delay: -18, depth: 22, opacity: 0.65 },
-  { top: '76%', width: 23, duration: 115, delay: -60, depth: 12, opacity: 0.48 },
-  { top: '16%', width: 10, duration: 74, delay: -33, depth: 26, opacity: 0.6 },
+  { top: '4%', width: 26, duration: 150, delay: -40, depth: 6, opacity: 0.5 },
+  { top: '24%', width: 13, duration: 100, delay: -70, depth: 14, opacity: 0.78 },
+  { top: '42%', width: 20, duration: 130, delay: -95, depth: 9, opacity: 0.42 },
+  { top: '60%', width: 9, duration: 82, delay: -18, depth: 22, opacity: 0.72 },
+  { top: '74%', width: 16, duration: 115, delay: -60, depth: 12, opacity: 0.4 },
+  { top: '14%', width: 7, duration: 74, delay: -33, depth: 26, opacity: 0.62 },
 ];
 
 export function HomeBackdrop() {
@@ -144,7 +144,14 @@ export function HomeBackdrop() {
               animationDuration: `${cloud.duration}s`,
               animationDelay: `${cloud.delay}s`,
             }}
-          />
+          >
+            <svg viewBox="19 21 96 74" fill="currentColor" className="home-cloud-mark">
+              <circle cx="46" cy="64" r="21" />
+              <circle cx="74" cy="54" r="27" />
+              <circle cx="92" cy="72" r="17" />
+              <rect x="38" y="64" width="58" height="25" rx="12.5" />
+            </svg>
+          </span>
         </div>
       ))}
 
