@@ -279,13 +279,13 @@ pub async fn start(app: SharedApp, fixed_port: Option<i32>) -> Result<u16, Strin
                 "proxy::start",
                 &format!("порт {preferred} занят — прокси слушает {port}"),
             );
-            // OpenCode must follow the port that actually answered, otherwise it would keep
-            // talking to whatever else sits on the preferred one.
-            if app.settings.read().unwrap_or_else(|e| e.into_inner()).use_pool {
-                match crate::sync_opencode(&app) {
-                    Ok(path) => crate::logs::info(&app.dir, "proxy::start", &format!("opencode.json обновлён: {path}")),
-                    Err(err) => crate::logs::error(&app.dir, "proxy::start", &format!("opencode.json не обновлён: {err}")),
-                }
+        }
+        // OpenCode must follow the port that actually answered: both when the pool moved to a
+        // neighbour and when a retry gave the preferred port back.
+        if app.settings.read().unwrap_or_else(|e| e.into_inner()).use_pool {
+            match crate::sync_opencode(&app) {
+                Ok(path) => crate::logs::info(&app.dir, "proxy::start", &format!("opencode.json обновлён: {path}")),
+                Err(err) => crate::logs::error(&app.dir, "proxy::start", &format!("opencode.json не обновлён: {err}")),
             }
         }
         if fixed_port.is_none() {
@@ -308,10 +308,20 @@ pub async fn start(app: SharedApp, fixed_port: Option<i32>) -> Result<u16, Strin
     Err(message)
 }
 
-pub fn stop(app: &SharedApp) {
-    if let Some(mut handle) = app.server.lock().unwrap_or_else(|e| e.into_inner()).take() {
+pub async fn stop(app: &SharedApp) {
+    let handle = app.server.lock().unwrap_or_else(|e| e.into_inner()).take();
+    if let Some(mut handle) = handle {
+        let port = handle.port;
         if let Some(tx) = handle.shutdown.take() {
             let _ = tx.send(());
+        }
+        // Wait until the old listener lets go of the port: a toggle off/on restarts the pool
+        // immediately and must not mistake its own closing socket for a busy port.
+        for _ in 0..50 {
+            if tokio::net::TcpStream::connect(("127.0.0.1", port)).await.is_err() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
         }
     }
     let mut pool = app.pool.write().unwrap_or_else(|e| e.into_inner());
