@@ -44,6 +44,9 @@ import {
   Sparkles,
   Activity,
   Settings,
+  Gauge,
+  Clapperboard,
+  SunDim,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useToast } from '@/components/ui/toaster';
@@ -72,6 +75,7 @@ import {
   type SettingsView,
 } from '@/lib/api';
 import { useSettings } from '@/lib/hooks';
+import { useBackdropSettings, resetBackdropSettings } from '@/lib/backdrop-settings';
 import { failedChecks } from '@/lib/checks';
 import { Tooltip } from '@/components/ui/tooltip';
 
@@ -144,6 +148,53 @@ function SettingRow({
   );
 }
 
+function BackdropSlider({
+  icon: Icon,
+  title,
+  description,
+  value,
+  display,
+  min,
+  max,
+  step,
+  onChange,
+}: {
+  icon: LucideIcon;
+  title: string;
+  description: string;
+  value: number;
+  display: string;
+  min: number;
+  max: number;
+  step: number;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <div className="flex items-center gap-4">
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-[var(--hairline)] bg-[var(--bg-subtle)] text-[var(--text-2)]">
+        <Icon className="size-[18px]" strokeWidth={1.5} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-baseline justify-between gap-3">
+          <p className="text-[13px] font-semibold text-[var(--text)]">{title}</p>
+          <span className="text-[12.5px] tabular-nums text-[var(--muted)]">{display}</span>
+        </div>
+        <p className="mt-0.5 text-[12.5px] leading-relaxed text-[var(--muted)]">{description}</p>
+        <input
+          type="range"
+          min={min}
+          max={max}
+          step={step}
+          value={value}
+          onChange={(event) => onChange(Number(event.target.value))}
+          aria-label={title}
+          className="mt-2.5 w-full cursor-pointer accent-[var(--accent)]"
+        />
+      </div>
+    </div>
+  );
+}
+
 const ACCENT_COLORS = [
   { name: 'Голубой', value: '#4cc2ff', color: '#4cc2ff' },
   { name: 'Синий', value: '#0078d4', color: '#0078d4' },
@@ -166,6 +217,7 @@ export function SettingsView({
 }) {
   const { addToast } = useToast();
   const { setTheme } = useTheme();
+  const [backdrop, setBackdrop] = useBackdropSettings();
   const { confirm, dialog: confirmDialog } = useConfirm();
 
   const settingsState = useSettings();
@@ -206,7 +258,7 @@ export function SettingsView({
     if (!search) return;
     const has = (parts: string[]) => parts.join(' ').toLowerCase().includes(search);
     const matchesByTab = {
-      appearance: has(['Тема оформления системная тёмная светлая', 'Акцентный цвет палитра', 'Компактный режим отступы плотнее интерфейс', 'Боковая панель меню навигация сайдбар']),
+      appearance: has(['Тема оформления системная тёмная светлая', 'Акцентный цвет палитра', 'Компактный режим отступы плотнее интерфейс', 'Боковая панель меню навигация сайдбар', 'Фон Главной скорость затемнение яркость видео анимация']),
       behavior: has(['Запуск автозапуск Windows свернутым в трей', 'Только бесплатные модели', 'Порт локального прокси подключение соединение']),
       advanced: has([
         'Приложение версия обновления обновить',
@@ -258,7 +310,7 @@ export function SettingsView({
   const handleResetSection = async (section: 'appearance' | 'behavior') => {
     const message =
       section === 'appearance'
-        ? 'Сбросить раздел «Вид»? Тема станет системной, акцент — голубым, компактный режим выключится.'
+        ? 'Сбросить раздел «Вид»? Тема станет системной, акцент — голубым, компактный режим выключится, фон Главной вернётся к значениям по умолчанию.'
         : 'Сбросить раздел «Поведение»? Автозапуск и «только бесплатные модели» вернутся к значениям по умолчанию.';
     const ok = await confirm({
       title: 'Сброс раздела',
@@ -270,6 +322,7 @@ export function SettingsView({
     if (section === 'appearance') {
       setTheme('system');
       applyAccent('#8b5cf6');
+      resetBackdropSettings();
       document.documentElement.dataset.compact = 'false';
       await patch({ Theme: 'system', Accent: '#8b5cf6', CompactMode: false });
     } else {
@@ -448,6 +501,7 @@ export function SettingsView({
   const showAccent = matches('Акцентный цвет палитра');
   const showCompact = matches('Компактный режим отступы плотнее интерфейс');
   const showSidebar = matches('Боковая панель меню навигация сайдбар');
+  const showBackdrop = matches('Фон Главной скорость затемнение яркость видео анимация');
   const showStartup = matches('Запуск автозапуск Windows свернутым в трей');
   const showFree = matches('Только бесплатные модели');
   const showPort = matches('Порт локального прокси подключение соединение') && false;
@@ -456,7 +510,7 @@ export function SettingsView({
   const showFiles = matches('Файлы приложения папка данных конфиг OpenCode');
   const showMaint = matches('Обслуживание сбросить счётчики статистики');
   const showKeys = matches('Ключи и отчёт резервная копия экспорт импорт файл');
-  const anyAppearance = showTheme || showAccent || showCompact || showSidebar;
+  const anyAppearance = showTheme || showAccent || showCompact || showSidebar || showBackdrop;
   const anyBehavior = showStartup || showFree || showPort;
   const anyAdvanced = showApplication || showDiag || showFiles || showMaint || showKeys;
   const appName = (appInfo as unknown as { appName?: string } | null)?.appName ?? 'TokenHub';
@@ -686,6 +740,40 @@ export function SettingsView({
                   );
                 })}
               </div>
+            </Card>
+          )}
+
+          {/* Home backdrop */}
+          {showBackdrop && (
+            <Card className="space-y-4 p-5">
+              <SectionTitle
+                icon={Clapperboard}
+                title="Фон Главной"
+                description="Анимированные линии на главном экране"
+              />
+              <BackdropSlider
+                icon={Gauge}
+                title="Скорость"
+                description="Как быстро движутся линии"
+                value={backdrop.speed}
+                display={`${backdrop.speed.toFixed(2)}×`}
+                min={0.1}
+                max={1}
+                step={0.05}
+                onChange={(speed) => setBackdrop({ speed })}
+              />
+              <div className="border-t border-[var(--hairline)]" />
+              <BackdropSlider
+                icon={SunDim}
+                title="Затемнение"
+                description="Чем больше, тем темнее фон и незаметнее линии"
+                value={backdrop.darkness}
+                display={`${backdrop.darkness}%`}
+                min={0}
+                max={100}
+                step={5}
+                onChange={(darkness) => setBackdrop({ darkness })}
+              />
             </Card>
           )}
 
