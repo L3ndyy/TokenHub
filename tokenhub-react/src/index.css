@@ -496,8 +496,7 @@ a:hover { text-decoration: underline; }
 /* Home backdrop: clouds drifting right-to-left, stars drifting left-to-right,
    a moon (dark theme) or sun (light theme), all with cursor parallax. */
 .home-backdrop {
-  --cloud-hi: color-mix(in srgb, #e0e7ff 30%, transparent);
-  --cloud-body: color-mix(in srgb, #818cf8 16%, transparent);
+  --cloud: #2a3650;
   --star-text: color-mix(in srgb, var(--text) 55%, transparent);
   --star-accent: color-mix(in srgb, var(--accent) 70%, transparent);
   --star-ok: color-mix(in srgb, var(--ok) 65%, transparent);
@@ -509,8 +508,7 @@ a:hover { text-decoration: underline; }
   );
 }
 [data-theme="light"] .home-backdrop {
-  --cloud-hi: rgba(255, 255, 255, 0.95);
-  --cloud-body: color-mix(in srgb, #94a3b8 32%, transparent);
+  --cloud: #c3cfe3;
   --star-text: color-mix(in srgb, var(--text) 28%, transparent);
   --star-accent: color-mix(in srgb, var(--accent) 36%, transparent);
   --star-ok: color-mix(in srgb, var(--ok) 36%, transparent);
@@ -527,19 +525,20 @@ a:hover { text-decoration: underline; }
   will-change: transform;
 }
 
-/* Clouds */
+/* Clouds: flat geometric silhouette from the logo mark, darker than the logo itself. */
 .home-cloud {
   position: absolute;
   left: 0;
-  aspect-ratio: 2.5 / 1;
-  border-radius: 9999px;
-  background:
-    radial-gradient(ellipse 34% 52% at 28% 58%, var(--cloud-hi) 0%, transparent 72%),
-    radial-gradient(ellipse 42% 64% at 48% 38%, var(--cloud-hi) 0%, transparent 72%),
-    radial-gradient(ellipse 34% 50% at 70% 56%, var(--cloud-hi) 0%, transparent 74%),
-    radial-gradient(ellipse 52% 34% at 50% 78%, var(--cloud-body) 0%, transparent 74%);
+  display: block;
+  aspect-ratio: 96 / 74;
+  color: var(--cloud);
   will-change: transform;
   animation: cloudDrift 120s linear infinite;
+}
+.home-cloud-mark {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 @keyframes cloudDrift {
   from { transform: translate3d(108vw, 0, 0); }
@@ -606,13 +605,11 @@ a:hover { text-decoration: underline; }
     transparent 66%
   );
 }
+/* Waning crescent: the lit sliver stays on the left side. */
 .home-moon::after {
-  background:
-    radial-gradient(circle at 34% 32%, rgba(255, 255, 255, 0.9) 0 6%, transparent 7%),
-    radial-gradient(circle at 62% 58%, rgba(148, 163, 184, 0.55) 0 9%, transparent 10%),
-    radial-gradient(circle at 44% 72%, rgba(148, 163, 184, 0.45) 0 5%, transparent 6%),
-    radial-gradient(circle at 35% 30%, #f8fafc 0%, #dbe2f0 55%, #b6c2d9 100%);
-  box-shadow: 0 0 24px color-mix(in srgb, #dbeafe 35%, transparent);
+  background: linear-gradient(135deg, #f8fafc 0%, #dbe2f0 55%, #b6c2d9 100%);
+  -webkit-mask-image: radial-gradient(ellipse 46% 46% at 66% 50%, transparent 0 99%, #000 99.5%);
+  mask-image: radial-gradient(ellipse 46% 46% at 66% 50%, transparent 0 99%, #000 99.5%);
 }
 .home-sun {
   display: none;

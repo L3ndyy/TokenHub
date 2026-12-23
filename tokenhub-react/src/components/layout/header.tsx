@@ -268,19 +268,19 @@ export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, sidebar
   const handleLogout = async () => {
     setOpenMenu(null);
     const ok = await logoutConfirm({
-      title: 'Отключить панель',
+      title: 'Выйти?',
       description: 'Ключ доступа будет удалён с этого компьютера.',
-      confirmLabel: 'Отключить',
+      confirmLabel: 'Выйти',
       cancelLabel: 'Отмена',
     });
     if (!ok) return;
     try {
       await panelForget();
-      addToast({ title: 'Панель отключена', type: 'success' });
+      addToast({ title: 'Вы вышли', type: 'success' });
       // The whole app must notice: App switches to the key screen as soon as the panel is gone.
       refreshAll();
     } catch (err) {
-      addToast({ title: 'Не удалось отключить панель', description: (err as Error).message, type: 'error' });
+      addToast({ title: 'Не удалось выйти', description: (err as Error).message, type: 'error' });
     }
   };
 
@@ -563,9 +563,6 @@ export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, sidebar
               </div>
               <div className="hidden md:block min-w-0 max-w-[150px] text-left leading-tight">
                 <p className="truncate text-xs font-medium">{label}</p>
-                <p className="truncate text-[10px] text-[var(--muted)]">
-                  {panelState.data?.label ? 'Панель подключена' : 'Аккаунт не активирован'}
-                </p>
               </div>
               <ChevronDown className="size-3.5 shrink-0 text-[var(--muted)]" />
             </button>
@@ -597,7 +594,7 @@ export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, sidebar
                     className="w-full flex items-center gap-3 px-3 py-2 text-sm text-[var(--text-2)] hover:bg-[var(--card-hover)] hover:text-[var(--text)] transition-colors"
                   >
                     <LogOut className="size-4" />
-                    Отключить панель
+                    Выйти
                   </button>
                 </motion.div>
               )}

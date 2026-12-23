@@ -152,18 +152,18 @@ export function ProfileView() {
 
   const handleForget = async () => {
     const ok = await panelForgetConfirm({
-      title: 'Отключить панель',
+      title: 'Выйти?',
       description: 'Ключ доступа будет удалён с этого компьютера.',
-      confirmLabel: 'Отключить',
+      confirmLabel: 'Выйти',
       cancelLabel: 'Отмена',
     });
     if (!ok) return;
     try {
       await panelForget();
-      addToast({ title: 'Панель отключена', type: 'success' });
+      addToast({ title: 'Вы вышли', type: 'success' });
       reloadAll();
     } catch (err) {
-      addToast({ title: 'Не удалось отключить панель', description: (err as Error).message, type: 'error' });
+      addToast({ title: 'Не удалось выйти', description: (err as Error).message, type: 'error' });
     }
   };
 
@@ -257,7 +257,7 @@ export function ProfileView() {
             className="shrink-0 hover:border-[var(--danger-bd)] hover:text-[var(--danger)]"
           >
             <LogOut className="mr-2 size-4" strokeWidth={1.5} />
-            Отключить панель
+            Выйти
           </Button>
         </div>
 
