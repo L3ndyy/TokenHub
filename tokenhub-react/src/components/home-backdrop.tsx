@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 
-const PLAYBACK_RATE = 0.75;
+const PLAYBACK_RATE = 0.25;
 
 /** Animated contour-line video used as the Home background; blending hides its black backdrop. */
 export function HomeBackdrop() {
