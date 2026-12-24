@@ -12,10 +12,10 @@ const ADMIN_ID = Number(process.env.TELEGRAM_ADMIN_ID ?? "0");
 const PANEL_URL = (process.env.PANEL_PUBLIC_URL || "https://panel.postroenie.online").replace(/\/+$/, "");
 const API = `https://api.telegram.org/bot${TOKEN}`;
 
-const BRAND_NAME = "Token Hub — панель";
-const BRAND_SHORT = "Управление доступом и ключами";
+const BRAND_NAME = "Token Hub — доступ к OpenCode";
+const BRAND_SHORT = "Пул ключей для OpenCode";
 const BRAND_DESCRIPTION =
-  "Админ-бот Token Hub: аккаунты, выдача ключей, оплаты, сообщения и статистика.";
+  "Token Hub: доступ к OpenCode, продление в Telegram, веб-кабинет, история оплат и поддержка.";
 
 /** Sets the visible name, descriptions and the avatar; every step is best-effort. */
 async function setBrand() {
@@ -104,6 +104,7 @@ export async function POST(request) {
     { command: "buy", description: "Купить или продлить доступ" },
     { command: "history", description: "История оплат" },
     { command: "promo", description: "Применить промокод: /promo КОД" },
+    { command: "about", description: "О сервисе Token Hub" },
     { command: "help", description: "Помощь и поддержка" },
   ];
   const adminCommands = [
@@ -169,7 +170,7 @@ export async function POST(request) {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        menu_button: { type: "web_app", text: "Профиль", web_app: { url: webappUrl } },
+        menu_button: { type: "web_app", text: "Кабинет", web_app: { url: webappUrl } },
       }),
     });
     menuButton = await set.json().catch(() => ({}));
