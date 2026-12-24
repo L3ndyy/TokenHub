@@ -1,12 +1,52 @@
 "use client";
 
-// The Telegram Web App: a short "что такое Token Hub" визитка, а под ней — профиль
-// клиента (срок, последняя оплата, история), когда окно открыто из бота. Данные
-// приходят с сервера после проверки initData; сам бот-токен на клиент не попадает.
+// Telegram Mini App: личный кабинет Token Hub. Данные приходят с сервера только после
+// проверки initData; ключ доступа и токен бота на клиент не попадают.
 import Script from "next/script";
 import { useEffect, useState } from "react";
 
 const DEFAULT_BOT = "T0kenHub_bot";
+const DEFAULT_SUPPORT = "T0kenHubsup_bot";
+const FALLBACK_PLANS = [{ days: 30, price: 690 }];
+
+const TABS = [
+  { id: "home", label: "Главная", icon: "home" },
+  { id: "plans", label: "Тарифы", icon: "plans" },
+  { id: "history", label: "История", icon: "history" },
+  { id: "profile", label: "Профиль", icon: "user" },
+];
+
+const ICONS = {
+  home: ["M3 10.5 12 3l9 7.5", "M5 9.5V21h14V9.5", "M9.5 21v-6h5v6"],
+  plans: ["M3 6h18v12H3z", "M3 10h18", "M7 15h4"],
+  history: ["M4 12a8 8 0 1 0 2.5-5.8", "M4 4v4h4", "M12 8v4l3 2"],
+  user: ["M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "M4 21a8 8 0 0 1 16 0"],
+  support: ["M4 5h16v11H8l-4 4z", "M8 9h8", "M8 12.5h5"],
+  arrow: ["M5 12h14", "M13 6l6 6-6 6"],
+  card: ["M3 6h18v12H3z", "M3 10h18"],
+  check: ["M5 12.5 10 17l9-10"],
+};
+
+function Icon({ name, size = 18 }) {
+  const paths = ICONS[name] ?? ICONS.check;
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {paths.map((d) => (
+        <path key={d} d={d} />
+      ))}
+    </svg>
+  );
+}
 
 /** initData прямо из адресной строки (Telegram кладёт его в фрагмент или query), на случай
     если скрипт SDK с telegram.org недоступен. */
@@ -22,20 +62,112 @@ function readInitData() {
   }
 }
 
+const money = (p) =>
+  `${p?.amount ?? 0}${p?.kopecks ? `,${String(p.kopecks).padStart(2, "0")}` : ""} ₽`;
+
+function plural(n, forms) {
+  const value = Math.abs(Number(n) || 0);
+  const tens = value % 100;
+  const last = value % 10;
+  if (tens > 10 && tens < 20) return forms[2];
+  if (last === 1) return forms[0];
+  if (last >= 2 && last <= 4) return forms[1];
+  return forms[2];
+}
+
+function dateText(value, short = false) {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleDateString(
+    "ru-RU",
+    short ? { day: "numeric", month: "short" } : { day: "numeric", month: "long", year: "numeric" },
+  );
+}
+
+function statusInfo(account) {
+  const days = account.days_left;
+  if (!account.enabled) {
+    return {
+      tone: "off",
+      short: "Приостановлен",
+      title: "Доступ приостановлен",
+      detail: "Оплата не включит его автоматически — напишите в поддержку.",
+    };
+  }
+  if (days === null) {
+    return {
+      tone: "ok",
+      short: "Бессрочный",
+      title: "Бессрочный доступ активен",
+      detail: "Срок действия не ограничен.",
+    };
+  }
+  if (days < 0) {
+    const n = Math.abs(days);
+    return {
+      tone: "danger",
+      short: "Истёк",
+      title: `Доступ закончился ${n} ${plural(n, ["день", "дня", "дней"])} назад`,
+      detail: "Продлите доступ, чтобы снова пользоваться OpenCode через Token Hub.",
+    };
+  }
+  if (days === 0) {
+    return {
+      tone: "warn",
+      short: "Истекает сегодня",
+      title: "Доступ заканчивается сегодня",
+      detail: "Продлите заранее, чтобы ключи не перестали работать.",
+    };
+  }
+  if (days <= 3) {
+    return {
+      tone: "warn",
+      short: `Осталось ${days} ${plural(days, ["день", "дня", "дней"])}`,
+      title: `Осталось ${days} ${plural(days, ["день", "дня", "дней"])}`,
+      detail: "Совсем немного — продлите доступ, чтобы не терять подключение.",
+    };
+  }
+  return {
+    tone: "ok",
+    short: "Активен",
+    title: "Доступ активен",
+    detail: "Всё работает. Ключи переключаются автоматически.",
+  };
+}
+
+function paymentStatus(payment) {
+  if (payment.status === "paid") return { tone: "ok", label: "Оплачено" };
+  if (payment.status === "pending") return { tone: "warn", label: "Ожидает оплаты" };
+  return { tone: "off", label: "Отменено" };
+}
+
 export default function AppPage() {
   const [phase, setPhase] = useState("loading");
   const [data, setData] = useState(null);
+  const [tab, setTab] = useState("home");
 
   useEffect(() => {
     let stopped = false;
+    let timer = null;
+    let timeout = null;
+    let started = false;
+
     const load = () => {
       const tg = window.Telegram?.WebApp;
-      tg?.ready?.();
-      tg?.expand?.();
-      if (tg?.colorScheme) {
-        document.documentElement.dataset.theme = tg.colorScheme;
+      try {
+        tg?.ready?.();
+        tg?.expand?.();
+        tg?.setHeaderColor?.("#0f1115");
+        tg?.setBackgroundColor?.("#0f1115");
+      } catch {
+        // Older Telegram clients may not support every appearance method.
       }
-      const initData = tg?.initData ?? readInitData();
+      const initData = tg?.initData || readInitData();
+      if (!initData) {
+        setPhase("done");
+        return;
+      }
       fetch("/api/telegram/webapp", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -52,206 +184,643 @@ export default function AppPage() {
         });
     };
 
-    const tryLoad = () => {
-      if (window.Telegram?.WebApp || readInitData()) {
-        load();
-      }
+    const ready = () => Boolean(window.Telegram?.WebApp?.initData || readInitData());
+    const start = () => {
+      if (started || stopped) return;
+      started = true;
+      if (timer) clearInterval(timer);
+      if (timeout) clearTimeout(timeout);
+      load();
     };
 
-    if (typeof window !== "undefined" && (window.Telegram || readInitData())) {
-      load();
+    if (ready()) {
+      start();
     } else {
-      const timer = setInterval(() => {
-        if (window.Telegram?.WebApp || readInitData()) {
-          clearInterval(timer);
-          load();
-        }
+      timer = setInterval(() => {
+        if (ready()) start();
       }, 150);
-      setTimeout(() => clearInterval(timer), 6000);
+      timeout = setTimeout(() => {
+        if (!started && !stopped) {
+          started = true;
+          clearInterval(timer);
+          setPhase("done");
+        }
+      }, 4000);
     }
 
     return () => {
       stopped = true;
+      if (timer) clearInterval(timer);
+      if (timeout) clearTimeout(timeout);
     };
   }, []);
 
   const bot = data?.bot_username || DEFAULT_BOT;
-  const openBot = (start) => {
+  const support = data?.support_bot_username || DEFAULT_SUPPORT;
+  const plans = data?.plans?.length > 0 ? data.plans : FALLBACK_PLANS;
+  const payments = data?.payments ?? [];
+  const account = data?.account ?? null;
+  const pending = payments.find((p) => p.status === "pending") ?? null;
+
+  const openLink = (url) => {
     const tg = window.Telegram?.WebApp;
-    const url = `https://t.me/${bot}${start ? `?start=${encodeURIComponent(start)}` : ""}`;
     if (tg?.openTelegramLink) {
       tg.openTelegramLink(url);
     } else {
-      window.open(url, "_blank");
+      window.open(url, "_blank", "noopener,noreferrer");
     }
   };
+  const openBot = (startParam) =>
+    openLink(`https://t.me/${bot}${startParam ? `?start=${encodeURIComponent(startParam)}` : ""}`);
+  const openSupport = () => openLink(`https://t.me/${support}`);
 
-  const plans =
-    data?.plans?.length > 0
-      ? data.plans
-      : [{ days: data?.days ?? 30, price: data?.price ?? 690 }];
-  const account = data?.account ?? null;
+  const initial = (data?.user?.name || "TH").trim().slice(0, 1).toUpperCase();
+  const headerStatus = data && account ? statusInfo(account).short : null;
 
   return (
     <>
       <Script src="https://telegram.org/js/telegram-web-app.js" strategy="afterInteractive" />
-      <main className="shell" style={{ maxWidth: 760 }}>
-        <div className="brand" style={{ marginBottom: 18 }}>
-          <div className="mark">TH</div>
-          <div>
-            <h1>Token Hub</h1>
-            <p className="sub">Пул ключей для OpenCode</p>
+      <div className="tgapp">
+        <header className="tg-top">
+          <div className="tg-brand">
+            <div className="tg-mark">TH</div>
+            <div>
+              <strong>Token Hub</strong>
+              <span>Пул ключей для OpenCode</span>
+            </div>
           </div>
-        </div>
+          {data?.user ? (
+            <div className="tg-avatar" aria-label={data.user.name || "Профиль"}>
+              {initial}
+            </div>
+          ) : headerStatus ? (
+            <span className={`tg-status ${statusInfo(account).tone}`}>{headerStatus}</span>
+          ) : null}
+        </header>
 
-        <section>
-          <h2>Что это такое</h2>
-          <p style={{ margin: 0 }}>
-            Token Hub — это пул рабочих ключей для вашего OpenCode: модель отвечает, когда
-            у одного ключа заканчивается лимит, переключение происходит само. Вместе с
-            доступом вы получаете набор скиллов для ассистента и память между сессиями.
-          </p>
-          <div style={{ display: "grid", gap: 8, marginTop: 14 }}>
-            {[
-              ["Непрерывная работа", "Ключи переключаются автоматически, без вашего участия."],
-              ["Готовые скиллы", "Проверенные инструкции для OpenCode — одним нажатием."],
-              ["Память ассистента", "Контекст проекта сохраняется между сессиями."],
-            ].map(([title, text]) => (
-              <div key={title}>
-                <b>{title}.</b> {text}
-              </div>
-            ))}
-          </div>
-        </section>
+        <main className="tg-main">
+          {phase === "loading" ? (
+            <div className="tg-loading" aria-label="Загрузка">
+              <div className="tg-skeleton" />
+              <div className="tg-skeleton short" />
+              <div className="tg-skeleton short" />
+            </div>
+          ) : tab === "home" ? (
+            <HomeTab
+              data={data}
+              account={account}
+              plans={plans}
+              pending={pending}
+              openBot={openBot}
+              openSupport={openSupport}
+              setTab={setTab}
+            />
+          ) : tab === "plans" ? (
+            <PlansTab
+              data={data}
+              account={account}
+              plans={plans}
+              pending={pending}
+              openBot={openBot}
+            />
+          ) : tab === "history" ? (
+            <HistoryTab payments={payments} setTab={setTab} />
+          ) : (
+            <ProfileTab
+              data={data}
+              account={account}
+              openBot={openBot}
+              openSupport={openSupport}
+            />
+          )}
+        </main>
 
-        <section>
-          <h2>Тарифы</h2>
-          {plans.map((plan) => (
-            <p key={plan.days} style={{ margin: 0 }}>
-              <b>{plan.price} ₽</b> · {plan.days} дней доступа.
-            </p>
+        <nav className="tg-nav" aria-label="Разделы кабинета">
+          {TABS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={`tg-tab${tab === item.id ? " active" : ""}`}
+              aria-current={tab === item.id ? "page" : undefined}
+              onClick={() => setTab(item.id)}
+            >
+              <Icon name={item.icon} size={20} />
+              {item.label}
+            </button>
           ))}
-          <p style={{ margin: "8px 0 0", opacity: 0.75 }}>
-            Продление — в боте, оплата по ссылке, ключ приходит в чат после подтверждения.
-          </p>
-          <div style={{ display: "grid", gap: 8, marginTop: 12 }}>
-            {plans.map((plan) => (
-              <button
-                key={plan.days}
-                className="primary"
-                onClick={() => openBot(`buy_${plan.days}`)}
-              >
-                Купить · {plan.days} дн. — {plan.price} ₽
-              </button>
-            ))}
-          </div>
-        </section>
-
-        <section>
-          <h2>Профиль</h2>
-          {phase === "loading" && <p className="hint">Открыто из бота — загружаю ваш доступ…</p>}
-
-          {phase === "done" && !data && (
-            <p className="hint">
-              Это окно открыто напрямую, без бота. Чтобы увидеть свой доступ, откройте его
-              кнопкой «Профиль» в боте.
-            </p>
-          )}
-
-          {phase === "done" && data && !account && (
-            <>
-              <p style={{ margin: 0 }}>
-                Привет, <b>{data.user?.name || "клиент"}</b>! У вас пока не привязан ключ.
-              </p>
-              <p className="hint" style={{ marginTop: 8 }}>
-                Напишите боту <code>/start</code> и вставьте ключ доступа — тогда здесь
-                появится ваш срок и история.
-              </p>
-              <p style={{ marginTop: 12 }}>
-                <button className="primary" onClick={() => openBot(`buy_${plans[0].days}`)}>
-                  Открыть бота и купить
-                </button>
-              </p>
-            </>
-          )}
-
-          {phase === "done" && data && account && (
-            <Profile account={account} payments={data.payments} plans={plans} openBot={openBot} />
-          )}
-        </section>
-      </main>
+        </nav>
+      </div>
     </>
   );
 }
 
-function Profile({ account, payments, plans, openBot }) {
+function HomeTab({ data, account, plans, pending, openBot, openSupport, setTab }) {
+  if (!data) {
+    return (
+      <>
+        <section className="tg-hero">
+          <div className="tg-hero-head">
+            <span className="tg-kicker">Token Hub</span>
+          </div>
+          <h2 style={{ marginTop: 10 }}>Доступ к OpenCode без простоев</h2>
+          <p className="tg-hero-text">
+            Пул рабочих ключей: когда у одного заканчивается лимит, подключение само
+            переходит на следующий. Плюс готовые скиллы и память ассистента.
+          </p>
+          <div className="tg-actions">
+            <button type="button" className="tg-btn tg-btn-primary" onClick={() => openBot()}>
+              Открыть бота
+              <Icon name="arrow" size={17} />
+            </button>
+            <button
+              type="button"
+              className="tg-btn tg-btn-secondary"
+              onClick={() => setTab("plans")}
+            >
+              Тарифы
+            </button>
+          </div>
+        </section>
+
+        <section className="tg-card">
+          <h3>Почему Token Hub</h3>
+          <ul className="tg-benefits">
+            <li>Ключи переключаются автоматически — работа не прерывается.</li>
+            <li>Готовые скиллы для OpenCode подключаются в один шаг.</li>
+            <li>Память ассистента сохраняет контекст проекта между сессиями.</li>
+          </ul>
+        </section>
+
+        <p className="tg-note">
+          Профиль, срок действия и история оплат появятся, когда вы откроете кабинет из бота —
+          Telegram подтвердит вход автоматически.
+        </p>
+
+        <SupportCard openSupport={openSupport} />
+      </>
+    );
+  }
+
+  const name = data.user?.name?.split(" ")[0] || "друг";
+
+  if (!account) {
+    return (
+      <>
+        <section className="tg-hero">
+          <div className="tg-hero-head">
+            <span className="tg-kicker">Личный кабинет</span>
+            <span className="tg-status warn">Нет доступа</span>
+          </div>
+          <h2 style={{ marginTop: 12 }}>Привет, {name}!</h2>
+          <p className="tg-hero-text">
+            Доступ ещё не активирован. Выберите тариф в боте или привяжите существующий ключ
+            <code> thub_…</code> — после этого здесь появится срок и история оплат.
+          </p>
+          <div className="tg-actions">
+            <button
+              type="button"
+              className="tg-btn tg-btn-primary"
+              onClick={() => openBot(`buy_${plans[0].days}`)}
+            >
+              Купить доступ
+              <Icon name="arrow" size={17} />
+            </button>
+            <button
+              type="button"
+              className="tg-btn tg-btn-secondary"
+              onClick={() => openBot("link")}
+            >
+              У меня есть ключ
+            </button>
+          </div>
+        </section>
+
+        <section className="tg-card">
+          <h3>Что даёт доступ</h3>
+          <ul className="tg-benefits">
+            <li>Автопереключение ключей, когда заканчивается лимит.</li>
+            <li>Готовые скиллы и память ассистента между сессиями.</li>
+            <li>Продление в Telegram — новый срок без ручного ввода.</li>
+          </ul>
+        </section>
+
+        <SupportCard openSupport={openSupport} />
+      </>
+    );
+  }
+
+  const info = statusInfo(account);
   const days = account.days_left;
-  const state =
+  const heroValue =
+    !account.enabled ? "—" : days === null ? "∞" : days < 0 ? "0" : String(days);
+  const heroLabel =
     !account.enabled
-      ? "выключен"
+      ? "доступ на паузе"
       : days === null
-        ? "бессрочный"
+        ? "бессрочный доступ"
         : days < 0
-          ? `закончился ${Math.abs(days)} дн. назад`
-          : days === 0
-            ? "заканчивается сегодня"
-            : days <= 3
-              ? `осталось ${days} дн.`
-              : `осталось ${days} дн.`;
+          ? `истёк ${Math.abs(days)} ${plural(Math.abs(days), ["день", "дня", "дней"])} назад`
+          : `${plural(days, ["день", "дня", "дней"])} осталось`;
+  const urgent = info.tone === "danger" || info.tone === "off";
 
   return (
     <>
-      <p style={{ margin: 0 }}>
-        <b>{account.label}</b> · <span className={days !== null && days <= 3 ? "pill warn" : "pill ok"}>{state}</span>
-      </p>
-      {account.valid_until && (
-        <p className="hint" style={{ margin: "8px 0 0" }}>
-          Действует до {new Date(account.valid_until).toLocaleDateString("ru-RU")}
+      <section className={`tg-hero${urgent ? " tg-hero-danger" : ""}`}>
+        <div className="tg-hero-head">
+          <span className="tg-kicker">Ваш доступ</span>
+          <span className={`tg-status ${info.tone}`}>{info.short}</span>
+        </div>
+        <div className="tg-hero-main">
+          <div className="tg-hero-value">{heroValue}</div>
+          <div className="tg-hero-label">{heroLabel}</div>
+        </div>
+        <p className="tg-hero-text">
+          Аккаунт <b>{account.label}</b>
+          {account.valid_until ? ` · действует до ${dateText(account.valid_until)}` : ""}
         </p>
+        <div className="tg-actions">
+          {account.enabled ? (
+            <>
+              <button
+                type="button"
+                className="tg-btn tg-btn-primary"
+                onClick={() => openBot(`buy_${plans[0].days}`)}
+              >
+                Продлить подписку
+                <Icon name="arrow" size={17} />
+              </button>
+              <button type="button" className="tg-btn tg-btn-secondary" onClick={openSupport}>
+                Поддержка
+              </button>
+            </>
+          ) : (
+            <>
+              <button type="button" className="tg-btn tg-btn-primary" onClick={openSupport}>
+                Написать в поддержку
+                <Icon name="arrow" size={17} />
+              </button>
+              <button
+                type="button"
+                className="tg-btn tg-btn-secondary"
+                onClick={() => setTab("history")}
+              >
+                История
+              </button>
+            </>
+          )}
+        </div>
+      </section>
+
+      {info.tone !== "ok" && (
+        <div className={`tg-alert${urgent ? " danger" : ""}`}>
+          <div>
+            <b>{info.title}</b>
+            {info.detail}
+          </div>
+        </div>
       )}
 
-      {account.last_payment && (
-        <p className="hint" style={{ margin: "4px 0 0" }}>
-          Последняя оплата:{" "}
-          {account.last_payment.amount} ₽ · {account.last_payment.days} дн. ·{" "}
-          {new Date(account.last_payment.paid_at).toLocaleDateString("ru-RU")}
-        </p>
+      {pending && (
+        <section className="tg-card">
+          <div className="tg-pay-top">
+            <h3>Заказ ожидает подтверждения</h3>
+            <span className="tg-pill warn">Ожидает</span>
+          </div>
+          <p style={{ marginTop: 8 }}>
+            {money(pending)} · {pending.days} дн. Если вы уже перевели сумму, нажмите «Я оплатил»
+            в чате с ботом — после подтверждения срок обновится здесь.
+          </p>
+          <div className="tg-actions">
+            <button
+              type="button"
+              className="tg-btn tg-btn-secondary tg-btn-block"
+              onClick={() => openBot(`buy_${pending.days}`)}
+            >
+              Продолжить оплату
+            </button>
+          </div>
+        </section>
       )}
 
-      {payments.length > 0 && (
-        <table style={{ marginTop: 14 }}>
-          <thead>
-            <tr>
-              <th>Сумма</th>
-              <th>Дней</th>
-              <th>Статус</th>
-              <th>Дата</th>
-            </tr>
-          </thead>
-          <tbody>
-            {payments.map((p, index) => (
-              <tr key={index}>
-                <td className="mono">{p.amount} ₽</td>
-                <td>{p.days}</td>
-                <td>{p.status === "paid" ? "оплачено" : p.status === "pending" ? "ожидает" : "отменено"}</td>
-                <td>{new Date(p.paid_at || p.created_at).toLocaleDateString("ru-RU")}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <section className="tg-card tg-menu">
+        <button type="button" className="tg-link-row" onClick={() => setTab("plans")}>
+          <span className="tg-link-row-main">
+            <Icon name="plans" size={18} />
+            <span>
+              Тарифы и продление
+              <small>Выбрать срок и перейти к оплате</small>
+            </span>
+          </span>
+          <span className="tg-chevron">
+            <Icon name="arrow" size={16} />
+          </span>
+        </button>
+        <button type="button" className="tg-link-row" onClick={() => setTab("history")}>
+          <span className="tg-link-row-main">
+            <Icon name="history" size={18} />
+            <span>
+              История оплат
+              <small>Все покупки и продления</small>
+            </span>
+          </span>
+          <span className="tg-chevron">
+            <Icon name="arrow" size={16} />
+          </span>
+        </button>
+        <button type="button" className="tg-link-row" onClick={openSupport}>
+          <span className="tg-link-row-main">
+            <Icon name="support" size={18} />
+            <span>
+              Поддержка
+              <small>Поможем с доступом и оплатой</small>
+            </span>
+          </span>
+          <span className="tg-chevron">
+            <Icon name="arrow" size={16} />
+          </span>
+        </button>
+      </section>
+
+      <section className="tg-card">
+        <h3>Почему Token Hub</h3>
+        <ul className="tg-benefits">
+          <li>Ключи переключаются сами, когда заканчивается лимит.</li>
+          <li>Готовые скиллы и память ассистента между сессиями.</li>
+          <li>Ключ доступа хранится в чате с ботом и не показывается в кабинете.</li>
+        </ul>
+      </section>
+    </>
+  );
+}
+
+function PlansTab({ data, account, plans, pending, openBot }) {
+  const actionLabel = account?.enabled ? "Продлить" : "Выбрать";
+
+  return (
+    <>
+      <div className="tg-section-head">
+        <h2>Тарифы</h2>
+        <p>Один доступ — все возможности Token Hub. Срок можно продлить в любой момент.</p>
+      </div>
+
+      {account && !account.enabled && (
+        <div className="tg-alert danger">
+          <div>
+            <b>Доступ приостановлен</b>
+            Оплата не включит его автоматически — сначала напишите в поддержку.
+          </div>
+        </div>
       )}
 
-      <div style={{ display: "grid", gap: 8, marginTop: 14 }}>
-        {plans.map((plan) => (
-          <button
-            key={plan.days}
-            className="primary"
-            onClick={() => openBot(`buy_${plan.days}`)}
-          >
-            Продлить · {plan.days} дн. — {plan.price} ₽
-          </button>
+      <div className="tg-plans">
+        {plans.map((plan, index) => (
+          <article key={plan.days} className={`tg-plan${index === 0 ? " tg-plan-featured" : ""}`}>
+            <div>
+              <div className="tg-plan-days">
+                {plan.days} {plural(plan.days, ["день", "дня", "дней"])}
+              </div>
+              <div className="tg-plan-per">
+                {Math.max(1, Math.round(plan.price / plan.days))} ₽ в день
+              </div>
+            </div>
+            <div className="tg-plan-side">
+              <div className="tg-plan-price">{plan.price} ₽</div>
+              <button
+                type="button"
+                className="tg-btn tg-btn-primary tg-btn-sm"
+                onClick={() => openBot(`buy_${plan.days}`)}
+              >
+                {actionLabel}
+              </button>
+            </div>
+          </article>
         ))}
       </div>
+
+      {pending && (
+        <p className="tg-note">
+          У вас уже есть заказ на {pending.days} дн. на сумму {money(pending)}. Открыть его можно
+          кнопкой «{actionLabel}» — новый заказ не создастся, бот покажет текущий.
+        </p>
+      )}
+
+      {!data && (
+        <p className="tg-note">
+          Это предварительный просмотр тарифов. Актуальные цены и оплата доступны в боте Token
+          Hub.
+        </p>
+      )}
+
+      <section className="tg-card tg-steps">
+        <h3>Как проходит оплата</h3>
+        <ol>
+          <li>Выберите срок — бот создаст заказ и покажет точную сумму.</li>
+          <li>Переведите сумму по ссылке из бота и нажмите «Я оплатил».</li>
+          <li>После подтверждения срок продлится, а ключ придёт в чат.</li>
+        </ol>
+      </section>
     </>
+  );
+}
+
+function HistoryTab({ payments, setTab }) {
+  return (
+    <>
+      <div className="tg-section-head">
+        <h2>История оплат</h2>
+        <p>Последние покупки и продления, привязанные к вашему Telegram.</p>
+      </div>
+
+      {payments.length === 0 ? (
+        <section className="tg-empty">
+          <div className="tg-empty-icon">
+            <Icon name="history" size={20} />
+          </div>
+          <h3>Оплат пока нет</h3>
+          <p>Когда вы купите или продлите доступ, записи появятся здесь.</p>
+          <button
+            type="button"
+            className="tg-btn tg-btn-secondary tg-btn-sm"
+            onClick={() => setTab("plans")}
+          >
+            Посмотреть тарифы
+          </button>
+        </section>
+      ) : (
+        <div className="tg-list">
+          {payments.map((payment, index) => {
+            const status = paymentStatus(payment);
+            return (
+              <article key={index} className="tg-pay">
+                <div className="tg-pay-icon">
+                  <Icon name="card" size={18} />
+                </div>
+                <div className="tg-pay-body">
+                  <div className="tg-pay-top">
+                    <b>{money(payment)}</b>
+                    <span className={`tg-pill ${status.tone}`}>{status.label}</span>
+                  </div>
+                  <span className="tg-pay-sub">
+                    {payment.days} дн. · {dateText(payment.paid_at || payment.created_at, true)}
+                  </span>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </>
+  );
+}
+
+function ProfileTab({ data, account, openBot, openSupport }) {
+  if (!data) {
+    return (
+      <>
+        <div className="tg-section-head">
+          <h2>Профиль</h2>
+          <p>Откройте кабинет из бота, чтобы увидеть свой доступ и историю оплат.</p>
+        </div>
+        <section className="tg-empty">
+          <div className="tg-empty-icon">
+            <Icon name="user" size={20} />
+          </div>
+          <h3>Вход через Telegram</h3>
+          <p>Нажмите «Открыть бота», затем кнопку «Кабинет» в меню бота.</p>
+          <button type="button" className="tg-btn tg-btn-primary tg-btn-sm" onClick={() => openBot()}>
+            Открыть бота
+          </button>
+        </section>
+        <SupportCard openSupport={openSupport} />
+        <AboutCard />
+      </>
+    );
+  }
+
+  const info = account ? statusInfo(account) : null;
+
+  return (
+    <>
+      <section className="tg-profile-head">
+        <div className="tg-avatar">
+          {(data.user?.name || "TH").trim().slice(0, 1).toUpperCase()}
+        </div>
+        <div>
+          <h2>{data.user?.name || "Клиент Token Hub"}</h2>
+          <p>{data.user?.username ? `@${data.user.username}` : "Telegram-аккаунт"}</p>
+        </div>
+      </section>
+
+      <section className="tg-card">
+        <h3>Доступ</h3>
+        {account ? (
+          <dl className="tg-kv">
+            <div>
+              <dt>Аккаунт</dt>
+              <dd>{account.label}</dd>
+            </div>
+            <div>
+              <dt>Статус</dt>
+              <dd>
+                <span className={`tg-status ${info.tone}`}>{info.short}</span>
+              </dd>
+            </div>
+            <div>
+              <dt>Действует до</dt>
+              <dd>{account.valid_until ? dateText(account.valid_until) : "бессрочно"}</dd>
+            </div>
+            {account.last_payment && (
+              <div>
+                <dt>Последняя оплата</dt>
+                <dd>
+                  {money(account.last_payment)} · {account.last_payment.days} дн.
+                </dd>
+              </div>
+            )}
+          </dl>
+        ) : (
+          <p>Доступ ещё не привязан. Его можно купить или привязать существующий ключ в боте.</p>
+        )}
+      </section>
+
+      <section className="tg-card tg-menu">
+        <button type="button" className="tg-link-row" onClick={openSupport}>
+          <span className="tg-link-row-main">
+            <Icon name="support" size={18} />
+            <span>
+              Поддержка
+              <small>Ответим в чате поддержки</small>
+            </span>
+          </span>
+          <span className="tg-chevron">
+            <Icon name="arrow" size={16} />
+          </span>
+        </button>
+        <button type="button" className="tg-link-row" onClick={() => openBot()}>
+          <span className="tg-link-row-main">
+            <Icon name="user" size={18} />
+            <span>
+              Открыть бота
+              <small>Доступ, оплата и чат с поддержкой</small>
+            </span>
+          </span>
+          <span className="tg-chevron">
+            <Icon name="arrow" size={16} />
+          </span>
+        </button>
+        <button type="button" className="tg-link-row" onClick={() => openBot("link")}>
+          <span className="tg-link-row-main">
+            <Icon name="plans" size={18} />
+            <span>
+              Привязать другой ключ
+              <small>Перенести продление на другой аккаунт</small>
+            </span>
+          </span>
+          <span className="tg-chevron">
+            <Icon name="arrow" size={16} />
+          </span>
+        </button>
+      </section>
+
+      <AboutCard />
+    </>
+  );
+}
+
+function AboutCard() {
+  return (
+    <section className="tg-card tg-about">
+      <h3>О Token Hub</h3>
+      <p>
+        Token Hub — пул рабочих ключей для OpenCode: модель отвечает, даже когда у одного ключа
+        заканчивается лимит, переключение происходит само.
+      </p>
+      <ul className="tg-benefits">
+        <li>Автопереключение ключей без вашего участия.</li>
+        <li>Готовые скиллы и память ассистента между сессиями.</li>
+        <li>Продление в Telegram — ключ приходит в чат после подтверждения.</li>
+      </ul>
+      <p className="tg-muted">
+        Ключ доступа не показывается в кабинете — он хранится в чате с ботом.
+      </p>
+    </section>
+  );
+}
+
+function SupportCard({ openSupport }) {
+  return (
+    <section className="tg-support">
+      <div>
+        <h3>Нужна помощь?</h3>
+        <p>Ответим на вопросы по доступу и оплате.</p>
+      </div>
+      <button
+        type="button"
+        className="tg-btn tg-btn-secondary tg-btn-sm"
+        onClick={openSupport}
+      >
+        Написать
+      </button>
+    </section>
   );
 }

@@ -58,8 +58,30 @@ function reply(chatId, text, rows) {
   });
 }
 
-async function edit(chatId, messageId, text, rows) {
-  const result = await telegram("editMessageText", {
+const BANNER_URL = `${PANEL_URL}/tokenhub-banner.png`;
+
+/** A branded photo message; falls back to plain text if the banner is unavailable. */
+async function sendBanner(chatId, caption, rows) {
+  const photo = await telegram("sendPhoto", {
+    chat_id: chatId,
+    photo: BANNER_URL,
+    caption,
+    parse_mode: "HTML",
+    reply_markup: rows ? keyboard(rows) : undefined,
+  });
+  if (!photo?.ok) {
+    await reply(chatId, caption, rows);
+  }
+}
+
+/** Edits text or a photo caption, whichever the pressed message actually is. */
+async function editAny(chatId, messageId, text, rows) {
+  if (!messageId) {
+    await reply(chatId, text, rows);
+    return false;
+  }
+
+  const textResult = await telegram("editMessageText", {
     chat_id: chatId,
     message_id: messageId,
     text,
@@ -67,40 +89,40 @@ async function edit(chatId, messageId, text, rows) {
     disable_web_page_preview: true,
     ...(rows ? { reply_markup: keyboard(rows) } : {}),
   });
-
-  // The menu is a photo, and a photo message has no text to edit: send a fresh message
-  // instead of failing silently.
-  if (!result?.ok && !isNotModified(result)) {
-    await reply(chatId, text, rows);
+  if (textResult?.ok) {
+    return true;
   }
+  if (isNotModified(textResult)) {
+    return false;
+  }
+
+  // Photo messages (the branded banner) have a caption instead of text.
+  const captionResult = await telegram("editMessageCaption", {
+    chat_id: chatId,
+    message_id: messageId,
+    caption: text,
+    parse_mode: "HTML",
+    ...(rows ? { reply_markup: keyboard(rows) } : {}),
+  });
+  if (captionResult?.ok) {
+    return true;
+  }
+  if (isNotModified(captionResult)) {
+    return false;
+  }
+
+  await reply(chatId, text, rows);
+  return false;
+}
+
+async function edit(chatId, messageId, text, rows) {
+  return editAny(chatId, messageId, text, rows);
 }
 
 /// One place that "replaces the pressed message when possible, otherwise replies" — the
 /// rule that keeps the chat free of a new message per button press.
 async function answer(chatId, messageId, text, rows) {
-  if (messageId) {
-    const result = await telegram("editMessageText", {
-      chat_id: chatId,
-      message_id: messageId,
-      text,
-      parse_mode: "HTML",
-      disable_web_page_preview: true,
-      ...(rows ? { reply_markup: keyboard(rows) } : {}),
-    });
-    if (result?.ok) {
-      return true;
-    }
-
-    // "message is not modified" (двойной клик / устаревшая кнопка) — не создаём спам,
-    // просто молча соглашаемся. Остальные 400 (например, фото-меню без текста) —
-    // повод прислать ответ новым сообщением.
-    if (isNotModified(result)) {
-      return false;
-    }
-  }
-
-  await reply(chatId, text, rows);
-  return false;
+  return editAny(chatId, messageId, text, rows);
 }
 
 const menuRows = [
@@ -912,9 +934,20 @@ async function clientAccount(chatId) {
 }
 
 /** The client side of the bot: no admin controls, only their own access. */
-async function clientHome(chatId, messageId, from) {
+async function clientHome(chatId, messageId, from, options = {}) {
   const account = await clientAccount(chatId);
   const plans = await plansList();
+  const planLines = plans.map((p) => `• ${p.days} дн. — <b>${p.price} ₽</b>`).join("\n");
+
+  const send = async (text, rows) => {
+    if (messageId) {
+      await edit(chatId, messageId, text, rows);
+    } else if (options.photo) {
+      await sendBanner(chatId, text, rows);
+    } else {
+      await reply(chatId, text, rows);
+    }
+  };
 
   if (!account) {
     const planButtons = [];
@@ -927,27 +960,25 @@ async function clientHome(chatId, messageId, from) {
       );
     }
     const text =
-      `<b>Token Hub</b>\n` +
-      `Здравствуйте, ${esc(clientName(from))}!\n\n` +
-      `Здесь можно купить доступ и продлить его. После оплаты ключ придёт прямо в этот чат — ` +
-      `ничего вводить вручную не нужно.\n\n` +
-      (plans.length > 1
-        ? `Тарифы: ${plans.map((p) => `${p.days} дн. — ${p.price} ₽`).join(" · ")}.`
-        : `Тариф: ${plans[0].price} ₽ · ${plans[0].days} дней.`);
+      `<b>Token Hub</b> — доступ к OpenCode\n\n` +
+      `Здравствуйте, ${esc(clientName(from))}! Здесь можно купить доступ и продлить его. ` +
+      `После оплаты ключ приходит в этот чат — ничего вводить вручную не нужно.\n\n` +
+      `<blockquote><b>Почему выбирают Token Hub</b>\n` +
+      `• Ключи переключаются сами, когда заканчивается лимит\n` +
+      `• Готовые скиллы и память ассистента\n` +
+      `• Ключ приходит в чат сразу после подтверждения оплаты</blockquote>\n\n` +
+      `<blockquote><b>Тарифы</b>\n${planLines}</blockquote>`;
     const buttons = [
       ...planButtons,
-      [{ text: "У меня уже есть ключ", callback_data: "c:link" }],
+      [{ text: "🔑 У меня уже есть ключ", callback_data: "c:link" }],
       [
-        { text: "🌐 О Token Hub", web_app: { url: WEBAPP_URL } },
+        { text: "🌐 Веб-кабинет", web_app: { url: WEBAPP_URL } },
         { text: "❓ Помощь", callback_data: "c:help" },
       ],
+      [{ text: "ℹ️ О сервисе", callback_data: "c:about" }],
       ...(await supportBotRows()),
     ];
-    if (messageId) {
-      await edit(chatId, messageId, text, buttons);
-    } else {
-      await reply(chatId, text, buttons);
-    }
+    await send(text, buttons);
     return;
   }
 
@@ -968,30 +999,18 @@ async function clientHome(chatId, messageId, from) {
   );
   const paid = history.find((p) => p.status === "paid");
   const lastLine = paid
-    ? `Последняя оплата: <b>${money(paid)}</b> · ${paid.days} дн. · ${dateText(paid.paid_at)}`
-    : "Оплат пока не было.";
-
-  const historyText = history.length
-    ? "\n\n" +
-      history
-        .map((p) => {
-          const status =
-            p.status === "paid" ? "оплачено" : p.status === "pending" ? "ожидает" : "отменено";
-          return `• ${money(p)} · ${p.days} дн. · ${status}${p.paid_at ? " " + dateText(p.paid_at) : ""}`;
-        })
-        .join("\n")
-    : "";
+    ? `<b>${money(paid)}</b> · ${paid.days} дн. · ${dateText(paid.paid_at)}`
+    : "оплат пока не было";
 
   const text =
-    `<b>Доступ ${state === "выключен" ? "выключен" : state.startsWith("закончился") ? "закончился" : "активен"}</b>\n` +
-    `Аккаунт: ${esc(account.label)}\n` +
-    `Статус: ${state}` +
-    (account.valid_until ? ` (до ${dateText(account.valid_until)})` : "") +
+    `<b>Личный кабинет</b>\n\n` +
+    `<blockquote>👤 <b>${esc(clientName(from))}</b>\n` +
+    `🔑 Аккаунт: <b>${esc(account.label)}</b>\n` +
+    `⏳ Срок: <b>${state}</b>${account.valid_until ? ` до ${dateText(account.valid_until)}` : ""}\n` +
+    `💳 Последняя оплата: ${lastLine}</blockquote>` +
     (account.enabled
-      ? `\nТарифы: ${plans.map((p) => `${p.days} дн. — ${p.price} ₽`).join(" · ")}\n`
-      : `\nДоступ приостановлен администратором. Оплата не включит его автоматически — напишите в поддержку.\n`) +
-    lastLine +
-    historyText;
+      ? ""
+      : `\n\n<blockquote>⚠️ Доступ приостановлен администратором. Оплата не включит его автоматически — напишите в поддержку.</blockquote>`);
 
   const buttons = [];
   if (account.enabled) {
@@ -1005,21 +1024,21 @@ async function clientHome(chatId, messageId, from) {
         })),
       );
     }
-    buttons.push([{ text: "У меня другой ключ", callback_data: "c:link" }]);
   }
-  buttons.push(
-    [
-      { text: "🌐 Визитка и профиль", web_app: { url: WEBAPP_URL } },
+  buttons.push([
+    { text: "🌐 Веб-кабинет", web_app: { url: WEBAPP_URL } },
+    { text: "📜 История", callback_data: "c:hist" },
+  ]);
+  if (account.enabled) {
+    buttons.push([
+      { text: "🔑 Другой ключ", callback_data: "c:link" },
       { text: "❓ Помощь", callback_data: "c:help" },
-    ],
-  );
+    ]);
+  }
+  buttons.push([{ text: "ℹ️ О сервисе", callback_data: "c:about" }]);
   buttons.push(...(await supportBotRows()));
 
-  if (messageId) {
-    await edit(chatId, messageId, text, buttons);
-  } else {
-    await reply(chatId, text, buttons);
-  }
+  await send(text, buttons);
 }
 
 /** A client asks to unlink the chat and wipe their Telegram identity from our records. */
@@ -1055,17 +1074,47 @@ async function clientHelp(chatId, messageId) {
   return answer(
     chatId,
     messageId,
-    "<b>Помощь</b>\n" +
-      "• <b>Как подключить?</b> Скопируйте ключ <code>thub_…</code> из этого чата и вставьте в TokenHub на экране активации.\n" +
-      "• <b>Как продлить?</b> «Мой доступ» → «Продлить», переведите сумму с копейками и нажмите «Я оплатил».\n" +
-      "• <b>Когда придёт ключ?</b> После подтверждения оплаты — сразу в этот чат.\n" +
-      "• <b>Ключ не подходит?</b> Проверьте, что скопирован целиком; если не помогло — напишите в поддержку.",
+    "<b>Помощь</b>\n\n" +
+      "<blockquote><b>Как подключить?</b>\n" +
+      "Скопируйте ключ <code>thub_…</code> из этого чата и вставьте в TokenHub на экране активации.</blockquote>\n" +
+      "<blockquote><b>Как продлить?</b>\n" +
+      "«Мой доступ» → «Продлить», переведите сумму с копейками и нажмите «Я оплатил».</blockquote>\n" +
+      "<blockquote><b>Когда придёт ключ?</b>\n" +
+      "После подтверждения оплаты — сразу в этот чат.</blockquote>\n" +
+      "<blockquote><b>Ключ не подходит?</b>\n" +
+      "Проверьте, что скопирован целиком; если не помогло — напишите в поддержку.</blockquote>",
     [
       [{ text: "Мой доступ", callback_data: "c:home" }, { text: "История", callback_data: "c:hist" }],
       [{ text: "❓ Частые вопросы", callback_data: "c:faq" }],
       ...supportRows,
-      [{ text: "🌐 Открыть визитку", web_app: { url: WEBAPP_URL } }],
+      [{ text: "🌐 Открыть веб-кабинет", web_app: { url: WEBAPP_URL } }],
       [{ text: "🗑 Удалить мои данные", callback_data: "c:delete" }],
+    ],
+  );
+}
+
+/** "О сервисе": what Token Hub is and what is included, in the same card style. */
+async function clientAbout(chatId, messageId) {
+  const supportRows = await supportBotRows([
+    [{ text: "« Назад", callback_data: "c:home" }],
+  ]);
+  return answer(
+    chatId,
+    messageId,
+    "<b>О Token Hub</b>\n\n" +
+      "Token Hub — пул рабочих ключей для вашего OpenCode: модель отвечает, даже когда у одного ключа " +
+      "заканчивается лимит, переключение происходит само.\n\n" +
+      "<blockquote><b>Что входит в доступ</b>\n" +
+      "• Автопереключение ключей без вашего участия\n" +
+      "• Готовые скиллы для OpenCode\n" +
+      "• Память ассистента между сессиями\n" +
+      "• Продление в Telegram — ключ приходит в чат</blockquote>\n" +
+      "<blockquote><b>Полезные ссылки</b>\n" +
+      "• Веб-кабинет — профиль, срок, тарифы и история оплат\n" +
+      "• Поддержка — ответит на вопросы по доступу и оплате</blockquote>",
+    [
+      [{ text: "🌐 Открыть веб-кабинет", web_app: { url: WEBAPP_URL } }],
+      ...supportRows,
     ],
   );
 }
@@ -1097,17 +1146,19 @@ async function clientHistory(chatId, messageId) {
   );
 
   const text = rows.length
-    ? `<b>История оплат</b>\n` +
+    ? `<b>История оплат</b>\n\n<blockquote>` +
       rows
         .map((p) => {
           const status =
             p.status === "paid" ? "✅ оплачено" : p.status === "pending" ? "⏳ ожидает" : "✖ отменено";
-          return `• ${money(p)} · ${p.days} дн. · ${status} · ${dateText(p.created_at)}`;
+          return `• ${dateText(p.created_at)} — <b>${money(p)}</b> · ${p.days} дн. · ${status}`;
         })
-        .join("\n")
-    : "<b>История оплат</b>\nПока пусто.";
+        .join("\n") +
+      "</blockquote>"
+    : "<b>История оплат</b>\n\n<blockquote>Оплат пока не было. Когда купите или продлите доступ, записи появятся здесь.</blockquote>";
 
-  return answer(chatId, messageId, text, [[{ text: "« Мой доступ", callback_data: "c:home" }]]);
+  const buttons = [[{ text: "« Мой доступ", callback_data: "c:home" }]];
+  return answer(chatId, messageId, text, [...buttons, ...(await supportBotRows())]);
 }
 
 async function bindAccount(chatId, accountId, from) {
@@ -1213,19 +1264,17 @@ async function sendClientOrder(chatId, payment, label, link) {
   kb.push([{ text: "Отменить заказ", callback_data: `c:cancel:${payment.id}` }]);
 
   const promoLine = payment.promo_code
-    ? `Промокод <b>${esc(payment.promo_code)}</b>: −${payment.discount_pct}%\n`
+    ? `\n🎟 Промокод: <b>${esc(payment.promo_code)}</b> (−${payment.discount_pct}%)`
     : "";
   const sent = await reply(
     chatId,
-    `<b>Ждём оплату</b> — заказ #${payment.id}\n` +
-      (payment.renew_access_key_id ? `Аккаунт: <b>${esc(label)}</b>\n` : "") +
-      `Доступ: <b>${payment.days} дней</b>${payment.renew_access_key_id ? " (продление)" : ""}\n` +
-      promoLine +
-      `К оплате: <b>${total}</b>\n\n` +
+    `<b>Счёт на оплату</b> · заказ #${payment.id}\n\n` +
+      `<blockquote>📦 Доступ: <b>${payment.days} дней</b>${payment.renew_access_key_id ? " (продление)" : ""}\n` +
+      (payment.renew_access_key_id ? `🔑 Аккаунт: <b>${esc(label)}</b>\n` : "") +
+      `💳 К оплате: <b>${total}</b>${promoLine}</blockquote>\n\n` +
       (link
-        ? `Переведите ровно эту сумму по кнопке ниже.\n`
-        : `Ссылку на оплату пришлёт администратор.\n`) +
-      `Копейки нужны, чтобы найти именно ваш перевод.\n\n` +
+        ? `Переведите ровно эту сумму по кнопке ниже — копейки нужны, чтобы найти именно ваш перевод.\n\n`
+        : `Ссылку на оплату пришлёт администратор.\n\n`) +
       `После оплаты нажмите «Я оплатил» — проверю и пришлю ключ в этот чат.\n` +
       `Есть промокод? Отправьте <code>/promo КОД</code>.`,
     kb,
@@ -1437,6 +1486,9 @@ async function handleClientCallback(callback) {
   if (data === "c:help") {
     return clientHelp(chatId, messageId);
   }
+  if (data === "c:about") {
+    return clientAbout(chatId, messageId);
+  }
   if (data === "c:faq") {
     return answer(
       chatId,
@@ -1526,8 +1578,18 @@ async function handleClientMessage(message) {
     const days = startPayload.split("_")[1];
     return clientBuy(chatId, message.from, days);
   }
+  if (startPayload === "link") {
+    return reply(
+      chatId,
+      "Пришлите ваш ключ доступа одним сообщением — он начинается с <code>thub_</code>.\n" +
+        "После этого оплата и продление будут приходить в этот чат.",
+      [[{ text: "« Назад", callback_data: "c:home" }]],
+    );
+  }
   if (text.startsWith("/start") || text.startsWith("/status") || text.startsWith("/menu")) {
-    return clientHome(chatId, null, message.from);
+    return clientHome(chatId, null, message.from, {
+      photo: text.startsWith("/start") || text.startsWith("/menu"),
+    });
   }
   if (text.startsWith("/buy")) {
     return clientBuy(chatId, message.from, text.split(/\s+/)[1]);
@@ -1537,6 +1599,9 @@ async function handleClientMessage(message) {
   }
   if (text.startsWith("/promo")) {
     return applyPromo(chatId, text.slice("/promo".length));
+  }
+  if (text.startsWith("/about")) {
+    return clientAbout(chatId);
   }
   if (text.startsWith("/help")) {
     return clientHelp(chatId);
