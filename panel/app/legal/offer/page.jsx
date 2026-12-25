@@ -4,6 +4,7 @@ import {
   legalOperator,
   operatorLine,
 } from "../../../lib/legal";
+import { planDiscount, planPerMonth } from "../../../lib/plans";
 
 export const dynamic = "force-dynamic";
 export const metadata = {
@@ -56,11 +57,15 @@ export default async function OfferPage() {
         <p>3.1. Стоимость и срок указаны при оформлении заказа.</p>
         <p>3.2. Актуальные тарифы:</p>
         <ul>
-          {plans.map((plan) => (
-            <li key={plan.days}>
-              {plan.days} дней — {plan.price} ₽
-            </li>
-          ))}
+          {plans.map((plan) => {
+            const discount = planDiscount(plan, plans[0]);
+            return (
+              <li key={plan.days}>
+                {plan.days} дней — {plan.price} ₽ ({planPerMonth(plan)} ₽/мес
+                {discount > 0 ? `, скидка ${discount}%` : ""})
+              </li>
+            );
+          })}
         </ul>
         <p>
           3.3. Оплата производится онлайн через платёжный сервис Platega (СБП или криптовалюта)

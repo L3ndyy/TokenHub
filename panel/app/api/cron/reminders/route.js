@@ -52,7 +52,7 @@ export async function GET(request) {
   const cfg = Object.fromEntries(cfgRows.map((row) => [row.key, row.value]));
   const plans = parsePlans(
     cfg.plans,
-    Number.parseInt(cfg.price ?? "690", 10) || 690,
+    Number.parseInt(cfg.price ?? "500", 10) || 500,
     Number.parseInt(cfg.days ?? "30", 10) || 30,
   );
   const plan = plans[0];

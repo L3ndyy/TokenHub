@@ -1,7 +1,7 @@
 // Главная для клиентов: панель управления спрятана за /admin, здесь — что это,
 // как подключить и где проверить состояние сервиса. Адрес /admin не рекламируем.
 import { query } from "../lib/db";
-import { parsePlans } from "../lib/plans";
+import { parsePlans, planPerMonth, planDiscount } from "../lib/plans";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +21,7 @@ export default async function Home() {
   }
   const plans = parsePlans(
     cfg.plans,
-    Number.parseInt(cfg.price ?? "690", 10) || 690,
+    Number.parseInt(cfg.price ?? "500", 10) || 500,
     Number.parseInt(cfg.days ?? "30", 10) || 30,
   );
   const support = String(cfg.support_bot_username ?? "")
@@ -92,7 +92,16 @@ export default async function Home() {
           </p>
           {plans.length > 1 && (
             <p className="hint">
-              Другие сроки: {plans.slice(1).map((p) => `${p.days} дн. — ${p.price} ₽`).join(" · ")}
+              Другие сроки:{" "}
+              {plans
+                .slice(1)
+                .map((p) => {
+                  const discount = planDiscount(p, plans[0]);
+                  return `${p.days} дн. — ${p.price} ₽ (${planPerMonth(p)} ₽/мес${
+                    discount > 0 ? `, −${discount}%` : ""
+                  })`;
+                })
+                .join(" · ")}
             </p>
           )}
         </section>
