@@ -15,7 +15,8 @@ import {
   addKey,
   applyOpenCodeConfig,
   checkAllKeys,
-  checkKey,
+  checkKeyQuota,
+  isTauri,
   panelSync,
   removeKey,
   reorderKeys,
@@ -35,10 +36,18 @@ type KeyState = 'active' | 'paused' | 'error' | 'disabled';
 
 const STATUS_CONFIG: Record<KeyState, { label: string; dot: string }> = {
   active: { label: 'Работает', dot: 'bg-[var(--ok)]' },
-  paused: { label: 'Пауза', dot: 'bg-[var(--warn)]' },
-  error: { label: 'Ошибка', dot: 'bg-[var(--danger)]' },
+  paused: { label: 'Лимит исчерпан', dot: 'bg-[var(--warn)]' },
+  error: { label: 'Недействителен', dot: 'bg-[var(--danger)]' },
   disabled: { label: 'Выключен', dot: 'bg-[var(--muted)]' },
 };
+
+interface CheckProgress {
+  done: number;
+  total: number;
+  name: string;
+  status: string;
+  detail: string;
+}
 
 function keyState(key: KeyStatus): KeyState {
   const exhausted = !!key.exhaustedUntilUtc && new Date(key.exhaustedUntilUtc).getTime() > Date.now();
@@ -58,9 +67,9 @@ function formatUntil(utc: string | null): string | null {
   if (date.getTime() - Date.now() > 86_400_000) {
     const day = shortDate(utc);
     const left = daysLeft(utc);
-    return `лимит до ${day ?? '—'}${left ? ` · ${left}` : ''}`;
+    return `лимит исчерпан до ${day ?? '—'}${left ? ` · ${left}` : ''}`;
   }
-  return `до ${new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' }).format(date)}`;
+  return `лимит исчерпан до ${new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' }).format(date)}`;
 }
 
 /** Keeps a paused key's last reason to one line; the full text stays in the tooltip. */
@@ -80,6 +89,7 @@ export function KeysView() {
   const [editLabel, setEditLabel] = useState('');
   const [editKey, setEditKey] = useState('');
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<CheckProgress | null>(null);
   const [settings, setSettings] = useState<SettingsView | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -97,6 +107,21 @@ export function KeysView() {
   useEffect(() => {
     if (settingsState.data) setSettings(settingsState.data);
   }, [settingsState.data]);
+
+  // Parallel quota check reports each finished key through a Tauri event.
+  useEffect(() => {
+    if (!isTauri()) return;
+    let unlisten: (() => void) | undefined;
+    void import('@tauri-apps/api/event')
+      .then(({ listen }) =>
+        listen<CheckProgress>('key-check-progress', (event) => setProgress(event.payload))
+      )
+      .then((stop) => {
+        unlisten = stop;
+      })
+      .catch(() => undefined);
+    return () => unlisten?.();
+  }, []);
 
   // Close the bulk-actions popover on any click outside it.
   useEffect(() => {
@@ -134,6 +159,10 @@ export function KeysView() {
 
   const total = items.length;
   const working = items.filter((key) => key.available).length;
+  const problemKeys = items.filter((key) => {
+    const state = keyState(key);
+    return state === 'paused' || state === 'error' || (state === 'active' && /недоступн/i.test(key.lastStatus));
+  });
 
   const handleAddKey = async () => {
     if (!newKey.trim()) {
@@ -153,20 +182,31 @@ export function KeysView() {
 
   const handleCheckAll = async () => {
     setBusy(true);
+    setProgress({ done: 0, total: items.length, name: '', status: '', detail: '' });
     try {
       const results = await checkAllKeys();
-      const failed = results.filter((r) => r.status !== 'ok').length;
+      const failed = results.filter((r) => r.status === 'error');
+      const unchecked = results.filter((r) => r.status === 'warn');
       await panelSync().catch(() => undefined);
       reload();
       addToast({
-        title: failed ? 'Есть проблемные ключи' : 'Все ключи работают',
-        description: failed ? `Не прошли: ${failed} из ${results.length}` : undefined,
-        type: failed ? 'warning' : 'success',
+        title: failed.length
+          ? 'Есть проблемные ключи'
+          : unchecked.length
+            ? 'Проверка завершена не полностью'
+            : 'Все ключи работают',
+        description: failed.length
+          ? failed.map((r) => `${r.name}: ${r.detail}`).join(' · ')
+          : unchecked.length
+            ? `Не проверено: ${unchecked.map((r) => r.name).join(', ')}`
+            : undefined,
+        type: failed.length || unchecked.length ? 'warning' : 'success',
       });
     } catch (err) {
       addToast({ title: 'Проверка не удалась', description: (err as Error).message, type: 'error' });
     } finally {
       setBusy(false);
+      setProgress(null);
     }
   };
 
@@ -219,8 +259,13 @@ export function KeysView() {
 
   const handleCheck = async (id: string) => {
     try {
-      const status = await checkKey(id);
-      addToast({ title: status, type: 'info' });
+      const status = await checkKeyQuota(id);
+      const problem = /недействителен|исчерпан|недоступн/i.test(status);
+      const unchecked = /не проверено/i.test(status);
+      addToast({
+        title: status,
+        type: problem ? 'warning' : unchecked ? 'info' : 'success',
+      });
       reload();
     } catch (err) {
       addToast({ title: 'Проверка не удалась', description: (err as Error).message, type: 'error' });
@@ -301,6 +346,8 @@ export function KeysView() {
     const state = keyState(key);
     const config = STATUS_CONFIG[state];
     const until = state === 'paused' ? formatUntil(key.limitResetAtUtc ?? key.exhaustedUntilUtc) : null;
+    const activeNote =
+      state === 'active' && /лимит не проверен|недоступн/i.test(key.lastStatus) ? key.lastStatus : null;
     const editing = editingId === key.id;
 
     return (
@@ -323,7 +370,11 @@ export function KeysView() {
             <code className="mono text-[var(--text-2)]">{key.masked}</code>
             {/* `lastStatus` is the last recorded reason, so it must not contradict the state:
                 a working key shows none, a switched-off one says so, a paused one says why. */}
-            {state === 'active' && null}
+            {state === 'active' && activeNote && (
+              <Tooltip label={activeNote}>
+                <span className="text-[var(--text-2)]">{activeNote}</span>
+              </Tooltip>
+            )}
             {state === 'disabled' && (
               <Tooltip label={key.lastStatus || 'причина не записана'}>
                 <span className="text-[var(--text-2)]">
@@ -420,9 +471,15 @@ export function KeysView() {
             <CheckCircle className="mr-2 size-4" strokeWidth={1.5} />
             Применить в OpenCode
           </Button>
-          <Button variant="outline" onClick={handleCheckAll} loading={busy} disabled={busy}>
+          <Button
+            variant="outline"
+            onClick={handleCheckAll}
+            loading={busy}
+            disabled={busy}
+            title="Проверяет реальную генерацию по каждому ключу — тратит 1 токен на ключ"
+          >
             <RotateCcw className={cn('mr-2 size-4', busy && 'animate-spin')} strokeWidth={1.5} />
-            Проверить все
+            Проверить лимиты
           </Button>
           <div className="relative" ref={menuRef}>
             <Tooltip label="Ещё действия">
@@ -467,7 +524,56 @@ export function KeysView() {
             )}
           </div>
         </div>
+        {busy && progress && (
+          <div className="mt-4" role="status" aria-live="polite">
+            <div className="flex items-center justify-between gap-4 text-xs text-[var(--muted)]">
+              <span className="truncate">
+                Проверяю лимиты: {progress.done} из {progress.total || items.length}
+                {progress.name ? ` · ${progress.name}` : ''}
+              </span>
+              <span className="mono shrink-0 tabular-nums">
+                {progress.total ? Math.round((progress.done / progress.total) * 100) : 0}%
+              </span>
+            </div>
+            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[var(--border)]">
+              <div
+                className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-200"
+                style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%` }}
+              />
+            </div>
+          </div>
+        )}
       </Card>
+
+      {/* Problem keys */}
+      {!loading && problemKeys.length > 0 && (
+        <Card>
+          <div className="mb-3 flex items-center justify-between gap-4">
+            <div>
+              <h3 className="engrave text-[13px] font-medium text-[var(--text-2)]">Проблемные ключи</h3>
+              <p className="text-[13px] text-[var(--muted)]">Пул не использует их, пока проблема не исчезнет</p>
+            </div>
+            <span className="mono shrink-0 text-xs text-[var(--muted)]">{problemKeys.length}</span>
+          </div>
+          <div className="divide-y divide-[var(--hairline)]">
+            {problemKeys.map((key) => {
+              const state = keyState(key);
+              const until = state === 'paused' ? formatUntil(key.limitResetAtUtc ?? key.exhaustedUntilUtc) : null;
+              return (
+                <div key={key.id} className="flex items-start justify-between gap-4 py-2.5 first:pt-0 last:pb-0">
+                  <div className="min-w-0">
+                    <p className="truncate text-[13px] font-medium">{key.label}</p>
+                    <p className="mt-0.5 text-xs text-[var(--text-2)]">
+                      {key.lastStatus || (state === 'paused' ? 'лимит исчерпан' : 'недействителен')}
+                    </p>
+                  </div>
+                  {until && <span className="mono shrink-0 text-xs text-[var(--warn)]">{until}</span>}
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+      )}
 
       {/* Failover toggle */}
       <Card>
@@ -508,9 +614,9 @@ export function KeysView() {
               <SelectContent>
                 <SelectItem value="all">Все статусы</SelectItem>
                 <SelectItem value="active">Работает</SelectItem>
-                <SelectItem value="paused">Пауза</SelectItem>
-                <SelectItem value="error">Ошибка</SelectItem>
-            <SelectItem value="disabled">Выключен</SelectItem>
+                <SelectItem value="paused">Лимит исчерпан</SelectItem>
+                <SelectItem value="error">Недействителен</SelectItem>
+                <SelectItem value="disabled">Выключен</SelectItem>
               </SelectContent>
             </Select>
             <Select value={strategy} onValueChange={handleStrategy}>

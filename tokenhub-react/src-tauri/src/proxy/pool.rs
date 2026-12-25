@@ -148,6 +148,23 @@ pub fn exhaustion_until(entry: &mut ApiKeyEntry) -> DateTime<Utc> {
     until
 }
 
+/// True only for requests that actually generate (and therefore spend quota): a successful
+/// `GET /v1/models` says the key is accepted, not that its limit is available.
+pub fn is_generation(method: &str, path: &str) -> bool {
+    if !method.eq_ignore_ascii_case("POST") {
+        return false;
+    }
+    let path = path.trim_end_matches('/').to_lowercase();
+    path.ends_with("/chat/completions")
+        || path.ends_with("/completions")
+        || path.ends_with("/responses")
+        || path.ends_with("/messages")
+}
+
+pub fn format_reset(moment: DateTime<Utc>) -> String {
+    moment.with_timezone(&chrono::Local).format("%d.%m.%Y %H:%M").to_string()
+}
+
 /// Human reason from an upstream error body (`error.code` / `error.type`).
 pub fn short_reason(body: &str) -> String {
     let Ok(value) = serde_json::from_str::<serde_json::Value>(body) else {
@@ -183,6 +200,20 @@ pub fn mark_key(
     status: u16,
     body: &str,
 ) -> String {
+    mark_key_at(settings, id, fault, model, status, body, None)
+}
+
+/// Same as `mark_key`, but an explicit reset moment from the server (`Retry-After`,
+/// `x-ratelimit-reset`, `reset_at`) wins over the weekly heuristic.
+pub fn mark_key_at(
+    settings: &mut AppSettings,
+    id: &str,
+    fault: Fault,
+    model: &str,
+    status: u16,
+    body: &str,
+    reset_at: Option<DateTime<Utc>>,
+) -> String {
     let Some(entry) = settings.keys.iter_mut().find(|k| k.id == id) else {
         return String::new();
     };
@@ -194,20 +225,40 @@ pub fn mark_key(
             format!("Ключ «{label}» недействителен — переключаюсь на следующий")
         }
         Fault::ModelBlocked => {
-            if !entry.blocked_models.iter().any(|m| m.eq_ignore_ascii_case(model)) {
+            if !model.is_empty() && !entry.blocked_models.iter().any(|m| m.eq_ignore_ascii_case(model)) {
                 entry.blocked_models.push(model.to_string());
             }
-            entry.last_status = with_suffix(&format!("модель {model} недоступна"), body);
-            format!("Ключ «{label}» не подходит для модели {model} — беру следующий")
+            entry.last_status = if model.is_empty() {
+                with_suffix("модель недоступна", body)
+            } else {
+                with_suffix(&format!("модель {model} недоступна"), body)
+            };
+            if model.is_empty() {
+                format!("Ключ «{label}» не подходит для этой модели — беру следующий")
+            } else {
+                format!("Ключ «{label}» не подходит для модели {model} — беру следующий")
+            }
         }
         _ => {
-            let until = exhaustion_until(entry);
-            entry.exhausted_until_utc = Some(until.to_rfc3339());
-            entry.last_status = with_suffix(&format!("лимит исчерпан (HTTP {status}), обновится раз в неделю"), body);
+            let now = Utc::now();
+            let until = match reset_at.filter(|moment| *moment > now) {
+                Some(moment) => {
+                    entry.exhausted_until_utc = Some(moment.to_rfc3339());
+                    entry.limit_reset_at_utc = Some(moment.to_rfc3339());
+                    moment
+                }
+                None => {
+                    let until = exhaustion_until(entry);
+                    entry.exhausted_until_utc = Some(until.to_rfc3339());
+                    until
+                }
+            };
+            entry.last_status = with_suffix(&format!("лимит исчерпан до {}", format_reset(until)), body);
             format!("Ключ «{label}» исчерпан — переключаюсь на следующий")
         }
     };
     entry.last_check_utc = Some(Utc::now().to_rfc3339());
+    let _ = status;
     notice
 }
 
@@ -311,4 +362,68 @@ pub fn next_candidate(
             .map(|k| k.id.clone()),
     };
     chosen
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn key(label: &str) -> ApiKeyEntry {
+        ApiKeyEntry {
+            id: "k1".into(),
+            provider: "tokenharbor".into(),
+            key: "sk-test".into(),
+            label: label.into(),
+            enabled: true,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn classify_handles_quota_and_model_errors() {
+        assert_eq!(classify(402, "{}"), Fault::Exhausted);
+        assert_eq!(classify(429, "{}"), Fault::Exhausted);
+        assert_eq!(classify(403, r#"{"error":{"code":"quota"}}"#), Fault::Exhausted);
+        assert_eq!(classify(403, r#"{"error":{"message":"credit balance"}}"#), Fault::Exhausted);
+        assert_eq!(classify(401, "{}"), Fault::Invalid);
+        assert_eq!(classify(400, r#"{"error":{"code":"free_tier_limit_reached"}}"#), Fault::None);
+        assert_eq!(classify(402, r#"{"error":{"code":"free_tier_limit_reached"}}"#), Fault::Exhausted);
+        assert_eq!(
+            classify(402, r#"{"error":{"message":"Your plan does not cover this model"}}"#),
+            Fault::ModelBlocked
+        );
+        assert_eq!(classify(403, r#"{"error":{"code":"region_blocked"}}"#), Fault::None);
+    }
+
+    #[test]
+    fn only_generation_requests_count_as_healthy() {
+        assert!(is_generation("POST", "/v1/chat/completions"));
+        assert!(is_generation("post", "/v1/responses"));
+        assert!(is_generation("POST", "/v1/messages"));
+        assert!(!is_generation("GET", "/v1/models"));
+        assert!(!is_generation("GET", "/v1/chat/completions"));
+    }
+
+    #[test]
+    fn mark_key_at_uses_explicit_reset() {
+        let mut settings = AppSettings::default();
+        settings.keys.push(key("Основной"));
+        let reset = Utc::now() + Duration::hours(3);
+        mark_key_at(&mut settings, "k1", Fault::Exhausted, "", 429, r#"{"error":{"code":"free_tier_limit_reached"}}"#, Some(reset));
+        let entry = &settings.keys[0];
+        assert_eq!(entry.exhausted_until_utc, Some(reset.to_rfc3339()));
+        assert_eq!(entry.limit_reset_at_utc, Some(reset.to_rfc3339()));
+        assert!(entry.last_status.contains("лимит исчерпан до"));
+        assert!(entry.last_status.contains("лимит бесплатного тарифа"));
+    }
+
+    #[test]
+    fn mark_healthy_clears_exhaustion() {
+        let mut settings = AppSettings::default();
+        let mut entry = key("Основной");
+        entry.exhausted_until_utc = Some((Utc::now() + Duration::days(2)).to_rfc3339());
+        settings.keys.push(entry);
+        mark_healthy(&mut settings, "k1");
+        assert!(settings.keys[0].exhausted_until_utc.is_none());
+    }
 }

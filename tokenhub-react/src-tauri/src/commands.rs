@@ -361,9 +361,20 @@ pub async fn check_key(app: State<'_, SharedApp>, id: String) -> Result<String, 
 }
 
 #[tauri::command]
-pub async fn check_all_keys(app: State<'_, SharedApp>) -> Result<Vec<probes::CheckResult>, String> {
+pub async fn check_key_quota(app: State<'_, SharedApp>, id: String) -> Result<String, String> {
     let handle = app.inner().clone();
-    let result = probes::check_all(&handle).await;
+    let result = probes::check_key_quota(&handle, &id).await;
+    persist(&app);
+    result
+}
+
+#[tauri::command]
+pub async fn check_all_keys(
+    app: State<'_, SharedApp>,
+    handle: tauri::AppHandle,
+) -> Result<Vec<probes::CheckResult>, String> {
+    let shared = app.inner().clone();
+    let result = probes::check_all_with_progress(&shared, Some(&handle)).await;
     persist(&app);
     result
 }

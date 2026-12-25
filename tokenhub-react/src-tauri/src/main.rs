@@ -246,6 +246,7 @@ fn main() {
             commands::toggle_key,
             commands::reorder_keys,
             commands::check_key,
+            commands::check_key_quota,
             commands::check_all_keys,
             commands::set_failover,
             commands::set_key_strategy,

@@ -27,6 +27,11 @@ import { failedChecks } from '@/lib/checks';
 
 type ConnectPhase = 'idle' | 'setup' | 'route' | 'check' | 'stopping' | 'success' | 'error';
 
+interface KeyCheckProgress {
+  done: number;
+  total: number;
+}
+
 export function HomeView(_props: { onNavigate?: (id: string) => void }) {
   const { addToast } = useToast();
   const proxyState = useProxyStatus();
@@ -36,6 +41,7 @@ export function HomeView(_props: { onNavigate?: (id: string) => void }) {
   const [phase, setPhase] = useState<ConnectPhase>('idle');
   const [connectError, setConnectError] = useState<string | null>(null);
   const [connectDetail, setConnectDetail] = useState<string | null>(null);
+  const [keyProgress, setKeyProgress] = useState<KeyCheckProgress | null>(null);
 
   // The 1.13.x build may still be installed; check once per mount, quietly.
   useEffect(() => {
@@ -43,6 +49,23 @@ export function HomeView(_props: { onNavigate?: (id: string) => void }) {
     legacyStatus()
       .then(setLegacy)
       .catch(() => setLegacy(null));
+  }, []);
+
+  // Parallel key check reports progress through a Tauri event while the setup phase runs.
+  useEffect(() => {
+    if (!isTauri()) return;
+    let unlisten: (() => void) | undefined;
+    void import('@tauri-apps/api/event')
+      .then(({ listen }) =>
+        listen<KeyCheckProgress>('key-check-progress', (event) =>
+          setKeyProgress({ done: event.payload.done, total: event.payload.total })
+        )
+      )
+      .then((stop) => {
+        unlisten = stop;
+      })
+      .catch(() => undefined);
+    return () => unlisten?.();
   }, []);
 
   const proxy = proxyState.data;
@@ -64,12 +87,26 @@ export function HomeView(_props: { onNavigate?: (id: string) => void }) {
   const handleSetup = async () => {
     try {
       await applyOpenCodeConfig();
+      setKeyProgress({ done: 0, total: totalKeys });
       const results = await checkAllKeys();
       const ok = results.filter((r) => r.status === 'ok').length;
-      addToast({ title: 'Настройка завершена', description: `Работают ${ok} из ${results.length} ключей`, type: 'success' });
+      const failed = results.filter((r) => r.status === 'error');
+      const unchecked = results.filter((r) => r.status === 'warn');
+      const description = failed.length
+        ? `Работают ${ok} из ${results.length} · проблемы: ${failed.map((r) => r.name).join(', ')}`
+        : unchecked.length
+          ? `Работают ${ok} из ${results.length} · не проверено: ${unchecked.length}`
+          : `Работают ${ok} из ${results.length} ключей`;
+      addToast({
+        title: failed.length || unchecked.length ? 'Настройка завершена с замечаниями' : 'Настройка завершена',
+        description,
+        type: failed.length || unchecked.length ? 'warning' : 'success',
+      });
       reloadAll();
     } catch (err) {
       addToast({ title: 'Настройка не удалась', description: (err as Error).message, type: 'error' });
+    } finally {
+      setKeyProgress(null);
     }
   };
 
@@ -201,7 +238,13 @@ export function HomeView(_props: { onNavigate?: (id: string) => void }) {
 
   const status = (() => {
     if (loading && !proxy) return { title: 'Проверяю…', desc: 'Загружаю состояние подключения' };
-    if (phase === 'setup') return { title: 'Настраиваю…', desc: 'Применяю конфиг и проверяю ключи' };
+    if (phase === 'setup')
+      return {
+        title: 'Настраиваю…',
+        desc: keyProgress
+          ? `Применяю конфиг и проверяю лимиты: ${keyProgress.done} из ${keyProgress.total}`
+          : 'Применяю конфиг и проверяю ключи',
+      };
     if (phase === 'route') return { title: 'Включаю маршрут…', desc: 'Запускаю защищённое подключение' };
     if (phase === 'check') return { title: 'Проверяю прокси…', desc: 'Смотрю, отвечает ли подключение' };
     if (phase === 'stopping') return { title: 'Отключаю…', desc: 'Останавливаю маршрут' };
