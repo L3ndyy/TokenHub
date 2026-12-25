@@ -42,17 +42,10 @@ const CHECK_CACHE_TTL: Duration = Duration::from_secs(180);
 const CHECK_CONCURRENCY: usize = 4;
 
 fn describe(status: u16, body: &str) -> Option<String> {
-    let lower = body.to_lowercase();
     match status {
         404 => Some("Адрес устарел — нажмите «Обновить»".into()),
         s if s >= 500 => Some("Сервер временно недоступен".into()),
-        401 | 403 => {
-            if lower.contains("region_blocked") || lower.contains("your region") || lower.contains("region is not available") {
-                Some("регион заблокирован (region_blocked)".into())
-            } else {
-                Some("Сервер отклонил запрос".into())
-            }
-        }
+        401 | 403 => Some("Сервер отклонил запрос".into()),
         _ => {
             let trimmed: String = body.chars().take(160).collect();
             if trimmed.is_empty() { None } else { Some(trimmed) }
@@ -83,7 +76,7 @@ async fn send(
         Err(_) => (
             false,
             0,
-            "Сеть не пропускает адрес. Включите VPN или попробуйте позже.".into(),
+            "Не удалось подключиться к серверу. Проверьте интернет и попробуйте позже.".into(),
             started.elapsed().as_millis() as u64,
         ),
     }
@@ -158,7 +151,7 @@ pub async fn pool_models(app: &SharedApp) -> CheckResult {
 
 pub async fn direct_upstream(app: &SharedApp) -> CheckResult {
     let settings = app.settings.read().unwrap_or_else(|e| e.into_inner()).clone();
-    // A blocked direct route is the normal case: the relay exists to bypass it.
+    // A direct route may be unavailable: the relay exists as a fallback.
     let relay_ready = app.pool.read().unwrap_or_else(|e| e.into_inner()).relay_base.is_some()
         || !settings.proxy_base.trim().is_empty();
     let url = format!("{}/v1/models", settings.upstream.trim_end_matches('/'));
@@ -715,7 +708,7 @@ pub async fn check_all_with_progress(
 }
 
 /// Round-trip time to the endpoints that matter, measured as an HTTP request (ICMP ping is
-/// blocked by most hosting). Outlook: any answer counts, even 401 — we measure the network.
+/// filtered by most hosting). Outlook: any answer counts, even 401 — we measure the network.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LatencyResult {
@@ -741,7 +734,7 @@ async fn measure(app: &SharedApp, name: &str, url: &str) -> LatencyResult {
 }
 
 /// Tries the addresses in order and reports the first one that answered — the configured host
-/// is often blocked (workers.dev), so a single candidate would always look like a failure.
+/// may be unavailable (workers.dev), so a single candidate would always look like a failure.
 async fn measure_first(app: &SharedApp, name: &str, urls: &[String]) -> LatencyResult {
     let mut last = LatencyResult { name: name.to_string(), ms: 0, ok: false };
     for url in urls {

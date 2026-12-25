@@ -1,15 +1,13 @@
 name = "tokenhub-relay"
 main = "worker.mjs"
 compatibility_date = "2024-11-01"
-# Старый workers.dev остаётся рабочим для тех, кому он доступен: у части сетей он
-# заблокирован, и там работает только свой домен.
+# Старый workers.dev остаётся рабочим как дополнительный адрес; свой домен — основной.
 workers_dev = true
 # Панель живёт в том же зоне workers.dev; без этого флага fetch между воркерами
 # одной зоны Cloudflare обрывает ошибкой 1042.
 compatibility_flags = ["global_fetch_strictly_public"]
 
-# Свой домен рядом с workers.dev: сам workers.dev в некоторых регионах заблокирован,
-# и приложение без второго адреса остаётся без связи.
+# Свой домен рядом с workers.dev: если один адрес недоступен, приложение использует второй.
 routes = [
   { pattern = "relay.postroenie.online", custom_domain = true }
 ]

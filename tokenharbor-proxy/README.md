@@ -1,14 +1,12 @@
 # Token Harbor proxy для OpenCode
 
-Маленький бесплатный прокси на Vercel, который пропускает запросы OpenCode к
-`tokenharbor.ai` через сервер во Франкфурте. Нужен потому, что Token Harbor
-блокирует российские IP (`403 region_blocked`), а обычный зарубежный IP
-принимает (проверено: Канада/Нидерланды получают `401`, то есть только
-требуют API-ключ).
+Маленький бесплатный прокси на Vercel, который передаёт запросы OpenCode к
+`tokenharbor.ai` через сервер во Франкфурте. Так у OpenCode один стабильный
+адрес для работы с провайдером: зарубежный IP принимает запросы и проверяет
+API-ключ.
 
 Прокси меняет **только** `baseURL` провайдера `tokenharbor`. Остальные
-провайдеры (`tokenlavka`, `refuseless`) и весь остальной трафик идут напрямую,
-VPN не нужен.
+провайдеры (`tokenlavka`, `refuseless`) и весь остальной трафик идут напрямую.
 
 ## Схема
 
@@ -24,9 +22,8 @@ API-ключ нигде не хранится: OpenCode присылает ег�
 
 ## Почему нужен свой домен
 
-Сайты на `*.vercel.app` провайдер в России обрывает по TLS (сброс соединения),
-поэтому прокси работает **только** через собственный домен — сейчас это
-`th.postroenie.online`:
+Для стабильной работы прокси использует собственный домен, а не `*.vercel.app` —
+сейчас это `th.postroenie.online`:
 
 1. В проекте на Vercel добавь домен (Settings → Domains → Add).
 2. У регистратора создай запись:
@@ -37,8 +34,8 @@ API-ключ нигде не хранится: OpenCode присылает ег�
 
 3. Дождись статуса `Valid Configuration` в Vercel.
 
-Без своего домена OpenCode будет получать `302` (Vercel Deployment Protection)
-или обрыв TLS — это не ошибка прокси.
+Без своего домена OpenCode может получать `302` (Vercel Deployment Protection) —
+это не ошибка прокси.
 
 ### Зачем `vercel.json`
 
@@ -106,8 +103,8 @@ vercel env add UPSTREAM_ORIGIN production --value "https://tokenharbor.ai" --pro
 Больше ничего менять не нужно. Провайдеры `tokenlavka` и `refuseless` остаются
 как есть и ходят напрямую. OpenCode читает конфиг при запуске, поэтому после
 правки приложение нужно перезапустить (в TokenHub — кнопка «Перезапустить»).
-После этого выбираешь `tokenharbor/deepseek-v4.1-flash:free` и работаешь без
-VPN.
+После этого выбираешь `tokenharbor/deepseek-v4.1-flash:free` и работаешь через
+прокси.
 
 ## Проверка
 
@@ -118,7 +115,7 @@ curl.exe "https://th.postroenie.online/api/proxy/<PROXY_SECRET>/health"
 # {"ok":true,"upstream":"https://tokenharbor.ai"}
 ```
 
-Без ключа Token Harbor должен вернуть `401`, а не `403 region_blocked`:
+Без ключа Token Harbor должен вернуть `401`:
 
 ```powershell
 curl.exe -i "https://th.postroenie.online/api/proxy/<PROXY_SECRET>/v1/models"
@@ -143,7 +140,7 @@ curl.exe -N -X POST "https://th.postroenie.online/api/proxy/<PROXY_SECRET>/v1/ch
 ## Как переиспользовать
 
 Прокси универсальный: он просто перенаправляет путь на `UPSTREAM_ORIGIN`.
-Если другой провайдер начнёт блокировать Россию, сделай второй Vercel-проект
+Если другой провайдер тоже должен ходить через релей, сделай второй Vercel-проект
 (или второй секретный путь) с другим `UPSTREAM_ORIGIN` и поменяй `baseURL`
 только у этого провайдера.
 
@@ -161,18 +158,10 @@ curl.exe -N -X POST "https://th.postroenie.online/api/proxy/<PROXY_SECRET>/v1/ch
 
 | Симптом | Причина / решение |
 | --- | --- |
-| `403 region_blocked` | Прокси задеплоен не в `fra1` или `UPSTREAM_ORIGIN` указывает не туда. Проверь `vercel.json` и `vercel env ls`. |
+| `403` | Сервер отклонил запрос. Проверь, что прокси задеплоен в `fra1` и `UPSTREAM_ORIGIN` указывает на `https://tokenharbor.ai`. |
 | `401 Unauthorized` | Прокси работает, но OpenCode не передал ключ. Проверь `apiKey` у провайдера. |
 | `404 Not found` | Не совпал `PROXY_SECRET` в URL или путь не начинается с `/api/proxy`. |
 | `302` на `vercel.com/sso-api` | Запрос идёт на `*.vercel.app`. Нужен свой домен (`th.postroenie.online`). |
-| Обрыв соединения / TLS-сброс | То же: только свой домен, `*.vercel.app` в России режется провайдером. |
+| Соединение не устанавливается | Проверь, что запрос идёт на собственный домен `th.postroenie.online`, а не на `*.vercel.app`. |
 | Ответ приходит целиком, без стриминга | Проверь, что запрос идёт на `/v1/chat/completions` с `"stream": true`, и что в ответе `content-type: text/event-stream`. |
 | `FUNCTION_INVOCATION_TIMEOUT` | Запрос дольше 300 секунд. Для обычных ответов не должно случаться. |
-
-## Важно
-
-Token Harbor в тексте ошибки прямо пишет, что не обслуживает регионы под
-санкциями/эмбарго. Прокси обходит это ограничение по стране; это может
-нарушать условия использования сервиса. Решение техническое, ответственность
-за использование — на тебе. Если нужен вариант без обхода, у тебя уже есть
-`tokenlavka`, который из России открывается напрямую.

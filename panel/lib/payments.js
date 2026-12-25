@@ -4,6 +4,7 @@ import { esc, dateText } from "./messages";
 import { editTelegramMessage, notify, sendTelegram } from "./notify";
 
 export const MAX_PAYMENT_RUB = 10000;
+export const APP_DOWNLOAD_URL = "https://github.com/L3ndyy/TokenHub/releases/latest";
 
 export const paymentTotal = (payment) =>
   Math.round(Number(payment.amount) * 100 + Number(payment.kopecks || 0)) / 100;
@@ -156,13 +157,17 @@ export async function processPlategaStatus(payment, tx) {
 export async function sendPaidNotice({ payment, account, until, key, source = "Platega" }) {
   const untilText = until ? new Date(until).toLocaleDateString("ru-RU") : dateText(until);
   const clientChat = payment.telegram_id ?? account?.telegram_id ?? null;
-  const homeRows = [[{ text: "Мой доступ", callback_data: "c:home" }]];
+  const homeRows = [
+    [{ text: "⬇️ Скачать приложение", url: APP_DOWNLOAD_URL }],
+    [{ text: "Мой доступ", callback_data: "c:home" }],
+  ];
 
   if (payment.renew_access_key_id) {
     if (clientChat) {
       const text =
         `<b>✅ Оплачено</b>\n` +
         `Доступ «${esc(account?.label ?? payment.label ?? "")}» продлён до <b>${untilText}</b>.\n\n` +
+        `<a href="${APP_DOWNLOAD_URL}">Скачать последнюю версию приложения</a>\n\n` +
         `Спасибо!`;
       const edited = payment.chat_message_id
         ? await editTelegramMessage(clientChat, payment.chat_message_id, text, homeRows)
@@ -186,7 +191,8 @@ export async function sendPaidNotice({ payment, account, until, key, source = "P
       `<b>✅ Оплачено</b>\n` +
       `Ваш ключ доступа:\n<code>${key}</code>\n\n` +
       `Действует до <b>${untilText}</b>. ` +
-      `Вставьте его в TokenHub на экране активации.`;
+      `Вставьте его в TokenHub на экране активации.\n\n` +
+      `<a href="${APP_DOWNLOAD_URL}">Скачать последнюю версию приложения</a>`;
     const edited = payment.chat_message_id
       ? await editTelegramMessage(clientChat, payment.chat_message_id, text, homeRows)
       : false;
