@@ -13,7 +13,7 @@ export const metadata = {
 };
 
 export default async function OfferPage() {
-  const { supportUrl, plans } = await legalConfig();
+  const { supportUrl, support, plans } = await legalConfig();
   const { email } = legalOperator();
 
   return (
@@ -115,13 +115,13 @@ export default async function OfferPage() {
         <h2>7. Реквизиты и контакты</h2>
         <p>{operatorLine()}.</p>
         <p>
-          Связь с поддержкой:{" "}
+          Поддержка в Telegram:{" "}
           <a href={supportUrl} target="_blank" rel="noopener noreferrer">
-            Telegram-поддержка
+            @{support}
           </a>
           {email ? (
             <>
-              , <a href={`mailto:${email}`}>{email}</a>
+              , e-mail: <a href={`mailto:${email}`}>{email}</a>
             </>
           ) : null}
           .

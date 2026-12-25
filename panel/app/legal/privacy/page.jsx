@@ -7,7 +7,7 @@ export const metadata = {
 };
 
 export default async function PrivacyPage() {
-  const { supportUrl } = await legalConfig();
+  const { supportUrl, support } = await legalConfig();
   const { email } = legalOperator();
 
   return (
@@ -25,13 +25,13 @@ export default async function PrivacyPage() {
       <section>
         <h2>1. Оператор</h2>
         <p>
-          Оператор персональных данных: {operatorLine()}. Контакты для обращений:{" "}
+          Оператор персональных данных: {operatorLine()}. Поддержка в Telegram:{" "}
           <a href={supportUrl} target="_blank" rel="noopener noreferrer">
-            Telegram-поддержка
+            @{support}
           </a>
           {email ? (
             <>
-              , <a href={`mailto:${email}`}>{email}</a>
+              , e-mail: <a href={`mailto:${email}`}>{email}</a>
             </>
           ) : null}
           .
@@ -104,13 +104,13 @@ export default async function PrivacyPage() {
       <section>
         <h2>8. Контакты</h2>
         <p>
-          По любым вопросам об обработке данных и работе Сервиса:{" "}
+          По любым вопросам об обработке данных и работе Сервиса пишите в поддержку в Telegram:{" "}
           <a href={supportUrl} target="_blank" rel="noopener noreferrer">
-            Telegram-поддержка
+            @{support}
           </a>
           {email ? (
             <>
-              , <a href={`mailto:${email}`}>{email}</a>
+              , e-mail: <a href={`mailto:${email}`}>{email}</a>
             </>
           ) : null}
           .

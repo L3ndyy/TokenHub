@@ -24,10 +24,10 @@ export default async function Home() {
     Number.parseInt(cfg.price ?? "500", 10) || 500,
     Number.parseInt(cfg.days ?? "30", 10) || 30,
   );
-  const support = String(cfg.support_bot_username ?? "")
-    .replace(/^@/, "")
-    .trim();
-  const supportUrl = support ? `https://t.me/${support}` : BOT;
+  const support =
+    String(cfg.support_bot_username ?? "T0kenHubsup_bot").replace(/^@/, "").trim() ||
+    "T0kenHubsup_bot";
+  const supportUrl = `https://t.me/${support}`;
   return (
     <main className="shell landing">
       <header className="landing-top">
@@ -104,6 +104,7 @@ export default async function Home() {
                 .join(" · ")}
             </p>
           )}
+          <p className="hint">Максимальная сумма одного платежа — 10 000 ₽.</p>
         </section>
 
         <section>
@@ -124,9 +125,10 @@ export default async function Home() {
           <a href="/legal/privacy">Политика конфиденциальности</a>
           <a href="/legal/offer">Пользовательское соглашение</a>
           <a href={supportUrl} target="_blank" rel="noopener noreferrer">
-            Поддержка
+            Поддержка @{support}
           </a>
         </nav>
+        <p className="legal-codeword">Platega test</p>
       </footer>
     </main>
   );

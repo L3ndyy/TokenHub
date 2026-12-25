@@ -377,6 +377,21 @@ export default function AppPage() {
           )}
         </main>
 
+        <footer className="tg-site-foot">
+          <nav className="tg-legal" aria-label="Документы и поддержка">
+            <a href="/legal/privacy" target="_blank" rel="noopener noreferrer">
+              Политика конфиденциальности
+            </a>
+            <a href="/legal/offer" target="_blank" rel="noopener noreferrer">
+              Пользовательское соглашение
+            </a>
+            <button type="button" className="tg-foot-link" onClick={openSupport}>
+              Поддержка @{support}
+            </button>
+          </nav>
+          <span className="tg-codeword">Platega test</span>
+        </footer>
+
         <nav className="tg-nav" aria-label="Разделы кабинета">
           {TABS.map((item) => (
             <button
