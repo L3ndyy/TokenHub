@@ -136,6 +136,12 @@ async function buyFromWebApp(user, chatId, account, plans, body) {
   let createdNew = false;
   if (pending && Number(pending.days) === plan.days) {
     payment = pending;
+    if (!payment.platega_id && Number(payment.kopecks) > 0) {
+      await query(`update payments set kopecks = 0 where id = $1 and status = 'pending'`, [
+        payment.id,
+      ]);
+      payment = { ...payment, kopecks: 0 };
+    }
   } else {
     if (pending) {
       await query(`update payments set status = 'cancelled' where id = $1 and status = 'pending'`, [
@@ -143,7 +149,8 @@ async function buyFromWebApp(user, chatId, account, plans, body) {
       ]);
       await releasePromo(pending);
     }
-    const kopecks = plan.price >= MAX_PAYMENT_RUB ? 0 : Math.floor(Math.random() * 99) + 1;
+    // Онлайн-оплата идёт на ровную сумму тарифа — копейки нужны только ручному переводу.
+    const kopecks = 0;
     const label = String(
       account?.label ||
         [user.first_name, user.last_name].filter(Boolean).join(" ").trim() ||

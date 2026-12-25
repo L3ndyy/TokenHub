@@ -1351,7 +1351,14 @@ async function clientBuy(chatId, from, daysWanted, messageId = null) {
   )[0];
   if (pending) {
     if (Number(pending.days) === days) {
-      await sendClientOrder(chatId, pending, label, link, messageId);
+      let existing = pending;
+      if (plategaConfigured() && !pending.platega_id && Number(pending.kopecks) > 0) {
+        await query(`update payments set kopecks = 0 where id = $1 and status = 'pending'`, [
+          pending.id,
+        ]);
+        existing = { ...pending, kopecks: 0 };
+      }
+      await sendClientOrder(chatId, existing, label, link, messageId);
       if (!messageId) {
         return reply(chatId, `У вас уже есть неоплаченный заказ #${pending.id} — обновил его выше.`);
       }
@@ -1363,7 +1370,9 @@ async function clientBuy(chatId, from, daysWanted, messageId = null) {
     await releasePromo(pending);
   }
 
-  const kopecks = amount >= MAX_PAYMENT_RUB ? 0 : Math.floor(Math.random() * 99) + 1;
+  // Копейки нужны только для ручного перевода по ссылке: Platega сама сверяет платёж.
+  const kopecks =
+    plategaConfigured() || amount >= MAX_PAYMENT_RUB ? 0 : Math.floor(Math.random() * 99) + 1;
   const created = await query(
     `insert into payments
        (label, amount, kopecks, days, renew_access_key_id, telegram_id, telegram_username)
