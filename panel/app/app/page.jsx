@@ -31,6 +31,7 @@ const ICONS = {
   arrow: ["M5 12h14", "M13 6l6 6-6 6"],
   card: ["M3 6h18v12H3z", "M3 10h18"],
   check: ["M5 12.5 10 17l9-10"],
+  clock: ["M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "M12 7v5l3 2"],
 };
 
 function Icon({ name, size = 18 }) {
@@ -152,6 +153,12 @@ export default function AppPage() {
   const [phase, setPhase] = useState("loading");
   const [data, setData] = useState(null);
   const [tab, setTab] = useState("home");
+  const [selectedDays, setSelectedDays] = useState(null);
+  const [method, setMethod] = useState("sbp");
+  const [buying, setBuying] = useState(false);
+  const [buyError, setBuyError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
     let stopped = false;
@@ -214,12 +221,22 @@ export default function AppPage() {
       }, 4000);
     }
 
+    const onVisible = () => {
+      if (document.visibilityState === "visible" && ready()) {
+        load();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+
     return () => {
       stopped = true;
       if (timer) clearInterval(timer);
       if (timeout) clearTimeout(timeout);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
     };
-  }, []);
+  }, [refreshKey]);
 
   const bot = data?.bot_username || DEFAULT_BOT;
   const support = data?.support_bot_username || DEFAULT_SUPPORT;
@@ -227,11 +244,14 @@ export default function AppPage() {
   const payments = data?.payments ?? [];
   const account = data?.account ?? null;
   const pending = payments.find((p) => p.status === "pending") ?? null;
+  const activePlan = plans.find((p) => p.days === selectedDays) ?? plans[0];
 
   const openLink = (url) => {
     const tg = window.Telegram?.WebApp;
-    if (tg?.openTelegramLink) {
+    if (/^https?:\/\/(t\.me|telegram\.me)\//i.test(url) && tg?.openTelegramLink) {
       tg.openTelegramLink(url);
+    } else if (tg?.openLink) {
+      tg.openLink(url);
     } else {
       window.open(url, "_blank", "noopener,noreferrer");
     }
@@ -239,6 +259,49 @@ export default function AppPage() {
   const openBot = (startParam) =>
     openLink(`https://t.me/${bot}${startParam ? `?start=${encodeURIComponent(startParam)}` : ""}`);
   const openSupport = () => openLink(`https://t.me/${support}`);
+  const refresh = () => setRefreshKey((value) => value + 1);
+
+  const buy = async (days, paymentMethod) => {
+    if (!data) {
+      openBot(`buy_${days}`);
+      return;
+    }
+    setBuying(true);
+    setBuyError("");
+    setNotice("");
+    try {
+      const initData = window.Telegram?.WebApp?.initData || readInitData();
+      const response = await fetch("/api/telegram/webapp", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ initData, action: "buy", days, method: paymentMethod }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.ok) {
+        setBuyError(
+          result.message ||
+            "Не удалось создать заказ. Попробуйте ещё раз или напишите в поддержку.",
+        );
+        return;
+      }
+      if (result.mode === "redirect" && result.redirect) {
+        setNotice(
+          "Открыли страницу оплаты. После оплаты вернитесь в кабинет — статус обновится автоматически.",
+        );
+        openLink(result.redirect);
+        return;
+      }
+      if (result.mode === "bot") {
+        openBot(result.bot_start || `buy_${days}`);
+        return;
+      }
+      setBuyError("Не удалось перейти к оплате. Попробуйте ещё раз.");
+    } catch {
+      setBuyError("Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.");
+    } finally {
+      setBuying(false);
+    }
+  };
 
   const initial = (data?.user?.name || "TH").trim().slice(0, 1).toUpperCase();
   const headerStatus = data && account ? statusInfo(account).short : null;
@@ -278,8 +341,11 @@ export default function AppPage() {
               plans={plans}
               pending={pending}
               openBot={openBot}
+              openLink={openLink}
               openSupport={openSupport}
               setTab={setTab}
+              setSelectedDays={setSelectedDays}
+              refresh={refresh}
             />
           ) : tab === "plans" ? (
             <PlansTab
@@ -288,6 +354,16 @@ export default function AppPage() {
               plans={plans}
               pending={pending}
               openBot={openBot}
+              openLink={openLink}
+              selectedDays={activePlan?.days}
+              setSelectedDays={setSelectedDays}
+              method={method}
+              setMethod={setMethod}
+              buy={buy}
+              buying={buying}
+              buyError={buyError}
+              notice={notice}
+              refresh={refresh}
             />
           ) : tab === "history" ? (
             <HistoryTab payments={payments} setTab={setTab} />
@@ -320,7 +396,23 @@ export default function AppPage() {
   );
 }
 
-function HomeTab({ data, account, plans, pending, openBot, openSupport, setTab }) {
+function HomeTab({
+  data,
+  account,
+  plans,
+  pending,
+  openBot,
+  openLink,
+  openSupport,
+  setTab,
+  setSelectedDays,
+  refresh,
+}) {
+  const chooseDefault = () => {
+    setSelectedDays(plans[0].days);
+    setTab("plans");
+  };
+
   if (!data) {
     return (
       <>
@@ -338,11 +430,7 @@ function HomeTab({ data, account, plans, pending, openBot, openSupport, setTab }
               Открыть бота
               <Icon name="arrow" size={17} />
             </button>
-            <button
-              type="button"
-              className="tg-btn tg-btn-secondary"
-              onClick={() => setTab("plans")}
-            >
+            <button type="button" className="tg-btn tg-btn-secondary" onClick={chooseDefault}>
               Тарифы
             </button>
           </div>
@@ -379,15 +467,12 @@ function HomeTab({ data, account, plans, pending, openBot, openSupport, setTab }
           </div>
           <h2 style={{ marginTop: 12 }}>Привет, {name}!</h2>
           <p className="tg-hero-text">
-            Доступ ещё не активирован. Выберите тариф в боте или привяжите существующий ключ
-            <code> thub_…</code> — после этого здесь появится срок и история оплат.
+            Доступ ещё не активирован. Выберите тариф и оплатите прямо здесь или привяжите
+            существующий ключ <code>thub_…</code> — после этого здесь появится срок и история
+            оплат.
           </p>
           <div className="tg-actions">
-            <button
-              type="button"
-              className="tg-btn tg-btn-primary"
-              onClick={() => openBot(`buy_${plans[0].days}`)}
-            >
+            <button type="button" className="tg-btn tg-btn-primary" onClick={chooseDefault}>
               Купить доступ
               <Icon name="arrow" size={17} />
             </button>
@@ -447,11 +532,7 @@ function HomeTab({ data, account, plans, pending, openBot, openSupport, setTab }
         <div className="tg-actions">
           {account.enabled ? (
             <>
-              <button
-                type="button"
-                className="tg-btn tg-btn-primary"
-                onClick={() => openBot(`buy_${plans[0].days}`)}
-              >
+              <button type="button" className="tg-btn tg-btn-primary" onClick={chooseDefault}>
                 Продлить подписку
                 <Icon name="arrow" size={17} />
               </button>
@@ -493,16 +574,23 @@ function HomeTab({ data, account, plans, pending, openBot, openSupport, setTab }
             <span className="tg-pill warn">Ожидает</span>
           </div>
           <p style={{ marginTop: 8 }}>
-            {money(pending)} · {pending.days} дн. Откройте заказ в чате с ботом и нажмите
-            «Проверить оплату» — после подтверждения срок обновится здесь.
+            {money(pending)} · {pending.days} дн. Завершите оплату — после подтверждения срок
+            обновится здесь.
           </p>
           <div className="tg-actions">
             <button
               type="button"
-              className="tg-btn tg-btn-secondary tg-btn-block"
-              onClick={() => openBot(`buy_${pending.days}`)}
+              className="tg-btn tg-btn-primary tg-btn-block"
+              onClick={() =>
+                pending.platega_url
+                  ? openLink(pending.platega_url)
+                  : openBot(`buy_${pending.days}`)
+              }
             >
               Продолжить оплату
+            </button>
+            <button type="button" className="tg-btn tg-btn-secondary" onClick={refresh}>
+              Обновить
             </button>
           </div>
         </section>
@@ -559,9 +647,25 @@ function HomeTab({ data, account, plans, pending, openBot, openSupport, setTab }
   );
 }
 
-function PlansTab({ data, account, plans, pending, openBot }) {
-  const actionLabel = account?.enabled ? "Продлить" : "Выбрать";
+function PlansTab({
+  data,
+  account,
+  plans,
+  pending,
+  openBot,
+  openLink,
+  selectedDays,
+  setSelectedDays,
+  method,
+  setMethod,
+  buy,
+  buying,
+  buyError,
+  notice,
+  refresh,
+}) {
   const basePlan = plans[0];
+  const activePlan = plans.find((p) => p.days === selectedDays) ?? basePlan;
 
   return (
     <>
@@ -579,56 +683,149 @@ function PlansTab({ data, account, plans, pending, openBot }) {
         </div>
       )}
 
-      <div className="tg-plans">
-        {plans.map((plan, index) => {
+      <div className="tg-plans" role="radiogroup" aria-label="Тарифы">
+        {plans.map((plan) => {
           const discount = planDiscount(plan, basePlan);
+          const selected = plan.days === activePlan.days;
           return (
-          <article key={plan.days} className={`tg-plan${index === 0 ? " tg-plan-featured" : ""}`}>
-            <div>
-              <div className="tg-plan-days">
-                {plan.days} {plural(plan.days, ["день", "дня", "дней"])}
-              </div>
-              <div className="tg-plan-per">
-                {planPerMonth(plan)} ₽/мес{discount > 0 ? ` · −${discount}%` : ""}
-              </div>
-            </div>
-            <div className="tg-plan-side">
-              <div className="tg-plan-price">{plan.price} ₽</div>
-              <button
-                type="button"
-                className="tg-btn tg-btn-primary tg-btn-sm"
-                onClick={() => openBot(`buy_${plan.days}`)}
-              >
-                {actionLabel}
-              </button>
-            </div>
-          </article>
+            <button
+              type="button"
+              key={plan.days}
+              role="radio"
+              aria-checked={selected}
+              className={`tg-plan tg-plan-btn${selected ? " tg-plan-selected" : ""}`}
+              onClick={() => setSelectedDays(plan.days)}
+            >
+              <span className="tg-plan-main">
+                <span className="tg-plan-days">
+                  {plan.days} {plural(plan.days, ["день", "дня", "дней"])}
+                </span>
+                <span className="tg-plan-per">
+                  {planPerMonth(plan)} ₽/мес{discount > 0 ? ` · −${discount}%` : ""}
+                </span>
+              </span>
+              <span className="tg-plan-side">
+                <span className="tg-plan-price">{plan.price} ₽</span>
+                <span className={`tg-plan-radio${selected ? " active" : ""}`} aria-hidden="true">
+                  {selected ? <Icon name="check" size={14} /> : null}
+                </span>
+              </span>
+            </button>
           );
         })}
       </div>
 
       {pending && (
-        <p className="tg-note">
-          У вас уже есть заказ на {pending.days} дн. на сумму {money(pending)}. Открыть его можно
-          кнопкой «{actionLabel}» — новый заказ не создастся, бот покажет текущий.
-        </p>
+        <section className="tg-card tg-pending">
+          <div className="tg-pay-top">
+            <h3>Заказ ожидает оплаты</h3>
+            <span className="tg-pill warn">Ожидает</span>
+          </div>
+          <p style={{ marginTop: 8 }}>
+            {money(pending)} · {pending.days} дн.
+          </p>
+          <div className="tg-actions">
+            <button
+              type="button"
+              className="tg-btn tg-btn-primary tg-btn-block"
+              onClick={() =>
+                pending.platega_url
+                  ? openLink(pending.platega_url)
+                  : openBot(`buy_${pending.days}`)
+              }
+            >
+              Продолжить оплату
+            </button>
+            <button type="button" className="tg-btn tg-btn-secondary" onClick={refresh}>
+              Обновить
+            </button>
+          </div>
+        </section>
       )}
 
-      {!data && (
-        <p className="tg-note">
-          Это предварительный просмотр тарифов. Актуальные цены и оплата доступны в боте Token
-          Hub.
-        </p>
-      )}
+      <section className="tg-card tg-checkout">
+        <div className="tg-checkout-head">
+          <div>
+            <h3>Оформление</h3>
+            <p>
+              {activePlan.days} {plural(activePlan.days, ["день", "дня", "дней"])} · доступ к
+              OpenCode
+            </p>
+          </div>
+          <div className="tg-plan-price">{activePlan.price} ₽</div>
+        </div>
+
+        {data?.platega_enabled && (
+          <div className="tg-methods" role="group" aria-label="Способ оплаты">
+            {[
+              ["sbp", "СБП"],
+              ["crypto", "Криптовалюта"],
+            ].map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                className={`tg-method${method === id ? " active" : ""}`}
+                aria-pressed={method === id}
+                onClick={() => setMethod(id)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {!data ? (
+          <button
+            type="button"
+            className="tg-btn tg-btn-primary tg-btn-block"
+            onClick={() => openBot(`buy_${activePlan.days}`)}
+          >
+            Открыть бота для оплаты
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="tg-btn tg-btn-primary tg-btn-block"
+            disabled={buying}
+            onClick={() => buy(activePlan.days, method)}
+          >
+            {buying
+              ? "Создаём платёж…"
+              : data.platega_enabled
+                ? `Оплатить ${activePlan.price} ₽`
+                : `Купить доступ — ${activePlan.price} ₽`}
+          </button>
+        )}
+
+        {buyError && (
+          <div className="tg-alert danger">
+            <div>{buyError}</div>
+          </div>
+        )}
+        {notice && <p className="tg-note">{notice}</p>}
+
+        <div className="tg-activation">
+          <span className="tg-activation-icon">
+            <Icon name="clock" size={18} />
+          </span>
+          <div>
+            <b>Ключ активируется в течение часа</b>
+            <p>Чаще всего это занимает до 15 минут. Ключ придёт в чат с ботом.</p>
+          </div>
+        </div>
+      </section>
 
       <section className="tg-card tg-steps">
         <h3>Как проходит оплата</h3>
         <ol>
-          <li>Выберите срок — бот создаст заказ и покажет точную сумму.</li>
+          <li>Выберите срок — сумма пересчитается автоматически.</li>
           <li>
-            Выберите в боте способ оплаты: СБП или криптовалюта (или оплатите вручную по ссылке).
+            Оплатите СБП или криптовалютой. Если онлайн-оплата недоступна, заказ откроется в боте.
           </li>
-          <li>После подтверждения срок продлится, а ключ придёт в чат.</li>
+          <li>
+            Ключ активируется в течение часа — чаще всего это занимает до 15 минут. Он придёт в
+            чат с ботом.
+          </li>
         </ol>
       </section>
     </>
@@ -810,7 +1007,7 @@ function AboutCard() {
       <ul className="tg-benefits">
         <li>Автопереключение ключей без вашего участия.</li>
         <li>Готовые скиллы и память ассистента между сессиями.</li>
-        <li>Продление в Telegram — ключ приходит в чат после подтверждения.</li>
+        <li>Продление в Telegram — ключ приходит в чат после оплаты, обычно до 15 минут.</li>
       </ul>
       <p className="tg-muted">
         Ключ доступа не показывается в кабинете — он хранится в чате с ботом.
