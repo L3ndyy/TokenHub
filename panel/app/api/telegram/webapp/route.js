@@ -84,15 +84,13 @@ export async function POST(request) {
     )
   )[0] ?? null;
 
-  const payments = account
-    ? await query(
-        `select amount, kopecks, days, status, created_at, paid_at
-           from payments
-          where access_key_id = $1 or renew_access_key_id = $1
-          order by created_at desc limit 10`,
-        [account.id],
-      )
-    : [];
+  const payments = await query(
+    `select amount, kopecks, days, status, created_at, paid_at, payment_method, platega_url
+       from payments
+      where telegram_id = $1 or access_key_id = $2 or renew_access_key_id = $2
+      order by created_at desc limit 10`,
+    [chatId, account?.id ?? null],
+  );
 
   const cfgRows = await query(
     `select key, value from config
@@ -131,6 +129,8 @@ export async function POST(request) {
     price,
     days,
     plans,
+    platega_enabled: Boolean(process.env.PLATEGA_MERCHANT_ID && process.env.PLATEGA_SECRET),
+    max_payment: 10000,
     bot_username: String(cfg.bot_username ?? "").trim(),
     support_bot_username: String(cfg.support_bot_username ?? "").trim(),
   });

@@ -487,8 +487,8 @@ function HomeTab({ data, account, plans, pending, openBot, openSupport, setTab }
             <span className="tg-pill warn">Ожидает</span>
           </div>
           <p style={{ marginTop: 8 }}>
-            {money(pending)} · {pending.days} дн. Если вы уже перевели сумму, нажмите «Я оплатил»
-            в чате с ботом — после подтверждения срок обновится здесь.
+            {money(pending)} · {pending.days} дн. Откройте заказ в чате с ботом и нажмите
+            «Проверить оплату» — после подтверждения срок обновится здесь.
           </p>
           <div className="tg-actions">
             <button
@@ -615,7 +615,9 @@ function PlansTab({ data, account, plans, pending, openBot }) {
         <h3>Как проходит оплата</h3>
         <ol>
           <li>Выберите срок — бот создаст заказ и покажет точную сумму.</li>
-          <li>Переведите сумму по ссылке из бота и нажмите «Я оплатил».</li>
+          <li>
+            Выберите в боте способ оплаты: СБП или криптовалюта (или оплатите вручную по ссылке).
+          </li>
           <li>После подтверждения срок продлится, а ключ придёт в чат.</li>
         </ol>
       </section>
@@ -803,6 +805,14 @@ function AboutCard() {
       <p className="tg-muted">
         Ключ доступа не показывается в кабинете — он хранится в чате с ботом.
       </p>
+      <nav className="tg-legal" aria-label="Документы">
+        <a href="/legal/privacy" target="_blank" rel="noopener noreferrer">
+          Политика конфиденциальности
+        </a>
+        <a href="/legal/offer" target="_blank" rel="noopener noreferrer">
+          Пользовательское соглашение
+        </a>
+      </nav>
     </section>
   );
 }

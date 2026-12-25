@@ -4,7 +4,7 @@ const TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? "";
 const ADMIN = Number(process.env.TELEGRAM_ADMIN_ID ?? "0");
 
 /** Sends one HTML message to one chat. Returns false instead of throwing. */
-export async function sendTelegram(chatId, text) {
+export async function sendTelegram(chatId, text, rows) {
   if (!TOKEN || !chatId) {
     return false;
   }
@@ -17,6 +17,29 @@ export async function sendTelegram(chatId, text) {
       text,
       parse_mode: "HTML",
       disable_web_page_preview: true,
+      ...(rows ? { reply_markup: { inline_keyboard: rows } } : {}),
+    }),
+  }).catch(() => null);
+
+  return Boolean(response?.ok);
+}
+
+/** Edits an existing text message; returns false when Telegram refuses (e.g. a photo). */
+export async function editTelegramMessage(chatId, messageId, text, rows) {
+  if (!TOKEN || !chatId || !messageId) {
+    return false;
+  }
+
+  const response = await fetch(`https://api.telegram.org/bot${TOKEN}/editMessageText`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      chat_id: chatId,
+      message_id: messageId,
+      text,
+      parse_mode: "HTML",
+      disable_web_page_preview: true,
+      ...(rows ? { reply_markup: { inline_keyboard: rows } } : {}),
     }),
   }).catch(() => null);
 

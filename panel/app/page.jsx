@@ -111,6 +111,13 @@ export default async function Home() {
 
       <footer className="landing-foot">
         Token Hub · прокси ключей для OpenCode
+        <nav className="legal-nav" aria-label="Документы и поддержка">
+          <a href="/legal/privacy">Политика конфиденциальности</a>
+          <a href="/legal/offer">Пользовательское соглашение</a>
+          <a href={supportUrl} target="_blank" rel="noopener noreferrer">
+            Поддержка
+          </a>
+        </nav>
       </footer>
     </main>
   );
