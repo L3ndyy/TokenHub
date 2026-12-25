@@ -1,6 +1,6 @@
 {
   "name": "tokenhub",
-  "version": "1.15.24",
+  "version": "1.15.25",
   "type": "module",
   "scripts": {
     "dev": "vite",
