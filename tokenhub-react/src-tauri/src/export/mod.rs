@@ -298,6 +298,88 @@ pub fn diagnostics_text(app: &SharedApp, latency: &[(String, u64, bool)], checks
     Ok(report)
 }
 
+/// Fits a full report into one Telegram message: keeps the actionable head, masks and
+/// the newest events/errors, dropping long paths and older history.
+fn compact_report(full: &str) -> String {
+    const LIMIT: usize = 3500;
+    let cut = |line: &str, max: usize| -> String {
+        if line.chars().count() <= max {
+            line.to_string()
+        } else {
+            format!("{}…", line.chars().take(max).collect::<String>())
+        }
+    };
+
+    let mut header = String::new();
+    let mut sections: Vec<(String, Vec<String>)> = Vec::new();
+    let mut current: Option<(String, Vec<String>)> = None;
+    for line in full.lines() {
+        if let Some(name) = line.strip_prefix("--- ") {
+            if let Some(section) = current.take() {
+                sections.push(section);
+            }
+            current = Some((name.to_string(), Vec::new()));
+        } else if let Some((_, lines)) = current.as_mut() {
+            lines.push(line.to_string());
+        } else {
+            header.push_str(line);
+            header.push('\n');
+        }
+    }
+    if let Some(section) = current.take() {
+        sections.push(section);
+    }
+
+    let mut out = header.replacen(" — отчёт", " — краткий отчёт для поддержки", 1);
+    for (name, lines) in sections {
+        let (keep, cap, tail) = match name.as_str() {
+            "приложение" => continue,
+            "прокси" => (lines.len(), 240, 0),
+            "задержка" => (lines.len(), 160, 0),
+            "проверка связи" => (lines.len(), 180, 0),
+            "ключи (только маски)" => (10, 190, 0),
+            "настройки (без секретов)" => continue,
+            "панель" => (lines.len(), 200, 0),
+            "расход по дням" => (3, 120, 3),
+            "последние события" => (8, 160, 8),
+            "журнал ошибок" => (8, 220, 8),
+            _ => continue,
+        };
+        let non_empty: Vec<&String> = lines.iter().filter(|line| !line.trim().is_empty()).collect();
+        let picked: Vec<&String> = if tail > 0 {
+            non_empty[non_empty.len().saturating_sub(tail)..].to_vec()
+        } else {
+            non_empty.into_iter().take(keep).collect()
+        };
+        let body: Vec<String> = picked.into_iter().map(|line| cut(line, cap)).collect();
+        if body.is_empty() {
+            continue;
+        }
+        out.push_str("--- ");
+        out.push_str(&name);
+        out.push('\n');
+        out.push_str(&body.join("\n"));
+        out.push_str("\n\n");
+    }
+
+    if out.chars().count() > LIMIT {
+        let tail = "\n…отчёт сокращён. Полный файл — кнопкой «Сохранить полный отчёт».";
+        let keep = LIMIT.saturating_sub(tail.chars().count());
+        out = out.chars().take(keep).collect::<String>();
+        if let Some(pos) = out.rfind('\n') {
+            out.truncate(pos);
+        }
+        out.push_str(tail);
+    }
+    out.trim_end().to_string()
+}
+
+/// Short report for one Telegram message (under the 4096-character limit).
+pub fn diagnostics_short_text(app: &SharedApp, latency: &[(String, u64, bool)], checks: &[CheckResult]) -> Result<String, String> {
+    let full = diagnostics_text(app, latency, checks)?;
+    Ok(compact_report(&full))
+}
+
 fn write_report(report: &str) -> Result<String, String> {
     let stamp = chrono::Local::now().format("%Y%m%d-%H%M");
     let path = documents().join(format!("TokenHub-report-{stamp}.txt"));
@@ -312,4 +394,35 @@ fn write_report(report: &str) -> Result<String, String> {
 pub fn diagnostics(app: &SharedApp, latency: &[(String, u64, bool)]) -> Result<String, String> {
     let report = diagnostics_text(app, latency, &[])?;
     write_report(&report)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::compact_report;
+
+    #[test]
+    fn compact_report_fits_telegram_and_keeps_newest_lines() {
+        let mut full = String::from("TokenHub 1.0 — отчёт\nдата: x\nсистема: windows x86_64\n\n--- приложение\nданные: C:/very/long/path\n\n");
+        full.push_str("--- прокси\nработает: true\n\n--- ключи (только маски)\n");
+        for index in 0..20 {
+            full.push_str(&format!("{index}. метка · ключ ••••1234 · статус ok\n"));
+        }
+        full.push_str("\n--- последние события\n");
+        for index in 0..40 {
+            full.push_str(&format!("событие {index}\n"));
+        }
+        full.push_str("\n--- журнал ошибок\n");
+        for index in 0..40 {
+            full.push_str(&format!("{index}: ошибка {}\n", "длинный текст ".repeat(10)));
+        }
+        let short = compact_report(&full);
+        assert!(short.chars().count() <= 3500, "len = {}", short.chars().count());
+        assert!(short.contains("краткий отчёт для поддержки"));
+        assert!(!short.contains("--- приложение"));
+        assert!(!short.contains("событие 0\n"));
+        assert!(short.contains("событие 39"));
+        assert!(short.contains("39: ошибка"));
+        assert!(short.contains("0. метка"));
+        assert!(!short.contains("19. метка"));
+    }
 }
