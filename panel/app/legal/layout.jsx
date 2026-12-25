@@ -1,9 +1,12 @@
+import { LEGAL_TEST_CODEWORD, legalConfig } from "../../lib/legal";
+
 export const metadata = {
   title: "Документы — Token Hub",
   description: "Политика конфиденциальности и пользовательское соглашение Token Hub",
 };
 
-export default function LegalLayout({ children }) {
+export default async function LegalLayout({ children }) {
+  const { support, supportUrl } = await legalConfig();
   return (
     <main className="shell landing legal">
       <header className="landing-top">
@@ -22,12 +25,18 @@ export default function LegalLayout({ children }) {
       {children}
       <footer className="landing-foot">
         Token Hub · прокси ключей для OpenCode
-        <div className="legal-nav">
+        <nav className="legal-nav" aria-label="Документы и поддержка">
           <a href="/">На главную</a>
+          <a href="/legal/privacy">Политика конфиденциальности</a>
+          <a href="/legal/offer">Пользовательское соглашение</a>
           <a href="https://t.me/T0kenHub_bot" target="_blank" rel="noopener noreferrer">
             Telegram-бот
           </a>
-        </div>
+          <a href={supportUrl} target="_blank" rel="noopener noreferrer">
+            Поддержка @{support}
+          </a>
+        </nav>
+        <p className="legal-codeword">{LEGAL_TEST_CODEWORD}</p>
       </footer>
     </main>
   );

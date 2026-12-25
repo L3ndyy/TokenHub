@@ -933,6 +933,15 @@ async function clientHome(chatId, messageId, from, options = {}) {
     }
   };
 
+  const supportRows = await supportBotRows();
+  const supportButton = supportRows[supportRows.length - 1]?.[0] ?? null;
+  const docsSupportRow = supportButton
+    ? [
+        { text: "📄 Документы", callback_data: "c:docs" },
+        supportButton,
+      ]
+    : [{ text: "📄 Документы", callback_data: "c:docs" }];
+
   if (!account) {
     const base = plans[0];
     const text =
@@ -954,6 +963,7 @@ async function clientHome(chatId, messageId, from, options = {}) {
         { text: "🔑 У меня уже есть ключ", callback_data: "c:link" },
         { text: "❓ Помощь", callback_data: "c:help" },
       ],
+      docsSupportRow,
     ];
     await send(text, buttons);
     return;
@@ -1004,6 +1014,7 @@ async function clientHome(chatId, messageId, from, options = {}) {
     { text: "📜 История", callback_data: "c:hist" },
     { text: "❓ Помощь", callback_data: "c:help" },
   ]);
+  buttons.push(docsSupportRow);
 
   await send(text, buttons);
 }

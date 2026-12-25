@@ -807,6 +807,41 @@ body:has(.tgapp) {
   margin-top: 12px;
 }
 
+.tg-site-foot {
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 1px solid var(--tg-border);
+  color: var(--tg-muted);
+  font-size: 11px;
+}
+
+.tg-site-foot .tg-legal {
+  margin-top: 0;
+}
+
+.tg-foot-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #b9a8ff;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.tg-foot-link:focus-visible {
+  outline: 2px solid #b9a8ff;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.tg-codeword {
+  display: block;
+  margin-top: 8px;
+  opacity: 0.75;
+}
+
 .tg-loading {
   display: grid;
   gap: 14px;
