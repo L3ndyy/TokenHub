@@ -396,14 +396,6 @@ const supportBotRows = async (extra = []) => {
     : extra;
 };
 
-/** Permanent links to the documents required for payment approval. */
-const legalRows = () => [
-  [
-    { text: "🔒 Политика конфиденциальности", url: PRIVACY_URL },
-    { text: "📄 Пользовательское соглашение", url: OFFER_URL },
-  ],
-];
-
 function plategaUsable(payment) {
   return plategaConfigured() && paymentTotal(payment) <= PLATEGA_MAX_RUB;
 }
@@ -431,13 +423,18 @@ function orderScene(payment, label, manualLink = "") {
       : "") +
     `</blockquote>\n\n`;
 
+  const waitBlock =
+    `<blockquote>⏱ <b>Активация ключа</b>\n` +
+    `Ключ активируется в течение часа — чаще всего это занимает до 15 минут.</blockquote>\n\n`;
+
   if (payment.platega_url && payment.platega_id) {
     const method = METHOD_LABELS[payment.payment_method] ?? "онлайн";
     return {
       text:
         head +
         `Способ оплаты: <b>${esc(method)}</b>\n` +
-        `Нажмите «Оплатить» — после подтверждения доступ активируется автоматически, ключ придёт в этот чат.\n\n` +
+        `Нажмите «Оплатить» — доступ активируется автоматически после подтверждения платежа.\n\n` +
+        waitBlock +
         `Есть промокод? Отправьте <code>/promo КОД</code>.`,
       kb: [
         [{ text: `Оплатить ${total} →`, url: payment.platega_url }],
@@ -458,6 +455,7 @@ function orderScene(payment, label, manualLink = "") {
       text:
         head +
         `Выберите способ оплаты — доступ активируется автоматически после подтверждения платежа.\n\n` +
+        waitBlock +
         `Есть промокод? Отправьте <code>/promo КОД</code>.`,
       kb: methodRows(payment, [
         [{ text: "Отменить заказ", callback_data: `c:cancel:${payment.id}` }],
@@ -481,6 +479,7 @@ function orderScene(payment, label, manualLink = "") {
         ? `Переведите ровно эту сумму по кнопке ниже — копейки нужны, чтобы найти именно ваш перевод.\n\n`
         : `Ссылку на оплату пришлёт администратор.\n\n`) +
       `После оплаты нажмите «Я оплатил» — проверю и пришлю ключ в этот чат.\n` +
+      waitBlock +
       `Есть промокод? Отправьте <code>/promo КОД</code>.`,
     kb,
   };
@@ -935,34 +934,26 @@ async function clientHome(chatId, messageId, from, options = {}) {
   };
 
   if (!account) {
-    const planButtons = [];
-    for (let i = 0; i < plans.length; i += 2) {
-      planButtons.push(
-        plans.slice(i, i + 2).map((p) => ({
-          text: `Купить · ${p.days} дн. — ${p.price} ₽`,
-          callback_data: `c:buy:${p.days}`,
-        })),
-      );
-    }
+    const base = plans[0];
     const text =
       `<b>Token Hub</b> — доступ к OpenCode\n\n` +
       `Здравствуйте, ${esc(clientName(from))}! Здесь можно купить доступ и продлить его. ` +
-      `После оплаты ключ приходит в этот чат — ничего вводить вручную не нужно.\n\n` +
+      `Ключ активируется в течение часа — чаще всего это занимает до 15 минут.\n\n` +
       `<blockquote><b>Почему выбирают Token Hub</b>\n` +
       `• Ключи переключаются сами, когда заканчивается лимит\n` +
       `• Готовые скиллы и память ассистента\n` +
-      `• Ключ приходит в чат сразу после подтверждения оплаты</blockquote>\n\n` +
+      `• Ключ приходит в этот чат после оплаты — обычно до 15 минут</blockquote>\n\n` +
       `<blockquote><b>Тарифы</b>\n${planLines}</blockquote>`;
     const buttons = [
-      ...planButtons,
-      [{ text: "🔑 У меня уже есть ключ", callback_data: "c:link" }],
+      [{ text: `💳 Купить доступ — ${base.price} ₽`, callback_data: `c:buy:${base.days}` }],
       [
+        { text: "📋 Тарифы", callback_data: "c:plans" },
         { text: "🌐 Веб-кабинет", web_app: { url: WEBAPP_URL } },
+      ],
+      [
+        { text: "🔑 У меня уже есть ключ", callback_data: "c:link" },
         { text: "❓ Помощь", callback_data: "c:help" },
       ],
-      [{ text: "ℹ️ О сервисе", callback_data: "c:about" }],
-      ...legalRows(),
-      ...(await supportBotRows()),
     ];
     await send(text, buttons);
     return;
@@ -998,34 +989,57 @@ async function clientHome(chatId, messageId, from, options = {}) {
       ? ""
       : `\n\n<blockquote>⚠️ Доступ приостановлен администратором. Оплата не включит его автоматически — напишите в поддержку.</blockquote>`);
 
+  const base = plans[0];
   const buttons = [];
   if (account.enabled) {
-    // Two per row: three tariff buttons in one line get squeezed into unreadable
-    // slivers on a phone, which is where this keyboard is actually used.
-    for (let i = 0; i < plans.length; i += 2) {
-      buttons.push(
-        plans.slice(i, i + 2).map((p) => ({
-          text: `Продлить · ${p.days} дн. — ${p.price} ₽`,
-          callback_data: `c:buy:${p.days}`,
-        })),
-      );
-    }
-  }
-  buttons.push([
-    { text: "🌐 Веб-кабинет", web_app: { url: WEBAPP_URL } },
-    { text: "📜 История", callback_data: "c:hist" },
-  ]);
-  if (account.enabled) {
     buttons.push([
-      { text: "🔑 Другой ключ", callback_data: "c:link" },
-      { text: "❓ Помощь", callback_data: "c:help" },
+      { text: `💳 Продлить доступ — ${base.price} ₽`, callback_data: `c:buy:${base.days}` },
     ]);
   }
-  buttons.push([{ text: "ℹ️ О сервисе", callback_data: "c:about" }]);
-  buttons.push(...legalRows());
-  buttons.push(...(await supportBotRows()));
+  buttons.push([
+    { text: "📋 Тарифы", callback_data: "c:plans" },
+    { text: "🌐 Веб-кабинет", web_app: { url: WEBAPP_URL } },
+  ]);
+  buttons.push([
+    { text: "📜 История", callback_data: "c:hist" },
+    { text: "❓ Помощь", callback_data: "c:help" },
+  ]);
 
   await send(text, buttons);
+}
+
+/** Tariff picker: keeps the main menu compact while every plan stays one tap away. */
+async function clientPlans(chatId, messageId) {
+  const plans = await plansList();
+  const base = plans[0];
+  const planLines = plans
+    .map((p) => {
+      const discount = planDiscount(p, base);
+      return (
+        `• ${p.days} дн. — <b>${p.price} ₽</b> ` +
+        `(${planPerMonth(p)} ₽/мес${discount > 0 ? `, −${discount}%` : ""})`
+      );
+    })
+    .join("\n");
+  const buttons = plans.map((p) => {
+    const discount = planDiscount(p, base);
+    const suffix = discount > 0 ? ` · −${discount}%` : "";
+    return [
+      {
+        text: `${p.days} дн. — ${p.price} ₽ · ${planPerMonth(p)} ₽/мес${suffix}`,
+        callback_data: `c:buy:${p.days}`,
+      },
+    ];
+  });
+  buttons.push([{ text: "« Назад", callback_data: "c:home" }]);
+  return answer(
+    chatId,
+    messageId,
+    `<b>Тарифы</b>\n\n<blockquote>${planLines}</blockquote>\n\n` +
+      `Выберите срок — заказ создастся сразу.\n` +
+      `<blockquote>⏱ Ключ активируется в течение часа — чаще всего это занимает до 15 минут.</blockquote>`,
+    buttons,
+  );
 }
 
 /** A client asks to unlink the chat and wipe their Telegram identity from our records. */
@@ -1068,25 +1082,41 @@ async function clientHelp(chatId, messageId) {
       "«Мой доступ» → «Продлить» → выберите способ оплаты (СБП или криптовалюта). Доступ " +
       "активируется автоматически. При оплате по ссылке вручную нажмите «Я оплатил».</blockquote>\n" +
       "<blockquote><b>Когда придёт ключ?</b>\n" +
-      "После подтверждения оплаты — сразу в этот чат.</blockquote>\n" +
+      "Ключ активируется в течение часа — чаще всего это занимает до 15 минут. Он придёт в этот чат.</blockquote>\n" +
       "<blockquote><b>Ключ не подходит?</b>\n" +
       "Проверьте, что скопирован целиком; если не помогло — напишите в поддержку.</blockquote>",
     [
-      [{ text: "Мой доступ", callback_data: "c:home" }, { text: "История", callback_data: "c:hist" }],
-      [{ text: "❓ Частые вопросы", callback_data: "c:faq" }],
-      ...legalRows(),
+      [
+        { text: "❓ Частые вопросы", callback_data: "c:faq" },
+        { text: "ℹ️ О сервисе", callback_data: "c:about" },
+      ],
+      [
+        { text: "📄 Документы", callback_data: "c:docs" },
+        { text: "🔑 Привязать ключ", callback_data: "c:link" },
+      ],
       ...supportRows,
-      [{ text: "🌐 Открыть веб-кабинет", web_app: { url: WEBAPP_URL } }],
       [{ text: "🗑 Удалить мои данные", callback_data: "c:delete" }],
+      [{ text: "« Назад", callback_data: "c:home" }],
+    ],
+  );
+}
+
+/** Both legal documents in one compact place reachable from "Помощь". */
+async function clientDocs(chatId, messageId) {
+  return answer(
+    chatId,
+    messageId,
+    "<b>Документы</b>\n\nПолитика конфиденциальности и пользовательское соглашение — по кнопкам ниже.",
+    [
+      [{ text: "🔒 Политика конфиденциальности", url: PRIVACY_URL }],
+      [{ text: "📄 Пользовательское соглашение", url: OFFER_URL }],
+      [{ text: "« Назад", callback_data: "c:help" }],
     ],
   );
 }
 
 /** "О сервисе": what Token Hub is and what is included, in the same card style. */
 async function clientAbout(chatId, messageId) {
-  const supportRows = await supportBotRows([
-    [{ text: "« Назад", callback_data: "c:home" }],
-  ]);
   return answer(
     chatId,
     messageId,
@@ -1097,14 +1127,14 @@ async function clientAbout(chatId, messageId) {
       "• Автопереключение ключей без вашего участия\n" +
       "• Готовые скиллы для OpenCode\n" +
       "• Память ассистента между сессиями\n" +
-      "• Продление в Telegram — ключ приходит в чат</blockquote>\n" +
+      "• Продление в Telegram — ключ приходит в чат после оплаты, обычно до 15 минут</blockquote>\n" +
       "<blockquote><b>Полезные ссылки</b>\n" +
       "• Веб-кабинет — профиль, срок, тарифы и история оплат\n" +
-      "• Поддержка — ответит на вопросы по доступу и оплате</blockquote>",
+      "• Документы — политика и пользовательское соглашение</blockquote>",
     [
       [{ text: "🌐 Открыть веб-кабинет", web_app: { url: WEBAPP_URL } }],
-      ...legalRows(),
-      ...supportRows,
+      [{ text: "📄 Документы", callback_data: "c:docs" }],
+      [{ text: "« Назад", callback_data: "c:help" }],
     ],
   );
 }
@@ -1117,7 +1147,7 @@ const FAQ = {
   ],
   pay: [
     "Как продлить?",
-    "«Мой доступ» → выберите тариф → выберите способ оплаты (СБП или криптовалюта) и оплатите. Доступ активируется автоматически после подтверждения платежа.",
+    "«Мой доступ» → выберите тариф → выберите способ оплаты (СБП или криптовалюта) и оплатите. Доступ активируется автоматически после подтверждения платежа. Ключ активируется в течение часа — чаще всего это занимает до 15 минут.",
     "c:faq",
   ],
   howto: [
@@ -1246,7 +1276,7 @@ async function sendClientOrder(chatId, payment, label, link, messageId = null) {
   let targetId = null;
 
   if (messageId) {
-    const result = await telegram("editMessageText", {
+    const edited = await telegram("editMessageText", {
       chat_id: chatId,
       message_id: messageId,
       text: scene.text,
@@ -1254,8 +1284,20 @@ async function sendClientOrder(chatId, payment, label, link, messageId = null) {
       disable_web_page_preview: true,
       reply_markup: keyboard(scene.kb),
     });
-    if (result?.ok || isNotModified(result)) {
+    if (edited?.ok || isNotModified(edited)) {
       targetId = messageId;
+    } else {
+      // The main menu is a photo banner: replace its caption instead of stacking a new message.
+      const caption = await telegram("editMessageCaption", {
+        chat_id: chatId,
+        message_id: messageId,
+        caption: scene.text,
+        parse_mode: "HTML",
+        reply_markup: keyboard(scene.kb),
+      });
+      if (caption?.ok || isNotModified(caption)) {
+        targetId = messageId;
+      }
     }
   }
   if (!targetId) {
@@ -1269,7 +1311,7 @@ async function sendClientOrder(chatId, payment, label, link, messageId = null) {
 }
 
 /** Client picks a term: the order waits for the administrator's ✅. */
-async function clientBuy(chatId, from, daysWanted) {
+async function clientBuy(chatId, from, daysWanted, messageId = null) {
   const account = await clientAccount(chatId);
   if (account && !account.enabled) {
     const supportRows = await supportBotRows();
@@ -1309,8 +1351,11 @@ async function clientBuy(chatId, from, daysWanted) {
   )[0];
   if (pending) {
     if (Number(pending.days) === days) {
-      await sendClientOrder(chatId, pending, label, link);
-      return reply(chatId, `У вас уже есть неоплаченный заказ #${pending.id} — обновил его выше.`);
+      await sendClientOrder(chatId, pending, label, link, messageId);
+      if (!messageId) {
+        return reply(chatId, `У вас уже есть неоплаченный заказ #${pending.id} — обновил его выше.`);
+      }
+      return;
     }
     await query(`update payments set status = 'cancelled' where id = $1 and status = 'pending'`, [
       pending.id,
@@ -1342,7 +1387,7 @@ async function clientBuy(chatId, from, daysWanted) {
     renew_access_key_id: account?.id ?? null,
     telegram_id: chatId,
   };
-  await sendClientOrder(chatId, payment, label, link);
+  await sendClientOrder(chatId, payment, label, link, messageId);
 
   await reply(
     ADMIN_ID,
@@ -1423,7 +1468,7 @@ async function clientPaid(chatId, messageId, from, paymentId) {
   await answer(
     chatId,
     messageId,
-    "<b>Спасибо!</b> Проверяю оплату — подтверждение и ключ придут в этот чат.",
+    "<b>Спасибо!</b> Проверяю оплату — ключ придёт в этот чат в течение часа, обычно до 15 минут.",
     [[{ text: "Мой доступ", callback_data: "c:home" }]],
   );
 
@@ -1624,7 +1669,7 @@ async function clientCheck(chatId, messageId, paymentId) {
     chatId,
     messageId,
     `<b>Оплата пока не подтверждена</b>\nСтатус платежа: <b>${esc(status || "ожидает")}</b>.\n\n` +
-      `Если вы только что оплатили, подтверждение обычно приходит в течение минуты — можно проверить ещё раз.`,
+      `Если вы только что оплатили, ключ активируется в течение часа — чаще всего это занимает до 15 минут. Можно проверить ещё раз чуть позже.`,
     rows,
   );
 }
@@ -1699,8 +1744,14 @@ async function handleClientCallback(callback) {
   if (data === "c:hist") {
     return clientHistory(chatId, messageId);
   }
+  if (data === "c:plans") {
+    return clientPlans(chatId, messageId);
+  }
   if (data === "c:help") {
     return clientHelp(chatId, messageId);
+  }
+  if (data === "c:docs") {
+    return clientDocs(chatId, messageId);
   }
   if (data === "c:about") {
     return clientAbout(chatId, messageId);
@@ -1762,7 +1813,7 @@ async function handleClientCallback(callback) {
     return clientCancel(chatId, messageId, data.slice("c:cancel:".length));
   }
   if (data === "c:buy" || data.startsWith("c:buy:")) {
-    return clientBuy(chatId, callback.from, data.slice("c:buy:".length));
+    return clientBuy(chatId, callback.from, data.slice("c:buy:".length), messageId);
   }
 
   return clientHome(chatId, null, callback.from);
