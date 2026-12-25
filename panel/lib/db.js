@@ -71,7 +71,9 @@ export async function transaction(callback) {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    const result = await callback((text, params) => client.query(text, params));
+    const result = await callback((text, params) =>
+      client.query(text, params).then((result) => result.rows),
+    );
     await client.query("COMMIT");
     return result;
   } catch (error) {
