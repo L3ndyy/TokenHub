@@ -1,4 +1,4 @@
-// Token Harbor region-unlock proxy for OpenCode.
+// Token Harbor proxy for OpenCode.
 // Deployed as a Vercel Function (Node.js runtime).
 //
 // Public URL shape:
@@ -32,7 +32,6 @@ const HOP_BY_HOP = new Set([
 ]);
 
 // Never forward the real client IP / country to the upstream.
-// Otherwise Token Harbor can still see that the request came from Russia.
 const LEAKY = new Set([
   'host',
   'cf-connecting-ip',
@@ -68,12 +67,11 @@ export default {
   async fetch(request) {
     const upstreamOrigin = (process.env.UPSTREAM_ORIGIN || 'https://tokenharbor.ai')
       .replace(/\/+$/, '');
-    // NVIDIA's API is region-blocked from Russia too, so it goes through the same
-    // secret-guarded route: /<SECRET>/nvidia/v1/... -> integrate.api.nvidia.com/v1/...
+    // NVIDIA requests go through the same secret-guarded route:
+    // /<SECRET>/nvidia/v1/... -> integrate.api.nvidia.com/v1/...
     const nvidiaOrigin = (process.env.NVIDIA_ORIGIN || 'https://integrate.api.nvidia.com')
       .replace(/\/+$/, '');
-    // The admin panel sits on *.vercel.app as well, and Russian providers cut that
-    // domain at TLS. The app reaches it through this same secret-guarded route:
+    // The app reaches the admin panel through this same secret-guarded route:
     // /<SECRET>/panel/api/app -> https://tokenhub-panel.vercel.app/api/app
     const panelOrigin = (process.env.PANEL_ORIGIN || 'https://tokenhub-panel.vercel.app')
       .replace(/\/+$/, '');
@@ -102,15 +100,15 @@ export default {
 
     let path = rawPath.startsWith('/') ? rawPath : `/${rawPath}`;
 
-    // The Telegram Web App ("визитка + профиль") is public: Russian clients cannot
-    // reach *.vercel.app, so it lives on this host under /app without a secret. The
-    // profile data still needs valid initData, verified by the panel.
+    // The Telegram Web App ("визитка + профиль") is public, so it lives on this host
+    // under /app without a secret. The profile data still needs valid initData,
+    // verified by the panel.
     if (path === '/app' || path.startsWith('/app/')) {
       return await forward(request, panelOrigin, path, params);
     }
 
     // The Web App's own CSS/JS chunks and the tiny public status probe live on the panel
-    // too. /_next is what makes /app render styled and interactive from Russia.
+    // too. /_next is what makes /app render styled and interactive.
     if (path === '/status' || path === '/status/') {
       return json({ ok: true, service: 'tokenhub-relay', time: new Date().toISOString() });
     }

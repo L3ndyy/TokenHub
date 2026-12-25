@@ -180,7 +180,7 @@ export function HomeView(_props: { onNavigate?: (id: string) => void }) {
       const failed = results.filter((r) => r.status === 'error');
       if (failed.length > 0) {
         const detail = failedChecks(results);
-        setConnectError('Нет подключения к прокси. Включите VPN и проверьте интернет — затем нажмите кнопку ещё раз.');
+        setConnectError('Нет подключения к прокси. Проверьте интернет и подключение — затем нажмите кнопку ещё раз.');
         setConnectDetail(detail);
         setPhase('error');
         addToast({ title: 'Нет подключения к прокси', description: detail, type: 'error' });
@@ -197,8 +197,8 @@ export function HomeView(_props: { onNavigate?: (id: string) => void }) {
         stage === 'setup'
           ? 'Не удалось применить настройки.'
           : stage === 'route'
-            ? 'Не удалось включить маршрут. Проверьте VPN и подключение.'
-            : 'Не удалось проверить прокси. Проверьте VPN и подключение.'
+            ? 'Не удалось включить маршрут. Проверьте подключение и интернет.'
+            : 'Не удалось проверить прокси. Проверьте подключение и интернет.'
       );
       setConnectDetail(message);
       setPhase('error');
@@ -248,7 +248,7 @@ export function HomeView(_props: { onNavigate?: (id: string) => void }) {
     if (phase === 'route') return { title: 'Включаю маршрут…', desc: 'Запускаю защищённое подключение' };
     if (phase === 'check') return { title: 'Проверяю прокси…', desc: 'Смотрю, отвечает ли подключение' };
     if (phase === 'stopping') return { title: 'Отключаю…', desc: 'Останавливаю маршрут' };
-    if (phase === 'error') return { title: 'Не подключено', desc: connectError ?? 'Включите VPN и попробуйте ещё раз' };
+    if (phase === 'error') return { title: 'Не подключено', desc: connectError ?? 'Проверьте подключение и попробуйте ещё раз' };
     if (active) return { title: 'Работает', desc: 'Всё готово — можно пользоваться' };
     return { title: 'Не подключено', desc: 'Нажмите, чтобы всё настроить и включить' };
   })();

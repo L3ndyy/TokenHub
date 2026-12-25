@@ -175,7 +175,7 @@ pub fn short_reason(body: &str) -> String {
         "free_tier_limit_reached" => "лимит бесплатного тарифа".into(),
         "insufficient_quota" => "закончилась квота".into(),
         "invalid_api_key" | "invalid_key" => "ключ не принят".into(),
-        "region_blocked" => "регион заблокирован".into(),
+        "region_blocked" => "сервер отклонил запрос".into(),
         "balance_zero" => "нулевой баланс".into(),
         "" => String::new(),
         other => other.to_string(),

@@ -79,7 +79,7 @@ pub fn base_url(settings: &AppSettings) -> String {
 }
 
 /// Panel gateways in order of preference: the configured route, then the public relay.
-/// The relay serves `/{secret}/panel/...`, and the configured host is often blocked in RU.
+/// The relay serves `/{secret}/panel/...`, and the configured host may be unreachable.
 pub fn base_urls(settings: &AppSettings) -> Vec<String> {
     let configured = settings.proxy_base.trim().trim_end_matches('/');
     let secret = settings.proxy_secret.trim();
@@ -106,7 +106,7 @@ async fn post(app: &SharedApp, access_key: &str, payload: Value) -> Result<Panel
         let settings = app.settings.read().unwrap_or_else(|e| e.into_inner());
         base_urls(&settings)
     };
-    // Remember the gateway that worked, so the blocked one is not retried every time.
+    // Remember the gateway that worked, so the failed one is not retried every time.
     if let Some(cached) = app.panel_base.lock().unwrap_or_else(|e| e.into_inner()).clone() {
         bases.retain(|base| base != &cached);
         bases.insert(0, cached);
