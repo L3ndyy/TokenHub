@@ -466,6 +466,52 @@ a.buttonlink.primary:hover {
   font-size: 12px;
 }
 
+.landing-foot .legal-nav {
+  margin-top: 8px;
+}
+
+.legal {
+  max-width: 860px;
+}
+
+.legal h2 {
+  font-size: 18px;
+  margin-bottom: 12px;
+}
+
+.legal p,
+.legal li {
+  font-size: 13.5px;
+  line-height: 1.65;
+}
+
+.legal p {
+  margin: 0 0 10px;
+}
+
+.legal p:last-child {
+  margin-bottom: 0;
+}
+
+.legal ul {
+  margin: 0 0 10px;
+  padding-left: 20px;
+  color: var(--muted);
+}
+
+.legal-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 13px;
+}
+
+.landing-foot a {
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 @media (max-width: 560px) {
   .hero {
     padding: 24px 20px;

@@ -651,6 +651,20 @@ body:has(.tgapp) {
   margin-top: 8px;
 }
 
+.tg-legal {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 12px;
+  font-size: 12px;
+}
+
+.tg-legal a {
+  color: #b9a8ff;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .tg-about .tg-benefits {
   margin-top: 12px;
 }
