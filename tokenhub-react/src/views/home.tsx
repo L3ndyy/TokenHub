@@ -213,7 +213,7 @@ export function HomeView(_props: { onNavigate?: (id: string) => void }) {
   const QUICK_ACTIONS = [
     { id: 'setup', label: 'Настроить', icon: Zap, description: 'Применит конфиг и проверит ключи', action: handleSetup },
     { id: 'check', label: 'Проверить', icon: Activity, description: 'Полная диагностика системы', action: handleCheckAll },
-    { id: 'opencode', label: 'Открыть OpenCode', icon: Play, description: 'Запустить OpenCode', action: handleOpenCode },
+    { id: 'opencode', label: 'OpenCode', icon: Play, description: 'Запустить OpenCode', action: handleOpenCode },
   ];
 
   return (

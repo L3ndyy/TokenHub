@@ -27,7 +27,7 @@ export function HomeBackdrop() {
   return (
     <div
       aria-hidden
-      className="home-backdrop pointer-events-none fixed inset-x-0 bottom-0 top-14 z-0 overflow-hidden"
+      className="home-backdrop pointer-events-none fixed inset-0 z-0 overflow-hidden"
       style={{ '--backdrop-video-opacity': opacity } as React.CSSProperties}
     >
       <video
