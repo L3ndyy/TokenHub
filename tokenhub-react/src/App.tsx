@@ -11,7 +11,9 @@ import { BootScreen } from '@/components/boot-screen';
 import { Onboarding } from '@/components/onboarding';
 import { Skeleton } from '@/components/ui/skeleton';
 import { applyAccent, isTauri } from '@/lib/api';
-import { usePanel, useSettings } from '@/lib/hooks';
+import { useAppInfo, usePanel, useSettings } from '@/lib/hooks';
+import { WhatsNew } from '@/components/whats-new';
+import { markWhatsNewSeen, whatsNewDecision, type WhatsNewRelease } from '@/lib/whats-new';
 
 interface ViewProps {
   onNavigate?: (id: string) => void;
@@ -61,9 +63,12 @@ export function App() {
   const [sidebarHidden, setSidebarHidden] = useState(true);
   const [tourOpen, setTourOpen] = useState(false);
   const [onboardingDone, setOnboardingDone] = useState(false);
+  const [whatsNew, setWhatsNew] = useState<WhatsNewRelease | null>(null);
+  const [whatsNewChecked, setWhatsNewChecked] = useState(false);
   const bootedAt = useRef<number | null>(null);
   const settingsState = useSettings();
   const panelState = usePanel();
+  const appInfoState = useAppInfo();
   // Until get_panel answers, show neither the app nor the key screen: a flash of either is wrong.
   const tauri = isTauri();
   const deciding = tauri && panelState.data === null && !panelState.error;
@@ -83,6 +88,16 @@ export function App() {
   useEffect(() => {
     applyAccent(settings?.accent);
   }, [settings]);
+
+  // Once the user is past onboarding, show «Что нового» if the app was updated.
+  useEffect(() => {
+    if (whatsNewChecked || locked || deciding || showOnboarding || tourOpen) return;
+    const version = appInfoState.data?.version;
+    if (!version || !settings) return;
+    const returning = settings.firstRunDone || settings.introSeen;
+    setWhatsNew(whatsNewDecision(version, returning));
+    setWhatsNewChecked(true);
+  }, [whatsNewChecked, locked, deciding, showOnboarding, tourOpen, appInfoState.data?.version, settings]);
 
   useEffect(() => {
     const compact = !!settings?.compactMode;
@@ -208,6 +223,15 @@ export function App() {
             </Suspense>
           </div>
         </AppLayout>
+        {whatsNew && (
+          <WhatsNew
+            release={whatsNew}
+            onClose={(dontShow) => {
+              markWhatsNewSeen(whatsNew.version, dontShow);
+              setWhatsNew(null);
+            }}
+          />
+        )}
       </MotionConfig>
     </ToastProvider>
   );

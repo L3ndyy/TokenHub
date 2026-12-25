@@ -385,6 +385,8 @@ export const removeKey = (id: string) => call<void>('remove_key', { id });
 export const toggleKey = (id: string) => call<boolean>('toggle_key', { id });
 export const reorderKeys = (ids: string[]) => call<void>('reorder_keys', { ids });
 export const checkKey = (id: string) => call<string>('check_key', { id });
+/** Minimal generation request: proves the key works and checks its quota (spends 1 token). */
+export const checkKeyQuota = (id: string) => call<string>('check_key_quota', { id });
 export const checkAllKeys = () => call<CheckResult[]>('check_all_keys');
 export const setFailover = (enabled: boolean) => call<void>('set_failover', { enabled });
 export const setKeyStrategy = (strategy: string) => call<void>('set_key_strategy', { strategy });

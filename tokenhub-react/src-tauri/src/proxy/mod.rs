@@ -648,13 +648,16 @@ async fn handle(State(app): State<SharedApp>, request: Request) -> Response {
                 .into_response();
         }
 
-        // Success: this key works.
+        // Success: only a real generation proves the key is not out of quota. A 200 from
+        // `GET /v1/models` just says the key is accepted, so it must not clear an exhaustion pause.
         if let Some(key) = &key {
-            let mut guard = app.settings.write().unwrap_or_else(|e| e.into_inner());
-            pool::mark_healthy(&mut guard, &key.id);
-            let snapshot = guard.clone();
-            drop(guard);
-            let _ = app.save_settings(&snapshot);
+            if pool::is_generation(&method, &clean_path) {
+                let mut guard = app.settings.write().unwrap_or_else(|e| e.into_inner());
+                pool::mark_healthy(&mut guard, &key.id);
+                let snapshot = guard.clone();
+                drop(guard);
+                let _ = app.save_settings(&snapshot);
+            }
             app.pool.write().unwrap_or_else(|e| e.into_inner()).active_key_id = Some(key.id.clone());
         }
         record(&app, key.as_ref(), false, started.elapsed());
