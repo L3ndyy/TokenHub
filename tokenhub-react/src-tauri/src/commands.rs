@@ -163,7 +163,8 @@ pub async fn export_diagnostics(app: State<'_, SharedApp>) -> Result<String, Str
 }
 
 /// Full scan for the "send to support" button: probes run concurrently so a single dead
-/// endpoint does not stretch the wait to a minute, and the report is returned as text.
+/// endpoint does not stretch the wait to a minute. Returns a short report that fits into
+/// one Telegram message; the full report is saved to a file by `export_diagnostics`.
 #[tauri::command]
 pub async fn collect_diagnostics(app: State<'_, SharedApp>) -> Result<String, String> {
     let handle = app.inner().clone();
@@ -179,7 +180,7 @@ pub async fn collect_diagnostics(app: State<'_, SharedApp>) -> Result<String, St
         .map(|entry| (entry.name, entry.ms, entry.ok))
         .collect();
     let checks = vec![relay, models, pool, upstream];
-    crate::export::diagnostics_text(&handle, &latency, &checks)
+    crate::export::diagnostics_short_text(&handle, &latency, &checks)
 }
 
 #[tauri::command]

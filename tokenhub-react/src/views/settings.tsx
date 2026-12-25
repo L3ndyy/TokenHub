@@ -445,8 +445,8 @@ export function SettingsView({
       await writeClipboard(report);
       setSupportCopied(true);
       addToast({
-        title: 'Отчёт для поддержки скопирован',
-        description: 'Вставьте его в чат @T0kenHubsup_bot — там разберёмся.',
+        title: 'Краткий отчёт скопирован',
+        description: 'Вставьте его в чат @T0kenHubsup_bot. Полный отчёт можно сохранить файлом и прикрепить.',
         type: 'success',
       });
     } catch (err) {
@@ -1047,7 +1047,11 @@ export function SettingsView({
             <div className="flex flex-wrap gap-2">
               <Button onClick={handleCopyReport} loading={busy === 'support-report'}>
                 <ClipboardCopy className="mr-2 size-4" strokeWidth={1.5} />
-                Скопировать отчёт для поддержки
+                Скопировать краткий отчёт
+              </Button>
+              <Button variant="outline" onClick={handleExportReport} loading={busy === 'report'}>
+                <FileText className="mr-2 size-4" strokeWidth={1.5} />
+                Сохранить полный отчёт файлом
               </Button>
               <Button variant="outline" onClick={handleRefreshReport}>
                 <RefreshCw className="mr-2 size-4" strokeWidth={1.5} />
@@ -1059,7 +1063,8 @@ export function SettingsView({
             </div>
             <p className="mt-3 text-[12.5px] leading-relaxed text-[var(--muted)]">
               Проверит подключение и серверы, соберёт версию, состояние ключей без самих ключей,
-              последние события и журнал ошибок. Останется вставить текст в чат{' '}
+              последние события и журнал ошибок. Краткий отчёт помещается в одно сообщение — вставьте
+              его в чат{' '}
               <button
                 type="button"
                 onClick={handleOpenSupport}
@@ -1067,11 +1072,12 @@ export function SettingsView({
               >
                 @T0kenHubsup_bot
               </button>
-              . Сборка может занять до минуты.
+              . Если нужен полный отчёт, сохраните его файлом в «Документы» и прикрепите к сообщению.
+              Сборка может занять до минуты.
             </p>
             {supportCopied && (
               <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--ok-bd)] bg-[var(--ok-bg)] px-3.5 py-3 text-[12.5px] text-[var(--ok)]">
-                <span>Отчёт уже в буфере обмена — вставьте его в чат поддержки.</span>
+                <span>Краткий отчёт уже в буфере обмена — вставьте его в чат поддержки.</span>
                 <Button variant="outline" size="sm" onClick={handleOpenSupport}>
                   <ExternalLink className="mr-1.5 size-3.5" strokeWidth={1.5} />
                   Открыть чат поддержки
@@ -1138,7 +1144,7 @@ export function SettingsView({
             <SectionTitle
               icon={KeyRound}
               title="Ключи и отчёт"
-              description="Резервная копия ключей кладётся в «Документы» отдельным файлом — его можно перенести на другой компьютер. Отчёт — это текстовый файл без секретов: версия, состояние пула, маски ключей, задержки и журнал."
+              description="Резервная копия ключей кладётся в «Документы» отдельным файлом — его можно перенести на другой компьютер. Полный отчёт — текстовый файл без секретов: версия, состояние пула, маски ключей, задержки и журнал; его можно прикрепить в чат поддержки."
             />
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" onClick={handleExportKeys} loading={busy === 'export-keys'}>
@@ -1147,7 +1153,7 @@ export function SettingsView({
               </Button>
               <Button variant="outline" onClick={handleExportReport} loading={busy === 'report'}>
                 <FileText className="mr-2 size-4" strokeWidth={1.5} />
-                Сохранить отчёт
+                Сохранить полный отчёт
               </Button>
             </div>
 
