@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import ConfirmButton from "./ConfirmButton";
 import KeyCell from "./KeyCell";
 import {
@@ -21,11 +22,13 @@ import { when, dayValue } from "../lib/helpers";
 export default function AccountRow({ row }) {
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
+  const router = useRouter();
 
   const save = (formData) =>
     startTransition(async () => {
       await saveAccessKey(formData);
       setOpen(false);
+      router.refresh();
     });
 
   return (

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import ConfirmButton from "./ConfirmButton";
 import Fold from "./Fold";
+import SubmitButton from "./SubmitButton";
 import AccountRow from "./AccountRow";
 import { bulkAccounts, createAccessKey } from "../actions";
 import { keyText } from "../lib/helpers";
@@ -111,9 +112,7 @@ export default function KeyTable({
           Дней доступа
           <input type="number" name="days" min="0" step="1" placeholder="0 = бессрочно" />
         </label>
-        <button className="primary" type="submit">
-          Создать ключ
-        </button>
+        <SubmitButton pendingText="Создаём…">Создать ключ</SubmitButton>
       </form>
     </Fold>
   );

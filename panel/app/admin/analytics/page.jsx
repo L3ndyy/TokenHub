@@ -2,10 +2,12 @@ import { redirect } from "next/navigation";
 import { isAdmin } from "../../../lib/auth";
 import { query } from "../../../lib/db";
 import { logout } from "../actions";
+import CloudMark from "../../components/CloudMark";
 
 // A read-only view over payments and assignments. Nothing here writes: it answers
 // "how much comes in, who leaves and who spends the pool".
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Аналитика — Token Hub" };
 
 const RANGES = [7, 30, 90];
 
@@ -193,7 +195,9 @@ export default async function AnalyticsPage({ searchParams }) {
     <main className="shell">
       <div className="topbar">
         <div className="brand">
-          <div className="mark">TH</div>
+          <div className="mark">
+            <CloudMark />
+          </div>
           <div>
             <h1>Аналитика</h1>
             <p className="sub">Деньги, подписки и расход ключей</p>
@@ -458,30 +462,10 @@ export default async function AnalyticsPage({ searchParams }) {
 
 function Metric({ title, value, hint, warn = false }) {
   return (
-    <div
-      style={{
-        background: "var(--card)",
-        border: "1px solid var(--border)",
-        borderRadius: "var(--radius)",
-        padding: 14,
-      }}
-    >
-      <div className="hint" style={{ margin: 0 }}>
-        {title}
-      </div>
-      <div
-        style={{
-          fontSize: 22,
-          fontWeight: 650,
-          margin: "4px 0 2px",
-          color: warn ? "var(--warn)" : "var(--text)",
-        }}
-      >
-        {value}
-      </div>
-      <div className="hint" style={{ margin: 0 }}>
-        {hint}
-      </div>
+    <div className={warn ? "stat warn" : "stat"}>
+      <span className="stat-label">{title}</span>
+      <b className="stat-value">{value}</b>
+      <span className="stat-hint">{hint}</span>
     </div>
   );
 }

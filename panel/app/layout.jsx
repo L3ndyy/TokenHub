@@ -2,8 +2,9 @@ import { cookies } from "next/headers";
 import "./globals.css";
 
 export const metadata = {
-  title: "Token Hub — панель",
-  description: "Управление доступом, ключами, сообщениями и скиллами Token Hub",
+  title: "Token Hub — прокси ключей для OpenCode",
+  description:
+    "Доступ к моделям OpenCode через один ключ: прокси сам обновляет ключи и переключается между провайдерами.",
   robots: { index: false, follow: false },
 };
 

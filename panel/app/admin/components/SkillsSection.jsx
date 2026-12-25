@@ -2,6 +2,7 @@ import { when } from "../lib/helpers";
 import { toggleSkill, deleteSkill, saveSkill } from "../actions";
 import ConfirmButton from "./ConfirmButton";
 import Fold from "./Fold";
+import SubmitButton from "./SubmitButton";
 
 export default function SkillsSection({ skills }) {
   return (
@@ -88,9 +89,7 @@ export default function SkillsSection({ skills }) {
           Содержимое (markdown)
           <textarea name="body" maxLength={40000} />
         </label>
-        <button className="primary" type="submit" style={{ marginTop: 10 }}>
-          Сохранить скилл
-        </button>
+        <SubmitButton style={{ marginTop: 10 }}>Сохранить скилл</SubmitButton>
       </form>
     </Fold>
   );

@@ -2,10 +2,12 @@ import { redirect } from "next/navigation";
 import { isAdmin } from "../../../lib/auth";
 import { query } from "../../../lib/db";
 import { logout } from "../actions";
+import CloudMark from "../../components/CloudMark";
 
 // Every administrative action, newest first. Read-only: it is the "who changed what"
 // trail for accounts, keys, payments and settings.
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Журнал — Token Hub" };
 
 const RANGES = [7, 30, 90];
 
@@ -54,7 +56,9 @@ export default async function AuditPage({ searchParams }) {
     <main className="shell">
       <div className="topbar">
         <div className="brand">
-          <div className="mark">TH</div>
+          <div className="mark">
+            <CloudMark />
+          </div>
           <div>
             <h1>Журнал действий</h1>
             <p className="sub">Кто и что менял в панели</p>

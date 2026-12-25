@@ -1,22 +1,31 @@
 "use client";
 
-import { useOptimistic, useTransition } from "react";
+import { useOptimistic, useState, useTransition } from "react";
 import { assignKey, unassignKey } from "../actions";
 import Fold from "./Fold";
+import SubmitButton from "./SubmitButton";
 
 /**
  * Assigning and revoking used to wait for the whole dashboard to re-render before the
  * table changed, which took seconds and looked like the button did nothing. The list is
  * optimistic now: the row disappears (and the counter drops) the moment it is clicked,
  * and comes back only if the server rejects the change.
+ *
+ * The form uses a checkbox grid instead of a multi-select: a list of keys is visible at
+ * once, unavailable keys are marked and cannot be picked, and the button names the count.
  */
 export default function AssignmentsTable({ assignments, allAccounts, poolKeys }) {
   const [rows, removeRow] = useOptimistic(assignments, (state, id) =>
     state.filter((row) => row.id !== id),
   );
   const [pending, start] = useTransition();
+  const [accountId, setAccountId] = useState("");
+  const [picked, setPicked] = useState([]);
 
   const maskHint = (hint) => (hint ? `••••${hint}` : "••••");
+
+  const toggle = (id) =>
+    setPicked((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
 
   const remove = (formData) => {
     const id = String(formData.get("id") ?? "");
@@ -26,15 +35,101 @@ export default function AssignmentsTable({ assignments, allAccounts, poolKeys })
     });
   };
 
+  const submit = async (formData) => {
+    await assignKey(formData);
+    setPicked([]);
+    setAccountId("");
+  };
+
+  const now = Date.now();
+
   return (
     <Fold
       id="assignments"
       title="Выдача ключей"
       count={rows.length}
       defaultOpen
-      hint="Выберите аккаунт и ключ из хранилища — приложение получит его при следующей синхронизации. Владелец увидит ключ как «выдан панелью» и не сможет его скопировать."
+      hint="Выберите аккаунт и отметьте ключи из хранилища — приложение получит их при следующей синхронизации. Владелец увидит ключ как «выдан панелью» и не сможет его скопировать."
     >
+      <form action={submit} className="assign-form">
+        <div className="assign-row">
+          <label className="field">
+            Аккаунт
+            <select
+              name="access_key_id"
+              required
+              value={accountId}
+              onChange={(event) => setAccountId(event.target.value)}
+            >
+              <option value="" disabled>
+                Выберите аккаунт
+              </option>
+              {allAccounts.map((row) => (
+                <option key={row.id} value={row.id}>
+                  {row.label}
+                  {row.enabled ? "" : " (выключен)"}
+                </option>
+              ))}
+            </select>
+          </label>
+          <SubmitButton pendingText="Выдаём…" disabled={!accountId || picked.length === 0}>
+            {picked.length > 0 ? `Выдать · ${picked.length}` : "Выдать"}
+          </SubmitButton>
+        </div>
 
+        <fieldset className="key-pick">
+          <legend>
+            Ключи из хранилища <span className="hint">можно несколько</span>
+          </legend>
+          {poolKeys.length === 0 ? (
+            <p className="hint" style={{ margin: 0 }}>
+              Хранилище пустое — сначала добавьте ключ в разделе «Хранилище ключей».
+            </p>
+          ) : (
+            <div className="key-pick-grid">
+              {poolKeys.map((row) => {
+                const expired =
+                  row.expires_at && new Date(row.expires_at).getTime() < now;
+                const usable = row.enabled && !expired;
+                const active = picked.includes(row.id);
+                return (
+                  <label
+                    key={row.id}
+                    className={`key-option${active ? " active" : ""}${
+                      usable ? "" : " disabled"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      name="pool_key_id"
+                      value={row.id}
+                      checked={active}
+                      disabled={!usable}
+                      onChange={() => toggle(row.id)}
+                    />
+                    <span className="key-option-main">
+                      <span className="key-option-label" title={row.label}>
+                        {row.label}
+                      </span>
+                      <span className="key-option-sub">
+                        <span className="mono">{maskHint(row.hint)}</span> · {row.provider}
+                        {row.assigned_count ? ` · выдано ${row.assigned_count}` : ""}
+                      </span>
+                    </span>
+                    {!usable && (
+                      <span className="pill off">{expired ? "истёк" : "выключен"}</span>
+                    )}
+                  </label>
+                );
+              })}
+            </div>
+          )}
+        </fieldset>
+      </form>
+
+      <h3 className="subhead">
+        Уже выдано <span className="fold-count">{rows.length}</span>
+      </h3>
       <table>
         <thead>
           <tr>
@@ -75,35 +170,6 @@ export default function AssignmentsTable({ assignments, allAccounts, poolKeys })
           )}
         </tbody>
       </table>
-
-      <form action={assignKey} className="row" style={{ marginTop: 14 }}>
-        <label className="field" style={{ flex: "1 1 260px" }}>
-          Аккаунт
-          <select name="access_key_id" required defaultValue="">
-            <option value="" disabled>
-              Выберите аккаунт
-            </option>
-            {allAccounts.map((row) => (
-              <option key={row.id} value={row.id}>
-                {row.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field" style={{ flex: "1 1 260px" }}>
-          Ключи из хранилища (можно несколько)
-          <select name="pool_key_id" required multiple size={Math.min(6, Math.max(3, poolKeys.length))}>
-            {poolKeys.map((row) => (
-              <option key={row.id} value={row.id}>
-                {row.label} · {maskHint(row.hint)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button className="primary" type="submit">
-          Выдать
-        </button>
-      </form>
     </Fold>
   );
 }

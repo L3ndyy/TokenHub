@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import ConfirmButton from "./ConfirmButton";
 import { maskHint, quotaText, expiresBadge, dayValue } from "../lib/helpers";
 import { togglePoolKey, deletePoolKey, savePoolKey } from "../actions";
@@ -9,6 +10,7 @@ import { togglePoolKey, deletePoolKey, savePoolKey } from "../actions";
 export default function PoolRow({ row }) {
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
+  const router = useRouter();
 
   const expired = row.expires_at && new Date(row.expires_at) < new Date();
   const badge = expiresBadge(row.expires_at);
@@ -17,6 +19,7 @@ export default function PoolRow({ row }) {
     startTransition(async () => {
       await savePoolKey(formData);
       setOpen(false);
+      router.refresh();
     });
 
   return (

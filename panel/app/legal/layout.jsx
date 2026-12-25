@@ -1,4 +1,5 @@
 import { LEGAL_TEST_CODEWORD, legalConfig } from "../../lib/legal";
+import CloudMark from "../components/CloudMark";
 
 export const metadata = {
   title: "Документы — Token Hub",
@@ -11,7 +12,9 @@ export default async function LegalLayout({ children }) {
     <main className="shell landing legal">
       <header className="landing-top">
         <a className="brand" href="/" style={{ textDecoration: "none", color: "inherit" }}>
-          <div className="mark">TH</div>
+          <div className="mark">
+            <CloudMark />
+          </div>
           <div>
             <h1>Token Hub</h1>
             <p className="sub">Документы сервиса</p>
