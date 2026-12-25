@@ -88,9 +88,8 @@ jobs:
           cache: npm
           cache-dependency-path: tokenhub-react/package-lock.json
 
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: stable
+      # Pin the toolchain: `stable` changes every 6 weeks and invalidates the whole Rust cache.
+      - uses: dtolnay/rust-toolchain@1.101.0
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -110,7 +109,8 @@ jobs:
 
       - name: Run Rust tests
         working-directory: tokenhub-react
-        run: cargo test --manifest-path src-tauri/Cargo.toml
+        # Release profile so `tauri build` reuses the dependencies compiled here.
+        run: cargo test --release --manifest-path src-tauri/Cargo.toml
 
       # `tauri build` runs `npm run build` itself (tsc + vite), so no separate frontend step.
       - name: Build installers
