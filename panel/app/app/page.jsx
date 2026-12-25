@@ -4,10 +4,16 @@
 // проверки initData; ключ доступа и токен бота на клиент не попадают.
 import Script from "next/script";
 import { useEffect, useState } from "react";
+import { planDiscount, planPerMonth } from "../../lib/plans";
 
 const DEFAULT_BOT = "T0kenHub_bot";
 const DEFAULT_SUPPORT = "T0kenHubsup_bot";
-const FALLBACK_PLANS = [{ days: 30, price: 690 }];
+const FALLBACK_PLANS = [
+  { days: 30, price: 500 },
+  { days: 60, price: 950 },
+  { days: 120, price: 1800 },
+  { days: 240, price: 3400 },
+];
 
 const TABS = [
   { id: "home", label: "Главная", icon: "home" },
@@ -555,6 +561,7 @@ function HomeTab({ data, account, plans, pending, openBot, openSupport, setTab }
 
 function PlansTab({ data, account, plans, pending, openBot }) {
   const actionLabel = account?.enabled ? "Продлить" : "Выбрать";
+  const basePlan = plans[0];
 
   return (
     <>
@@ -573,14 +580,16 @@ function PlansTab({ data, account, plans, pending, openBot }) {
       )}
 
       <div className="tg-plans">
-        {plans.map((plan, index) => (
+        {plans.map((plan, index) => {
+          const discount = planDiscount(plan, basePlan);
+          return (
           <article key={plan.days} className={`tg-plan${index === 0 ? " tg-plan-featured" : ""}`}>
             <div>
               <div className="tg-plan-days">
                 {plan.days} {plural(plan.days, ["день", "дня", "дней"])}
               </div>
               <div className="tg-plan-per">
-                {Math.max(1, Math.round(plan.price / plan.days))} ₽ в день
+                {planPerMonth(plan)} ₽/мес{discount > 0 ? ` · −${discount}%` : ""}
               </div>
             </div>
             <div className="tg-plan-side">
@@ -594,7 +603,8 @@ function PlansTab({ data, account, plans, pending, openBot }) {
               </button>
             </div>
           </article>
-        ))}
+          );
+        })}
       </div>
 
       {pending && (

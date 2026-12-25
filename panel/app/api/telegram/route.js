@@ -1,7 +1,7 @@
 import { hashAccessKey, newAccessKey, query, transaction } from "../../../lib/db";
 import { decryptSecret, encryptSecret, keyHint } from "../../../lib/secrets";
 import { esc, money, dateText, dayCount } from "../../../lib/messages";
-import { parsePlans, planForDays } from "../../../lib/plans";
+import { parsePlans, planForDays, planPerMonth, planDiscount } from "../../../lib/plans";
 import {
   MAX_PAYMENT_RUB,
   fulfillPendingPayment,
@@ -350,7 +350,7 @@ const plansList = async () => {
     `select key, value from config where key in ('plans', 'price', 'days')`,
   );
   const cfg = Object.fromEntries(rows.map((row) => [row.key, row.value]));
-  const fallbackPrice = Number.parseInt(cfg.price ?? "690", 10) || 690;
+  const fallbackPrice = Number.parseInt(cfg.price ?? "500", 10) || 500;
   const fallbackDays = Number.parseInt(cfg.days ?? "30", 10) || 30;
   return parsePlans(cfg.plans, fallbackPrice, fallbackDays);
 };
@@ -643,7 +643,7 @@ async function setPrice(chatId, args) {
   const days = Number.parseInt(daysPart || "30", 10);
 
   if (!price || price <= 0) {
-    return reply(chatId, "Формат: <code>/setprice 690 | 30</code> — цена и дней по умолчанию.");
+    return reply(chatId, "Формат: <code>/setprice 500 | 30</code> — цена и дней по умолчанию.");
   }
   if (price > MAX_PAYMENT_RUB) {
     return reply(chatId, `Цена выше лимита одной онлайн-оплаты — максимум ${MAX_PAYMENT_RUB} ₽.`);
@@ -722,7 +722,7 @@ async function createOrder(chatId, args) {
   const days = Number.parseInt(daysPart || "30", 10);
 
   if (!labelPart || !amount || amount <= 0) {
-    return reply(chatId, "Формат: <code>/order Имя | 690 | 30</code> — имя, сумма, дней доступа.");
+    return reply(chatId, "Формат: <code>/order Имя | 500 | 30</code> — имя, сумма, дней доступа.");
   }
   if (amount > MAX_PAYMENT_RUB) {
     return reply(chatId, `Сумма выше лимита одной онлайн-оплаты — максимум ${MAX_PAYMENT_RUB} ₽.`);
@@ -865,13 +865,13 @@ async function adminPromo(chatId, rest) {
   return reply(chatId, `Промокод <b>${code}</b>: скидка ${discount}%${uses ? `, лимит ${uses}` : ""}${validDays ? `, ${validDays} дн.` : ""}.`);
 }
 
-/** Задаёт тарифы: /setplans 30:690,90:1800,365:5990 */
+/** Задаёт тарифы: /setplans 30:500,60:950,120:1800,240:3400 */
 async function adminPlans(chatId, rest) {
   const value = String(rest ?? "").trim();
   const pairs = value.split(",").map((pair) => pair.split(":").map((n) => Number.parseInt(n, 10)));
   const valid = pairs.length > 0 && pairs.every(([d, p]) => Number.isInteger(d) && d > 0 && Number.isInteger(p) && p > 0);
   if (!valid) {
-    return reply(chatId, "Формат: <code>/setplans 30:690,90:1800,365:5990</code> (дни:цена)");
+    return reply(chatId, "Формат: <code>/setplans 30:500,60:950,120:1800,240:3400</code> (дни:цена)");
   }
   if (pairs.some(([, price]) => price > MAX_PAYMENT_RUB)) {
     return reply(chatId, `Цена тарифа выше лимита одной онлайн-оплаты — максимум ${MAX_PAYMENT_RUB} ₽.`);
@@ -913,7 +913,16 @@ async function clientAccount(chatId) {
 async function clientHome(chatId, messageId, from, options = {}) {
   const account = await clientAccount(chatId);
   const plans = await plansList();
-  const planLines = plans.map((p) => `• ${p.days} дн. — <b>${p.price} ₽</b>`).join("\n");
+  const basePlan = plans[0];
+  const planLines = plans
+    .map((p) => {
+      const discount = planDiscount(p, basePlan);
+      return (
+        `• ${p.days} дн. — <b>${p.price} ₽</b> ` +
+        `(${planPerMonth(p)} ₽/мес${discount > 0 ? `, −${discount}%` : ""})`
+      );
+    })
+    .join("\n");
 
   const send = async (text, rows) => {
     if (messageId) {
@@ -2080,7 +2089,7 @@ async function handleCallback(callback) {
     return answer(
       chatId,
       messageId,
-      "Отправьте: <code>/order Имя | 690 | 30</code> — имя, сумма, дней доступа.\n" +
+      "Отправьте: <code>/order Имя | 500 | 30</code> — имя, сумма, дней доступа.\n" +
         "Ссылку на сбор задайте: <code>/setlink https://...</code>",
     );
   }

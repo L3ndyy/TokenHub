@@ -31,7 +31,7 @@ export async function legalConfig() {
     .trim();
   const plans = parsePlans(
     cfg.plans,
-    Number.parseInt(cfg.price ?? "690", 10) || 690,
+    Number.parseInt(cfg.price ?? "500", 10) || 500,
     Number.parseInt(cfg.days ?? "30", 10) || 30,
   );
   return { support, supportUrl: `https://t.me/${support}`, plans };

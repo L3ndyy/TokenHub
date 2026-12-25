@@ -31,7 +31,7 @@ export default async function AnalyticsPage({ searchParams }) {
 
   const priceRow = await query(`select key, value from config where key in ('price', 'days')`);
   const config = Object.fromEntries(priceRow.map((row) => [row.key, row.value]));
-  const basePrice = Math.max(1, Number.parseInt(config.price || "690", 10));
+  const basePrice = Math.max(1, Number.parseInt(config.price || "500", 10));
   const baseDays = Math.max(1, Number.parseInt(config.days || "30", 10));
 
   const accounts = await query(
