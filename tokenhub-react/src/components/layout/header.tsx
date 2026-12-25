@@ -302,7 +302,8 @@ export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, sidebar
         data-tauri-drag-region
         onDoubleClick={() => winAction('toggleMaximize')}
         className={clsx(
-          'fixed top-0 right-0 h-14 chrome hairline-b',
+          'fixed top-0 right-0 h-14',
+          currentView !== 'home' && 'chrome hairline-b',
           'flex items-center justify-between px-4 z-30 transition-[left] duration-300',
           sidebarHidden ? 'md:left-0' : sidebarCollapsed ? 'md:left-16' : 'md:left-64'
         )}
