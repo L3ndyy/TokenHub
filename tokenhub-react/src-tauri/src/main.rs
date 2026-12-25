@@ -230,6 +230,7 @@ fn main() {
             commands::export_keys,
             commands::import_keys,
             commands::export_diagnostics,
+            commands::collect_diagnostics,
             commands::autostart_enabled,
             // Proxy
             commands::get_proxy_status,

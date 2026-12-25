@@ -162,6 +162,26 @@ pub async fn export_diagnostics(app: State<'_, SharedApp>) -> Result<String, Str
     crate::export::diagnostics(&handle, &latency)
 }
 
+/// Full scan for the "send to support" button: probes run concurrently so a single dead
+/// endpoint does not stretch the wait to a minute, and the report is returned as text.
+#[tauri::command]
+pub async fn collect_diagnostics(app: State<'_, SharedApp>) -> Result<String, String> {
+    let handle = app.inner().clone();
+    let (latency, relay, models, pool, upstream) = tokio::join!(
+        probes::latency(&handle),
+        probes::relay_health(&handle),
+        probes::models_via_relay(&handle),
+        probes::pool_models(&handle),
+        probes::direct_upstream(&handle),
+    );
+    let latency: Vec<(String, u64, bool)> = latency
+        .into_iter()
+        .map(|entry| (entry.name, entry.ms, entry.ok))
+        .collect();
+    let checks = vec![relay, models, pool, upstream];
+    crate::export::diagnostics_text(&handle, &latency, &checks)
+}
+
 #[tauri::command]
 pub fn autostart_enabled() -> bool {
     crate::autostart::enabled()
