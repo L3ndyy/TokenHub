@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { cn } from '@/lib/utils';
-import { Activity, Clock, Zap } from 'lucide-react';
+import { Activity, Play, Zap } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Tooltip } from '@/components/ui/tooltip';
@@ -13,7 +13,7 @@ import {
   applyOpenCodeConfig,
   checkAllKeys,
   checkProxy,
-  getEvents,
+  openOpenCode,
   isTauri,
   legacyStatus,
   removeLegacy,
@@ -88,16 +88,12 @@ export function HomeView(_props: { onNavigate?: (id: string) => void }) {
     }
   };
 
-  const handleEvents = async () => {
+  const handleOpenCode = async () => {
     try {
-      const events = await getEvents();
-      if (events.length === 0) {
-        addToast({ title: 'Журнал событий пуст', type: 'info' });
-        return;
-      }
-      events.slice(0, 3).forEach((event) => addToast({ title: event.text, type: 'info' }));
+      await openOpenCode();
+      addToast({ title: 'OpenCode запущен', type: 'success' });
     } catch (err) {
-      addToast({ title: 'Не удалось получить события', description: (err as Error).message, type: 'error' });
+      addToast({ title: 'Не удалось открыть OpenCode', description: (err as Error).message, type: 'error' });
     }
   };
 
@@ -217,7 +213,7 @@ export function HomeView(_props: { onNavigate?: (id: string) => void }) {
   const QUICK_ACTIONS = [
     { id: 'setup', label: 'Настроить', icon: Zap, description: 'Применит конфиг и проверит ключи', action: handleSetup },
     { id: 'check', label: 'Проверить', icon: Activity, description: 'Полная диагностика системы', action: handleCheckAll },
-    { id: 'journal', label: 'Журнал', icon: Clock, description: 'История всех операций', action: handleEvents },
+    { id: 'opencode', label: 'Открыть OpenCode', icon: Play, description: 'Запустить OpenCode', action: handleOpenCode },
   ];
 
   return (
