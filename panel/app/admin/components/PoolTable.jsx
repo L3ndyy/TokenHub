@@ -1,4 +1,5 @@
 import Fold from "./Fold";
+import SubmitButton from "./SubmitButton";
 import PoolRow from "./PoolRow";
 import { createPoolKey } from "../actions";
 
@@ -65,9 +66,7 @@ export default function PoolTable({ poolKeys }) {
           Модели (через запятую)
           <input name="models" placeholder="пусто = все" />
         </label>
-        <button className="primary" type="submit">
-          Добавить в хранилище
-        </button>
+        <SubmitButton pendingText="Проверяем и добавляем…">Добавить в хранилище</SubmitButton>
       </form>
     </Fold>
   );

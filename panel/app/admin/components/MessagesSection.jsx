@@ -2,6 +2,9 @@ import { when } from "../lib/helpers";
 import { toggleMessage, deleteMessage, saveMessage } from "../actions";
 import ConfirmButton from "./ConfirmButton";
 import Fold from "./Fold";
+import SubmitButton from "./SubmitButton";
+
+const SEVERITY = { info: "обычное", warning: "важное", critical: "срочное" };
 
 export default function MessagesSection({ messages, allAccounts }) {
   return (
@@ -16,7 +19,7 @@ export default function MessagesSection({ messages, allAccounts }) {
       {messages.map((row) => (
         <div key={row.id} className={`msg ${row.severity}`}>
           <strong>{row.title}</strong>{" "}
-          <span className="pill">{row.severity}</span>{" "}
+          <span className="pill">{SEVERITY[row.severity] ?? row.severity}</span>{" "}
           <span className={row.active ? "pill ok" : "pill off"}>
             {row.active ? "показывается" : "скрыто"}
           </span>{" "}
@@ -78,9 +81,9 @@ export default function MessagesSection({ messages, allAccounts }) {
           <input type="checkbox" name="notify" value="telegram" />
           Отправить в Telegram сразу
         </label>
-        <button className="primary" type="submit" style={{ marginTop: 10 }}>
+        <SubmitButton pendingText="Отправляем…" style={{ marginTop: 10 }}>
           Отправить
-        </button>
+        </SubmitButton>
       </form>
     </Fold>
   );

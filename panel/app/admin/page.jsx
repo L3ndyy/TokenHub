@@ -12,8 +12,32 @@ import AssignmentsTable from "./components/AssignmentsTable";
 import MessagesSection from "./components/MessagesSection";
 import SkillsSection from "./components/SkillsSection";
 import AuditSection from "./components/AuditSection";
+import CloudMark from "../components/CloudMark";
+import {
+  Archive,
+  BarChart3,
+  Brain,
+  Database,
+  Download,
+  KeyRound,
+  LogOut,
+  MessageSquare,
+  ScrollText,
+  Share2,
+  ShieldCheck,
+} from "lucide-react";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Панель — Token Hub" };
+
+const ERRORS = {
+  selection: "Ничего не выбрано.",
+  account: "Не выбран аккаунт для сохранения.",
+  pool: "Не удалось сохранить ключ хранилища: проверьте поля.",
+  assign: "Выберите аккаунт и хотя бы один ключ из хранилища.",
+  message: "Укажите заголовок сообщения.",
+  skill: "Укажите адрес и название скилла.",
+};
 
 const pageUrl = (q, sortField, sortDir, pages, target) => {
   const search = new URLSearchParams();
@@ -38,9 +62,11 @@ export default async function AdminPage({ searchParams }) {
 
   if (!admin) {
     return (
-      <main className="shell login">
-        <div className="brand" style={{ marginBottom: 20 }}>
-          <div className="mark">TH</div>
+      <main className="login">
+        <div className="brand">
+          <div className="mark">
+            <CloudMark />
+          </div>
           <div>
             <h1>Token Hub</h1>
             <p className="sub">Панель управления</p>
@@ -194,160 +220,192 @@ export default async function AdminPage({ searchParams }) {
   const sUrl = (field) => sortUrl(q, sortField, sortDir, field);
 
   return (
-    <main className="shell">
-      <div className="topbar">
-        <div className="brand">
-          <div className="mark">TH</div>
-          <div>
-            <h1>Token Hub</h1>
-            <p className="sub">Управление доступом, ключами, сообщениями и скиллами</p>
-          </div>
-        </div>
-        <div className="row" style={{ margin: 0, gap: 8 }}>
-          <ThemeToggle theme={theme} />
-          <form action={logout}>
-            <button className="ghost" type="submit">
-              Выйти
-            </button>
-          </form>
-        </div>
-      </div>
-
-      <div className="admin-grid">
-        <nav className="rail" aria-label="Разделы">
+    <div className="app">
+      <aside className="side">
+        <a className="side-brand" href="/admin">
+          <span className="mark">
+            <CloudMark />
+          </span>
+          <span>
+            <span className="side-name" style={{ display: "block" }}>
+              Token Hub
+            </span>
+            <span className="side-sub" style={{ display: "block" }}>
+              Панель управления
+            </span>
+          </span>
+        </a>
+        <nav className="side-nav" aria-label="Разделы">
+          <span className="side-label">Работа</span>
           <a href="#accounts">
-            Ключи доступа <span>{summary.accounts}</span>
+            <KeyRound size={15} aria-hidden="true" /> Ключи доступа
+            <span className="count">{summary.accounts}</span>
           </a>
           <a href="#pool">
-            Хранилище <span>{summary.pool}</span>
+            <Database size={15} aria-hidden="true" /> Хранилище
+            <span className="count">{summary.pool}</span>
           </a>
           <a href="#assignments">
-            Выдача <span>{assignments.length}</span>
+            <Share2 size={15} aria-hidden="true" /> Выдача
+            <span className="count">{assignments.length}</span>
           </a>
+          <span className="side-label">Контент</span>
           <a href="#messages">
-            Сообщения <span>{messages.length}</span>
+            <MessageSquare size={15} aria-hidden="true" /> Сообщения
+            <span className="count">{messages.length}</span>
           </a>
           <a href="#skills">
-            Скиллы <span>{skills.length}</span>
+            <Brain size={15} aria-hidden="true" /> Скиллы
+            <span className="count">{skills.length}</span>
           </a>
-          <span className="rail-label">Контроль</span>
-          <a href="/admin/analytics">Аналитика</a>
-          <a href="/admin/audit">Журнал</a>
-        </nav>
-
-        <div className="admin-main">
-      <div className="stats">
-        <div className="stat">
-          <span className="stat-label">Онлайн сейчас</span>
-          <b className={summary.online > 0 ? "stat-value ok" : "stat-value"}>
-            {summary.online}
-            <small> из {summary.accounts}</small>
-          </b>
-          <span className="stat-hint">устройства с активным прокси</span>
-        </div>
-        <div className="stat">
-          <span className="stat-label">Аккаунты</span>
-          <b className="stat-value">
-            {summary.accounts_on}
-            <small> из {summary.accounts}</small>
-          </b>
-          <span className="stat-hint">включено</span>
-        </div>
-        <div className="stat">
-          <span className="stat-label">В хранилище</span>
-          <b className="stat-value">{summary.pool}</b>
-          <span className="stat-hint">ключи Token Hub</span>
-        </div>
-        <div className={summary.soon > 0 ? "stat warn" : "stat"}>
-          <span className="stat-label">Истекает</span>
-          <b className="stat-value">{summary.soon}</b>
-          <span className="stat-hint">в ближайшие 3 дня</span>
-        </div>
-      </div>
-
-      <div className="toolbar">
-        <form method="get" className="row" style={{ gap: 8, margin: 0, flex: "1 1 320px" }}>
-          <input
-            name="q"
-            className="search-input"
-            defaultValue={q}
-            placeholder="Поиск: имя, ключ, версия, метка хранилища"
-          />
-          <button className="ghost" type="submit">
-            Найти
-          </button>
-          {q && (
-            <a className="hint" href="/admin">
-              сбросить
+          <span className="side-label">Система</span>
+          <a href="#api-keys">
+            <ShieldCheck size={15} aria-hidden="true" /> API-ключи
+            <span className="count">{apiKeys.length}</span>
+          </a>
+          {archived.length > 0 && (
+            <a href="#archive">
+              <Archive size={15} aria-hidden="true" /> Архив
+              <span className="count">{archived.length}</span>
             </a>
           )}
-        </form>
-        <div className="row" style={{ gap: 8, margin: 0 }}>
-          <a className="buttonlink" href="/api/admin/export">
-            Экспорт CSV
+          <a href="/admin/analytics">
+            <BarChart3 size={15} aria-hidden="true" /> Аналитика
           </a>
-          <form action={checkBot}>
-            <button className="ghost" type="submit">
-              Проверить бота
+          <a href="/admin/audit">
+            <ScrollText size={15} aria-hidden="true" /> Журнал
+          </a>
+        </nav>
+        <div className="side-foot">
+          <ThemeToggle theme={theme} />
+          <form action={logout}>
+            <button type="submit">
+              <LogOut size={15} aria-hidden="true" />
+              <span className="theme-label">Выйти</span>
             </button>
           </form>
         </div>
-        <p className="hint" style={{ marginTop: 8, marginBottom: 0 }}>
-          Аватар и описание бота ставятся вручную: @BotFather → /setuserpic →
-          @T0kenHub_bot → <span className="mono">panel/public/tokenhub-avatar.png</span>.
-        </p>
+      </aside>
+
+      <div className="app-main">
+        <header className="app-top">
+          <div>
+            <h1>Панель управления</h1>
+            <p className="sub">Доступы, ключи, сообщения и скиллы Token Hub</p>
+          </div>
+          <div className="row" style={{ gap: 8, margin: 0 }}>
+            <form action={checkBot}>
+              <button className="ghost" type="submit">
+                Проверить бота
+              </button>
+            </form>
+            <a className="buttonlink" href="/api/admin/export">
+              <Download size={14} aria-hidden="true" /> Экспорт CSV
+            </a>
+          </div>
+        </header>
+
+        <main className="app-content">
+          <div className="stats">
+            <div className="stat">
+              <span className="stat-label">Онлайн сейчас</span>
+              <b className={summary.online > 0 ? "stat-value ok" : "stat-value"}>
+                {summary.online}
+                <small> из {summary.accounts}</small>
+              </b>
+              <span className="stat-hint">устройства с активным прокси</span>
+            </div>
+            <div className="stat">
+              <span className="stat-label">Аккаунты</span>
+              <b className="stat-value">
+                {summary.accounts_on}
+                <small> из {summary.accounts}</small>
+              </b>
+              <span className="stat-hint">включено</span>
+            </div>
+            <div className="stat">
+              <span className="stat-label">В хранилище</span>
+              <b className="stat-value">{summary.pool}</b>
+              <span className="stat-hint">ключи Token Hub</span>
+            </div>
+            <div className={summary.soon > 0 ? "stat warn" : "stat"}>
+              <span className="stat-label">Истекает</span>
+              <b className="stat-value">{summary.soon}</b>
+              <span className="stat-hint">в ближайшие 3 дня</span>
+            </div>
+          </div>
+
+          <div className="toolbar">
+            <form method="get" className="row" style={{ gap: 8, margin: 0 }}>
+              <input
+                name="q"
+                className="search-input"
+                defaultValue={q}
+                placeholder="Поиск: имя, ключ, версия, метка хранилища"
+              />
+              <button className="ghost" type="submit">
+                Найти
+              </button>
+              {q && (
+                <a className="hint" href="/admin">
+                  сбросить
+                </a>
+              )}
+            </form>
+            <p className="hint">
+              Аватар и описание бота ставятся вручную: @BotFather → /setuserpic →
+              @T0kenHub_bot → <span className="mono">panel/public/tokenhub-avatar.png</span>.
+            </p>
+          </div>
+
+          {botStatus && (
+            <p className="hint" style={{ marginTop: -6 }}>
+              Telegram: {botStatus}
+            </p>
+          )}
+
+          {newKey && (
+            <div className="notice">
+              <strong>Ключ доступа создан — скопируйте его сейчас.</strong>
+              <p className="hint" style={{ margin: "6px 0 8px" }}>
+                Вставьте его в приложении на экране активации. Повторно ключ не показывается.
+              </p>
+              <div className="mono">{newKey}</div>
+            </div>
+          )}
+
+          {params?.error && !params?.created && (
+            <p className="error-banner" role="alert">
+              {ERRORS[params.error] ?? "Проверьте поля формы: чего-то не хватает."}
+            </p>
+          )}
+
+          <KeyTable
+            accessKeys={accessKeys}
+            q={q}
+            sortField={sortField}
+            sortDir={sortDir}
+            page={page}
+            pages={pages}
+            accountCount={accountCount}
+            pageUrl={pUrl}
+            sortUrl={sUrl}
+            decryptSecret={decryptSecret}
+          />
+
+          <ArchivedSection archived={archived} />
+          <ApiKeysSection apiKeys={apiKeys} />
+          <PoolTable poolKeys={poolKeys} />
+          <AssignmentsTable
+            assignments={assignments}
+            allAccounts={allAccounts}
+            poolKeys={poolKeys}
+          />
+          <MessagesSection messages={messages} allAccounts={allAccounts} />
+          <SkillsSection skills={skills} />
+          <AuditSection auditRows={auditRows} />
+        </main>
       </div>
-
-      {botStatus && (
-        <p className="hint" style={{ marginTop: -6 }}>
-          Telegram: {botStatus}
-        </p>
-      )}
-
-      {params?.error === "selection" && (
-        <p className="hint" style={{ color: "var(--danger)" }}>
-          Ничего не выбрано.
-        </p>
-      )}
-
-      {newKey && (
-        <div className="notice">
-          <strong>Ключ доступа создан — скопируйте его сейчас.</strong>
-          <p className="hint" style={{ margin: "6px 0 8px" }}>
-            Вставьте его в приложении на экране активации. Повторно ключ не показывается.
-          </p>
-          <div className="mono">{newKey}</div>
-        </div>
-      )}
-
-      {params?.error && !params?.created && (
-        <p className="hint" style={{ color: "var(--danger)" }}>
-          Проверьте поля формы: чего-то не хватает.
-        </p>
-      )}
-
-      <KeyTable
-        accessKeys={accessKeys}
-        q={q}
-        sortField={sortField}
-        sortDir={sortDir}
-        page={page}
-        pages={pages}
-        accountCount={accountCount}
-        pageUrl={pUrl}
-        sortUrl={sUrl}
-        decryptSecret={decryptSecret}
-      />
-
-      <ArchivedSection archived={archived} />
-      <ApiKeysSection apiKeys={apiKeys} />
-      <PoolTable poolKeys={poolKeys} />
-      <AssignmentsTable assignments={assignments} allAccounts={allAccounts} poolKeys={poolKeys} />
-      <MessagesSection messages={messages} allAccounts={allAccounts} />
-      <SkillsSection skills={skills} />
-      <AuditSection auditRows={auditRows} />
-        </div>
-      </div>
-    </main>
+    </div>
   );
 }

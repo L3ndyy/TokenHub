@@ -2,6 +2,7 @@
 // как подключить и где проверить состояние сервиса. Адрес /admin не рекламируем.
 import { query } from "../lib/db";
 import { parsePlans, planPerMonth, planDiscount } from "../lib/plans";
+import CloudMark from "./components/CloudMark";
 
 export const dynamic = "force-dynamic";
 
@@ -24,41 +25,118 @@ export default async function Home() {
     Number.parseInt(cfg.price ?? "500", 10) || 500,
     Number.parseInt(cfg.days ?? "30", 10) || 30,
   );
+  const bestIndex = plans.reduce(
+    (best, plan, index) => (planPerMonth(plan) < planPerMonth(plans[best]) ? index : best),
+    0,
+  );
   const support =
     String(cfg.support_bot_username ?? "T0kenHubsup_bot").replace(/^@/, "").trim() ||
     "T0kenHubsup_bot";
   const supportUrl = `https://t.me/${support}`;
+
   return (
     <main className="shell landing">
       <header className="landing-top">
-        <div className="brand">
-          <div className="mark">TH</div>
-          <div>
+        <a className="brand" href="/" style={{ textDecoration: "none", color: "inherit" }}>
+          <span className="mark">
+            <CloudMark />
+          </span>
+          <span>
             <h1>Token Hub</h1>
             <p className="sub">Прокси ключей для OpenCode</p>
-          </div>
-        </div>
-        <a className="buttonlink" href={STATUS} target="_blank" rel="noopener noreferrer">
-          Состояние сервиса
+          </span>
         </a>
+        <nav className="landing-nav" aria-label="Сервис">
+          <a
+            className="buttonlink ghost"
+            href={STATUS}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Состояние сервиса
+          </a>
+          <a className="buttonlink" href="/app">
+            Открыть приложение
+          </a>
+        </nav>
       </header>
 
       <section className="hero">
-        <p className="eyebrow">Доступ к моделям</p>
-        <h2>OpenCode работает, пока работает прокси</h2>
-        <p className="lead">
-          Один ключ доступа — и модели отвечают. Прокси держит соединение сам, обновляет
-          ключи и переключается между провайдерами, если один недоступен.
-        </p>
-        <div className="hero-actions">
-          <a className="buttonlink primary" href="/app">
-            Открыть приложение
-          </a>
-          <a className="buttonlink" href={BOT} target="_blank" rel="noopener noreferrer">
-            Получить ключ в Telegram
-          </a>
+        <div>
+          <p className="eyebrow">Доступ к моделям</p>
+          <h1>OpenCode работает, пока работает прокси</h1>
+          <p className="lead">
+            Один ключ доступа — и модели отвечают. Прокси держит соединение сам, обновляет
+            ключи и переключается между провайдерами, если один недоступен.
+          </p>
+          <div className="hero-actions">
+            <a
+              className="buttonlink primary"
+              href={BOT}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Получить ключ в Telegram
+            </a>
+            <a className="buttonlink" href="/app">
+              Открыть приложение
+            </a>
+          </div>
+        </div>
+
+        <div className="preview" aria-hidden="true">
+          <div className="preview-side knurl">
+            <span className="preview-cloud">
+              <CloudMark />
+            </span>
+            <span className="preview-dot on" />
+            <span className="preview-dot" />
+            <span className="preview-dot short" />
+          </div>
+          <div className="preview-main">
+            <span className="preview-cloud-big">
+              <CloudMark />
+            </span>
+            <span className="preview-status">
+              <span className="led ok" /> Подключение активно
+            </span>
+            <span className="preview-caption">
+              OpenCode идёт через локальный прокси Token Hub
+            </span>
+          </div>
         </div>
       </section>
+
+      <div className="section-label">
+        <h2>Тарифы</h2>
+        <span className="hint">Оплата и выдача ключа — в Telegram-боте @T0kenHub_bot</span>
+      </div>
+      <div className="plans">
+        {plans.map((plan, index) => {
+          const discount = planDiscount(plan, plans[0]);
+          return (
+            <a
+              key={plan.days}
+              className={index === bestIndex && plans.length > 1 ? "plan featured" : "plan"}
+              href={BOT}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span className="plan-days">
+                {plan.days} дней
+                {index === bestIndex && plans.length > 1 && discount > 0 && (
+                  <span className="pill warn">−{discount}%</span>
+                )}
+              </span>
+              <span className="plan-price">{plan.price.toLocaleString("ru-RU")} ₽</span>
+              <span className="plan-meta">{planPerMonth(plan)} ₽ в месяц</span>
+            </a>
+          );
+        })}
+      </div>
+      <p className="hint" style={{ margin: "-22px 0 30px" }}>
+        Максимальная сумма одного платежа — 10 000 ₽.
+      </p>
 
       <div className="landing-grid">
         <section>
@@ -88,28 +166,13 @@ export default async function Home() {
             <li>Продление в боте, без переустановки</li>
           </ul>
           <p className="price">
-            {plans[0].price} ₽ <span>/ {plans[0].days} дней</span>
+            от {plans[0].price} ₽ <span>/ {plans[0].days} дней</span>
           </p>
-          {plans.length > 1 && (
-            <p className="hint">
-              Другие сроки:{" "}
-              {plans
-                .slice(1)
-                .map((p) => {
-                  const discount = planDiscount(p, plans[0]);
-                  return `${p.days} дн. — ${p.price} ₽ (${planPerMonth(p)} ₽/мес${
-                    discount > 0 ? `, −${discount}%` : ""
-                  })`;
-                })
-                .join(" · ")}
-            </p>
-          )}
-          <p className="hint">Максимальная сумма одного платежа — 10 000 ₽.</p>
         </section>
 
         <section>
           <h3>Если что-то не работает</h3>
-          <p className="hint">
+          <p className="hint" style={{ marginBottom: 14 }}>
             Сначала проверьте состояние сервиса: если прокси отвечает — дело в ключе или
             настройках приложения. Не помогло? Напишите в поддержку, ответим в том же чате.
           </p>
