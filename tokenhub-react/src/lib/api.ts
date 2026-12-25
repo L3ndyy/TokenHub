@@ -413,6 +413,8 @@ export const exportKeys = () => call<string>('export_keys');
 export const importKeys = (path: string) => call<number>('import_keys', { path });
 /** Writes a readable diagnostics report into Documents and returns its path. */
 export const exportDiagnostics = () => call<string>('export_diagnostics');
+/** Runs the full scan and returns the diagnostics text without writing a file. */
+export const collectDiagnostics = () => call<string>('collect_diagnostics');
 export const openTerminal = (path: string) => call<void>('open_terminal', { path });
 export const openUrl = (url: string) => call<void>('open_url', { url });
 export const openConfigFile = () => call<void>('open_config_file');

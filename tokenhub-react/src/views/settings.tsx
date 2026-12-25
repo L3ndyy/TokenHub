@@ -47,6 +47,7 @@ import {
   Gauge,
   Clapperboard,
   SunDim,
+  ClipboardCopy,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useToast } from '@/components/ui/toaster';
@@ -57,6 +58,7 @@ import {
   applyAccent,
   checkProxy,
   checkUpdates,
+  collectDiagnostics,
   exportKeys,
   exportDiagnostics,
   getAppInfo,
@@ -66,6 +68,7 @@ import {
   normalizeAccent,
   openConfigFile,
   openPath,
+  openUrl,
   revealPath,
   resetStats,
   updateSettings,
@@ -86,6 +89,28 @@ type UpdateState =
   | { kind: 'available'; latest: string }
   | { kind: 'installing'; latest: string }
   | { kind: 'error'; message: string };
+
+const SUPPORT_URL = 'https://t.me/T0kenHubsup_bot';
+
+/** The async clipboard API can be denied in WebView; a selection copy still works on click. */
+async function writeClipboard(text: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return;
+  } catch {
+    // fall through to the textarea fallback
+  }
+  const area = document.createElement('textarea');
+  area.value = text;
+  area.setAttribute('readonly', '');
+  area.style.position = 'fixed';
+  area.style.opacity = '0';
+  document.body.appendChild(area);
+  area.select();
+  const copied = document.execCommand('copy');
+  document.body.removeChild(area);
+  if (!copied) throw new Error('Буфер обмена недоступен');
+}
 
 const SECTIONS = [
   { id: 'home', label: 'Главная', icon: Home },
@@ -235,6 +260,7 @@ export function SettingsView({
   const [saveAt, setSaveAt] = useState<number | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [update, setUpdate] = useState<UpdateState>({ kind: 'idle' });
+  const [supportCopied, setSupportCopied] = useState(false);
 
   useEffect(() => {
     if (!settingsState.data) return;
@@ -262,7 +288,7 @@ export function SettingsView({
       behavior: has(['Запуск автозапуск Windows свернутым в трей', 'Только бесплатные модели', 'Порт локального прокси подключение соединение']),
       advanced: has([
         'Приложение версия обновления обновить',
-        'Диагностика отчёт проверить связь сервер',
+        'Диагностика отчёт проверить связь сервер поддержка копировать скопировать ошибка',
         'Файлы приложения папка данных конфиг OpenCode',
         'Обслуживание сбросить счётчики статистики',
         'Ключи и отчёт резервная копия экспорт импорт файл',
@@ -411,6 +437,35 @@ export function SettingsView({
     }
   };
 
+  const handleCopyReport = async () => {
+    setBusy('support-report');
+    setSupportCopied(false);
+    try {
+      const report = await collectDiagnostics();
+      await writeClipboard(report);
+      setSupportCopied(true);
+      addToast({
+        title: 'Отчёт для поддержки скопирован',
+        description: 'Вставьте его в чат @T0kenHubsup_bot — там разберёмся.',
+        type: 'success',
+      });
+    } catch (err) {
+      addToast({
+        title: 'Не удалось собрать отчёт',
+        description: (err as Error).message,
+        type: 'error',
+      });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleOpenSupport = () => {
+    openUrl(SUPPORT_URL).catch((err) =>
+      addToast({ title: 'Не удалось открыть чат поддержки', description: (err as Error).message, type: 'error' }),
+    );
+  };
+
   const handleCheckUpdates = async () => {
     setUpdate({ kind: 'checking' });
     try {
@@ -506,7 +561,7 @@ export function SettingsView({
   const showFree = matches('Только бесплатные модели');
   const showPort = matches('Порт локального прокси подключение соединение') && false;
   const showApplication = matches('Приложение версия обновления обновить');
-  const showDiag = matches('Диагностика отчёт проверить связь сервер');
+  const showDiag = matches('Диагностика отчёт проверить связь сервер поддержка копировать скопировать ошибка');
   const showFiles = matches('Файлы приложения папка данных конфиг OpenCode');
   const showMaint = matches('Обслуживание сбросить счётчики статистики');
   const showKeys = matches('Ключи и отчёт резервная копия экспорт импорт файл');
@@ -990,6 +1045,10 @@ export function SettingsView({
               description="Версия, служба пула, доступность сервера подключения и последние события — чтобы понять «почему не работает» за один экран."
             />
             <div className="flex flex-wrap gap-2">
+              <Button onClick={handleCopyReport} loading={busy === 'support-report'}>
+                <ClipboardCopy className="mr-2 size-4" strokeWidth={1.5} />
+                Скопировать отчёт для поддержки
+              </Button>
               <Button variant="outline" onClick={handleRefreshReport}>
                 <RefreshCw className="mr-2 size-4" strokeWidth={1.5} />
                 Обновить отчёт
@@ -998,6 +1057,27 @@ export function SettingsView({
                 Проверить связь
               </Button>
             </div>
+            <p className="mt-3 text-[12.5px] leading-relaxed text-[var(--muted)]">
+              Проверит подключение и серверы, соберёт версию, состояние ключей без самих ключей,
+              последние события и журнал ошибок. Останется вставить текст в чат{' '}
+              <button
+                type="button"
+                onClick={handleOpenSupport}
+                className="text-[var(--accent)] hover:underline"
+              >
+                @T0kenHubsup_bot
+              </button>
+              . Сборка может занять до минуты.
+            </p>
+            {supportCopied && (
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--ok-bd)] bg-[var(--ok-bg)] px-3.5 py-3 text-[12.5px] text-[var(--ok)]">
+                <span>Отчёт уже в буфере обмена — вставьте его в чат поддержки.</span>
+                <Button variant="outline" size="sm" onClick={handleOpenSupport}>
+                  <ExternalLink className="mr-1.5 size-3.5" strokeWidth={1.5} />
+                  Открыть чат поддержки
+                </Button>
+              </div>
+            )}
 
             <div className="mt-5 space-y-1 rounded-xl border border-[var(--hairline)] bg-[var(--bg-subtle)] px-4 py-2 text-[13px]">
               {diagnostics.map((row) => (

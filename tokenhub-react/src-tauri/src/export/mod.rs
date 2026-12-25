@@ -2,6 +2,7 @@
 //! when something goes wrong on their machine.
 
 use crate::proxy::pool;
+use crate::proxy::probes::CheckResult;
 use crate::settings::{ApiKeyEntry, AppSettings};
 use crate::SharedApp;
 use serde::{Deserialize, Serialize};
@@ -155,8 +156,9 @@ pub fn import_keys(app: &SharedApp, path: &str) -> Result<usize, String> {
     Ok(added)
 }
 
-/// A single readable report: what is running, what the pool looks like, what failed.
-pub fn diagnostics(app: &SharedApp, latency: &[(String, u64, bool)]) -> Result<String, String> {
+/// Builds the diagnostics text without touching disk: used for the saved file and for the
+/// "send to support" button that copies it to the clipboard.
+pub fn diagnostics_text(app: &SharedApp, latency: &[(String, u64, bool)], checks: &[CheckResult]) -> Result<String, String> {
     let settings = app.settings.read().unwrap_or_else(|e| e.into_inner()).clone();
     let mut pool_state = app.pool.write().unwrap_or_else(|e| e.into_inner());
     if pool_state.usage.roll_day() {
@@ -166,7 +168,8 @@ pub fn diagnostics(app: &SharedApp, latency: &[(String, u64, bool)]) -> Result<S
 
     let mut report = String::new();
     report.push_str(&format!("TokenHub {} — отчёт\n", env!("CARGO_PKG_VERSION")));
-    report.push_str(&format!("дата: {}\n\n", chrono::Local::now().format("%Y-%m-%d %H:%M:%S")));
+    report.push_str(&format!("дата: {}\n", chrono::Local::now().format("%Y-%m-%d %H:%M:%S")));
+    report.push_str(&format!("система: {} {}\n\n", std::env::consts::OS, std::env::consts::ARCH));
 
     report.push_str("--- приложение\n");
     report.push_str(&format!("данные: {}\n", app.dir.display()));
@@ -197,6 +200,23 @@ pub fn diagnostics(app: &SharedApp, latency: &[(String, u64, bool)]) -> Result<S
         report.push_str(&format!("{name}: {} ({} мс)\n", if *ok { "ответил" } else { "нет ответа" }, ms));
     }
     report.push_str(&format!("шлюз панели: {}\n\n", app.panel_base.lock().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_else(|| "не определён".into())));
+
+    if !checks.is_empty() {
+        report.push_str("--- проверка связи\n");
+        for check in checks {
+            let status = match check.status.as_str() {
+                "ok" => "ok",
+                "warn" => "внимание",
+                "error" => "ошибка",
+                other => other,
+            };
+            report.push_str(&format!(
+                "{}: {} — {} ({} мс)\n",
+                check.name, status, check.detail, check.ms
+            ));
+        }
+        report.push('\n');
+    }
 
     report.push_str("--- ключи (только маски)\n");
     for (index, key) in settings.keys.iter().enumerate() {
@@ -275,6 +295,10 @@ pub fn diagnostics(app: &SharedApp, latency: &[(String, u64, bool)]) -> Result<S
     pool_state.save_usage(&app.dir);
     drop(pool_state);
 
+    Ok(report)
+}
+
+fn write_report(report: &str) -> Result<String, String> {
     let stamp = chrono::Local::now().format("%Y%m%d-%H%M");
     let path = documents().join(format!("TokenHub-report-{stamp}.txt"));
     if let Some(parent) = path.parent() {
@@ -282,4 +306,10 @@ pub fn diagnostics(app: &SharedApp, latency: &[(String, u64, bool)]) -> Result<S
     }
     std::fs::write(&path, report).map_err(|e| format!("Не удалось записать отчёт: {e}"))?;
     Ok(path.to_string_lossy().to_string())
+}
+
+/// Builds the report and saves it into Documents, returning the file path.
+pub fn diagnostics(app: &SharedApp, latency: &[(String, u64, bool)]) -> Result<String, String> {
+    let report = diagnostics_text(app, latency, &[])?;
+    write_report(&report)
 }
