@@ -1,6 +1,6 @@
 # TokenHub — аудит и план улучшений
 
-Живой список для `tokenhub-react` (Tauri + Rust). WPF-версия не трогается.
+Живой список для `TokenHub/apps/desktop` (Tauri + Rust). WPF-версия не трогается.
 Приоритеты: **P0** — баг/риск, **P1** — важное, **P2** — идеи и развитие.
 Объёмы: S — до дня, M — несколько дней, L — неделя+.
 
@@ -83,15 +83,15 @@
 
 ## E. Инфраструктура, CI, тесты, документация
 
-58. **CI всё ещё собирает WPF** (`.github/workflows/release.yml`): `dotnet publish`, тесты WPF, установщик WPF. Нужен отдельный workflow для `tokenhub-react`: `npm ci`, `tsc`, lint, `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`, `tauri build` на тег, загрузка NSIS/MSI и `latest.json` для апдейтера. (Релизный workflow уже ускорен: Rust закреплён на `1.101.0`, тесты через `cargo test --release`.)
-59. **`npm run lint` нерабочий:** скрипт есть в `package.json:10`, но в `tokenhub-react` нет ни одного ESLint-конфига. Добавить конфиг или убрать скрипт. **S.**
+58. **CI всё ещё собирает WPF** (`.github/workflows/release.yml`): `dotnet publish`, тесты WPF, установщик WPF. Нужен отдельный workflow для `TokenHub/apps/desktop`: `npm ci`, `tsc`, lint, `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`, `tauri build` на тег, загрузка NSIS/MSI и `latest.json` для апдейтера. (Релизный workflow уже ускорен: Rust закреплён на `1.101.0`, тесты через `cargo test --release`.)
+59. **`npm run lint` нерабочий:** скрипт есть в `package.json:10`, но в `TokenHub/apps/desktop` нет ни одного ESLint-конфига. Добавить конфиг или убрать скрипт. **S.**
 60. **Тестов почти нет:** 15 Rust-юнитов, 0 фронтенд-тестов, нет E2E. Приоритетные тесты:
     - прокси: выбор ключа/стратегии, failover, недельный сброс, `status_of`, `is_local`, проверка лимитов (раздел G);
     - настройки: миграция/совместимость с WPF-форматом, битый JSON;
     - обновления: отсутствие digest → отказ;
     - MCP-сервер: `tools/list`, `memory_search`/`memory_save`;
     - фронт: Vitest для `hooks.ts` (кэш), `plural.ts`, `checks.ts`; Playwright/WebDriver для онбординга и активации. **M.**
-61. **Нет README.md и CHANGELOG.md в `tokenhub-react`** (только `DESIGN.md`). Добавить: стек, запуск dev/build, структура модулей, как выпускать релиз, где лежат данные. **S.**
+61. **Нет README.md и CHANGELOG.md в `TokenHub/apps/desktop`** (только `DESIGN.md`). Добавить: стек, запуск dev/build, структура модулей, как выпускать релиз, где лежат данные. **S.**
 62. **Версия продублирована в 3 файлах** (`package.json`, `Cargo.toml`, `tauri.conf.json`) + `panel::APP_VERSION` из Cargo. Добавить скрипт bump-version и проверку совпадения тега/версий в CI. **S.**
 63. **Нет проверки зависимостей на уязвимости** — добавить `cargo audit` и `npm audit --omit=dev` в CI (или Dependabot/Renovate). **S.**
 64. **Нет подписи установщика (Authenticode)** — SmartScreen будет пугать пользователей; при наличии сертификата подписывать в CI и проверять подпись в апдейтере (см. A-1). **M.**

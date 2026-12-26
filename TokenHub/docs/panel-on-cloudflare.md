@@ -6,7 +6,7 @@
 
 ## Что нужно один раз
 
-- Hyperdrive-конфиг `tokenhub-panel-db` (id в `panel/wrangler.jsonc`), подключён к
+- Hyperdrive-конфиг `tokenhub-panel-db` (id в `apps/panel/wrangler.jsonc`), подключён к
   Supabase через pooler-хост.
 - Секреты воркера (`wrangler secret put` / `wrangler secret bulk`):
   `ADMIN_PASSWORD`, `SESSION_SECRET`, `APP_PEPPER`, `POOL_ENCRYPTION_KEY`,
@@ -18,7 +18,7 @@
 ## Деплой
 
 ```powershell
-cd panel
+cd TokenHub\apps\panel
 npm run deploy
 ```
 
@@ -45,5 +45,5 @@ OpenNext вшивает содержимое `.env*` в бандл, а в про
 
 ## Откат
 
-`PANEL_ORIGIN` в `tokenharbor-proxy/cloudflare/wrangler.toml` указывает на панель.
+`PANEL_ORIGIN` в `services/relay/cloudflare/wrangler.toml` указывает на панель.
 Если панель на CF недоступна, там же можно вернуть прежний адрес и задеплоить релей.

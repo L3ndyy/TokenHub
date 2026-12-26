@@ -68,7 +68,30 @@ Chrome is translucent (`--chrome-bg`, no backdrop filter) with hairlines between
 - No skeleton shimmer over the whole screen; one row of placeholders where data is missing.
 - No dead buttons.
 
-## 8. Sources
+## 8. Web app, site and admin panel
+
+`apps/panel` reuses the same material system as the desktop app: graphite plates, inset
+wells, one neutral ramp, a single purple accent, and semantic colours only for real state.
+Tokens live in `apps/panel/app/globals.css` (dark default + `[data-theme="light"]`
+aluminium variant); the Telegram Mini App keeps fixed dark brand tokens in
+`apps/panel/app/app/app.css`.
+
+- Shared classes: `.plate`/`.well`/`.rail`/`.press`/`.chrome`/`.led`; the same `--ease-out`
+  curve and short named transitions.
+- Brand mark: `apps/panel/app/components/CloudMark.jsx` everywhere (site, login, admin,
+  legal pages, Telegram app).
+- Icons: `lucide-react` only, one stroke weight, no emoji in labels.
+- Admin shell: fixed side rail with groups «Работа / Контент / Система» and counters; on
+  mobile it becomes a horizontal scrolling strip with no page overflow.
+- Key issuing: pick an account, then a checkbox grid of storage keys; expired or unavailable
+  keys are disabled, and the submit button shows the selected count.
+- Key cells: compact `Eye/EyeOff` and `Copy/Check` icon buttons; secrets stay masked by
+  default.
+- Landing: hero shows a CSS mock of the desktop window; plans are cards with price, ₽/month
+  and savings badge; the 10 000 ₽ single-payment limit is stated next to the plans.
+- Check both themes and 390px mobile width after UI changes; no horizontal scroll.
+
+## 9. Sources
 
 - `unslop` (Damir Sokolovsky, CC BY 4.0) — the audit and the pass order used for this redesign.
 - `emilkowalski/skills` (`apple-design`, `animate`, `emil-design-eng`, MIT) — motion, materials, press feedback.
