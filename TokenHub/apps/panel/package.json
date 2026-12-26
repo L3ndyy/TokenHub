@@ -13,7 +13,7 @@
     "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts"
   },
   "dependencies": {
-    "lucide-react": "^0.441.0",
+    "lucide-react": "^1.96.0",
     "next": "^15.5.29",
     "pg": "8.16.3",
     "react": "19.2.0",
