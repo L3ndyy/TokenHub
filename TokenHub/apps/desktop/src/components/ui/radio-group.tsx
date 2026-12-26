@@ -1,6 +1,5 @@
 'use client';
 
-import { clsx } from 'clsx';
 import { cn } from '@/lib/utils';
 import * as RadioGroupPrimitive from '@radix-ui/react-radio-group';
 import { forwardRef } from 'react';

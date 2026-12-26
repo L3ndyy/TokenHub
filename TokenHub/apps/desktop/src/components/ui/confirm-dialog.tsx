@@ -1,7 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { useFocusTrap } from '@/lib/focus-trap';
 
 export interface ConfirmOptions {
   title: string;
@@ -16,16 +17,8 @@ interface PendingConfirm extends ConfirmOptions {
 }
 
 function ConfirmDialog({ options, onResolve }: { options: PendingConfirm; onResolve: (ok: boolean) => void }) {
-  const cancelRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    cancelRef.current?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onResolve(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onResolve]);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(dialogRef, true, () => onResolve(false));
 
   return (
     <div
@@ -36,8 +29,10 @@ function ConfirmDialog({ options, onResolve }: { options: PendingConfirm; onReso
       }}
     >
       <div
+        ref={dialogRef}
         role="alertdialog"
         aria-modal="true"
+        tabIndex={-1}
         aria-labelledby="confirm-dialog-title"
         aria-describedby={options.description ? 'confirm-dialog-description' : undefined}
         className="plate w-full max-w-sm rounded-xl p-5"
@@ -49,7 +44,7 @@ function ConfirmDialog({ options, onResolve }: { options: PendingConfirm; onReso
           </p>
         )}
         <div className="mt-5 flex justify-end gap-2">
-          <Button ref={cancelRef} variant="ghost" size="sm" onClick={() => onResolve(false)}>
+          <Button variant="ghost" size="sm" onClick={() => onResolve(false)}>
             {options.cancelLabel ?? 'Отмена'}
           </Button>
           <Button variant={options.danger ? 'destructive' : 'default'} size="sm" onClick={() => onResolve(true)}>

@@ -59,12 +59,18 @@ fn version_tuple(text: &str) -> (u32, u32, u32) {
         .take_while(|c| c.is_ascii_digit() || *c == '.')
         .collect();
     let mut parts = numeric.split('.').map(|p| p.parse::<u32>().unwrap_or(0));
-    (parts.next().unwrap_or(0), parts.next().unwrap_or(0), parts.next().unwrap_or(0))
+    (
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+    )
 }
 
 fn is_preview_tag(tag: &str) -> bool {
     let lower = tag.to_lowercase();
-    ["preview", "beta", "rc", "alpha"].iter().any(|marker| lower.contains(marker))
+    ["preview", "beta", "rc", "alpha"]
+        .iter()
+        .any(|marker| lower.contains(marker))
 }
 
 /// Newer when the numeric part is higher, or equal with a higher build suffix.
@@ -75,7 +81,13 @@ fn is_newer(latest: &str, current: &str) -> bool {
     }
     let marker = |text: &str| {
         let lower = text.to_lowercase();
-        if lower.contains("beta") { 1 } else if lower.contains("preview") { 2 } else { 3 }
+        if lower.contains("beta") {
+            1
+        } else if lower.contains("preview") {
+            2
+        } else {
+            3
+        }
     };
     marker(latest) > marker(current)
 }
@@ -98,35 +110,59 @@ pub async fn check(app: &SharedApp) -> Result<UpdateInfo, String> {
         }
     };
     if !response.status().is_success() {
-        return Err(format!("GitHub ответил ошибкой {}.", response.status().as_u16()));
+        return Err(format!(
+            "GitHub ответил ошибкой {}.",
+            response.status().as_u16()
+        ));
     }
     let releases: Vec<serde_json::Value> = response
         .json()
         .await
         .map_err(|_| "Некорректный ответ GitHub.".to_string())?;
     let current = current_version();
-    let wanted_preview = app.settings.read().unwrap_or_else(|e| e.into_inner()).update_channel == "preview";
+    let wanted_preview = app
+        .settings
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .update_channel
+        == "preview";
     let published: Vec<&serde_json::Value> = releases
         .iter()
         .filter(|release| release["draft"].as_bool() != Some(true))
         .filter(|release| {
             let tag = release["tag_name"].as_str().unwrap_or("");
-            if wanted_preview { true } else { !is_preview_tag(tag) }
+            if wanted_preview {
+                true
+            } else {
+                !is_preview_tag(tag)
+            }
         })
         .collect();
     // A missing stable build must not block updates: fall back to every published release.
     let pool: Vec<&serde_json::Value> = if published.is_empty() {
-        releases.iter().filter(|release| release["draft"].as_bool() != Some(true)).collect()
+        releases
+            .iter()
+            .filter(|release| release["draft"].as_bool() != Some(true))
+            .collect()
     } else {
         published
     };
     let newest = pool
         .into_iter()
-        .max_by_key(|release| release["tag_name"].as_str().map(version_tuple).unwrap_or((0, 0, 0)))
+        .max_by_key(|release| {
+            release["tag_name"]
+                .as_str()
+                .map(version_tuple)
+                .unwrap_or((0, 0, 0))
+        })
         .ok_or("Пока нет ни одного релиза.")?;
 
     let tag = newest["tag_name"].as_str().unwrap_or("").to_string();
-    let channel = if is_preview_tag(&tag) { "preview" } else { "stable" };
+    let channel = if is_preview_tag(&tag) {
+        "preview"
+    } else {
+        "stable"
+    };
     let (major, minor, patch) = version_tuple(&tag);
     // Prefer the installer that matches this app line: the preview build first, then the plain one.
     let assets = newest["assets"].as_array().cloned().unwrap_or_default();
@@ -134,11 +170,15 @@ pub async fn check(app: &SharedApp) -> Result<UpdateInfo, String> {
         assets.iter().find(|asset| {
             asset["name"]
                 .as_str()
-                .map(|name| name.to_lowercase().contains(needle) && name.to_lowercase().ends_with(".exe"))
+                .map(|name| {
+                    name.to_lowercase().contains(needle) && name.to_lowercase().ends_with(".exe")
+                })
                 .unwrap_or(false)
         })
     };
-    let asset = pick("preview_x64-setup").or_else(|| pick("x64-setup")).or_else(|| pick("-setup"));
+    let asset = pick("preview_x64-setup")
+        .or_else(|| pick("x64-setup"))
+        .or_else(|| pick("-setup"));
     let digest = asset
         .and_then(|a| a["digest"].as_str())
         .map(str::trim)
@@ -150,8 +190,16 @@ pub async fn check(app: &SharedApp) -> Result<UpdateInfo, String> {
         latest: format!("{major}.{minor}.{patch}"),
         newer: is_newer(&tag, &current),
         tag,
-        url: newest["html_url"].as_str().unwrap_or(&format!("https://github.com/{REPO}/releases")).to_string(),
-        notes: newest["body"].as_str().unwrap_or("").chars().take(1500).collect(),
+        url: newest["html_url"]
+            .as_str()
+            .unwrap_or(&format!("https://github.com/{REPO}/releases"))
+            .to_string(),
+        notes: newest["body"]
+            .as_str()
+            .unwrap_or("")
+            .chars()
+            .take(1500)
+            .collect(),
         published_at: newest["published_at"].as_str().map(str::to_string),
         asset_name: asset.and_then(|a| a["name"].as_str().map(str::to_string)),
         asset_url: asset.and_then(|a| a["browser_download_url"].as_str().map(str::to_string)),
@@ -168,7 +216,10 @@ fn hex(bytes: &[u8]) -> String {
 /// Expected lowercase SHA-256 from a GitHub asset digest (`sha256:<64 hex>`).
 fn expected_sha256(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
-    let value = trimmed.strip_prefix("sha256:").unwrap_or(trimmed).to_lowercase();
+    let value = trimmed
+        .strip_prefix("sha256:")
+        .unwrap_or(trimmed)
+        .to_lowercase();
     if value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         Some(value)
     } else {
@@ -240,7 +291,11 @@ fn verify_signature(path: &std::path::Path) -> SignatureStatus {
         data4: [0x8C, 0xC2, 0x00, 0xC0, 0x4F, 0xC2, 0x95, 0xEE],
     };
 
-    let wide: Vec<u16> = path.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    let wide: Vec<u16> = path
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
     let mut file = WinTrustFileInfo {
         cb_struct: std::mem::size_of::<WinTrustFileInfo>() as u32,
         file_path: wide.as_ptr(),
@@ -263,11 +318,19 @@ fn verify_signature(path: &std::path::Path) -> SignatureStatus {
         signature_settings: std::ptr::null_mut(),
     };
     let result = unsafe {
-        WinVerifyTrust(std::ptr::null_mut(), &ACTION, &mut data as *mut WinTrustData as *mut c_void)
+        WinVerifyTrust(
+            std::ptr::null_mut(),
+            &ACTION,
+            &mut data as *mut WinTrustData as *mut c_void,
+        )
     };
     data.state_action = WTD_STATEACTION_CLOSE;
     unsafe {
-        WinVerifyTrust(std::ptr::null_mut(), &ACTION, &mut data as *mut WinTrustData as *mut c_void);
+        WinVerifyTrust(
+            std::ptr::null_mut(),
+            &ACTION,
+            &mut data as *mut WinTrustData as *mut c_void,
+        );
     }
     match result {
         0 => SignatureStatus::Valid,
@@ -285,12 +348,18 @@ fn verify_signature(_path: &std::path::Path) -> SignatureStatus {
 
 /// Downloads the newest installer into %TEMP%, verifies its SHA-256 and starts it. The
 /// installer itself stops this process while it replaces the files.
-pub async fn install(app: &SharedApp, emitter: Option<&tauri::AppHandle>) -> Result<String, String> {
+pub async fn install(
+    app: &SharedApp,
+    emitter: Option<&tauri::AppHandle>,
+) -> Result<String, String> {
     let info = check(app).await?;
     if !info.newer {
         return Err("Обновлений нет — у вас последняя версия.".into());
     }
-    let asset_url = info.asset_url.clone().ok_or("В релизе нет установщика для Windows.")?;
+    let asset_url = info
+        .asset_url
+        .clone()
+        .ok_or("В релизе нет установщика для Windows.")?;
     let total = info.asset_size;
     emit_progress(
         emitter,
@@ -317,9 +386,15 @@ pub async fn install(app: &SharedApp, emitter: Option<&tauri::AppHandle>) -> Res
         }
     };
     if !response.status().is_success() {
-        return Err(format!("Скачивание сорвалось: HTTP {}.", response.status().as_u16()));
+        return Err(format!(
+            "Скачивание сорвалось: HTTP {}.",
+            response.status().as_u16()
+        ));
     }
-    let name = info.asset_name.clone().unwrap_or_else(|| "TokenHub-setup.exe".into());
+    let name = info
+        .asset_name
+        .clone()
+        .unwrap_or_else(|| "TokenHub-setup.exe".into());
     let path = std::env::temp_dir().join(name);
     let mut file = tokio::fs::File::create(&path)
         .await
@@ -333,7 +408,11 @@ pub async fn install(app: &SharedApp, emitter: Option<&tauri::AppHandle>) -> Res
             Ok(chunk) => chunk,
             Err(err) => {
                 let _ = tokio::fs::remove_file(&path).await;
-                crate::logs::error(&app.dir, "updates::download", &format!("поток прерван: {err}"));
+                crate::logs::error(
+                    &app.dir,
+                    "updates::download",
+                    &format!("поток прерван: {err}"),
+                );
                 return Err("Установщик не получен полностью.".into());
             }
         };
@@ -344,7 +423,11 @@ pub async fn install(app: &SharedApp, emitter: Option<&tauri::AppHandle>) -> Res
         downloaded += chunk.len() as u64;
         if last_emit.elapsed() >= Duration::from_millis(120) || (total > 0 && downloaded >= total) {
             last_emit = Instant::now();
-            let percent = if total > 0 { ((downloaded.saturating_mul(100) / total).min(100)) as u8 } else { 0 };
+            let percent = downloaded
+                .saturating_mul(100)
+                .checked_div(total)
+                .unwrap_or(0)
+                .min(100) as u8;
             emit_progress(
                 emitter,
                 UpdateProgress {
@@ -407,7 +490,11 @@ pub async fn install(app: &SharedApp, emitter: Option<&tauri::AppHandle>) -> Res
             &format!("SHA-256 не совпал: ожидалось {expected}, получено {computed}"),
         ));
     }
-    crate::logs::info(&app.dir, "updates::verify", &format!("SHA-256 подтверждён: {computed}"));
+    crate::logs::info(
+        &app.dir,
+        "updates::verify",
+        &format!("SHA-256 подтверждён: {computed}"),
+    );
 
     emit_progress(
         emitter,
@@ -421,7 +508,11 @@ pub async fn install(app: &SharedApp, emitter: Option<&tauri::AppHandle>) -> Res
     );
     match verify_signature(&path) {
         SignatureStatus::Valid => {
-            crate::logs::info(&app.dir, "updates::verify", "подпись Authenticode действительна");
+            crate::logs::info(
+                &app.dir,
+                "updates::verify",
+                "подпись Authenticode действительна",
+            );
         }
         SignatureStatus::Unsigned => {
             crate::logs::info(
@@ -453,7 +544,13 @@ pub async fn install(app: &SharedApp, emitter: Option<&tauri::AppHandle>) -> Res
     );
     let encoded = crate::psscript::encode(&script);
     crate::opencode::hidden(std::process::Command::new("powershell"))
-        .args(["-NoProfile", "-WindowStyle", "Hidden", "-EncodedCommand", &encoded])
+        .args([
+            "-NoProfile",
+            "-WindowStyle",
+            "Hidden",
+            "-EncodedCommand",
+            &encoded,
+        ])
         .spawn()
         .map_err(|e| {
             crate::logs::error(&app.dir, "updates::launch", &e.to_string());
@@ -467,11 +564,21 @@ pub async fn install(app: &SharedApp, emitter: Option<&tauri::AppHandle>) -> Res
             downloaded,
             total,
             percent: 100,
-            message: format!("Устанавливаем TokenHub {} — окно закроется и вернётся само", info.latest),
+            message: format!(
+                "Устанавливаем TokenHub {} — окно закроется и вернётся само",
+                info.latest
+            ),
         },
     );
-    crate::logs::info(&app.dir, "updates::install", &format!("запущена установка {}", info.tag));
-    Ok(format!("Обновление {} ставится — приложение закроется и вернётся само", info.latest))
+    crate::logs::info(
+        &app.dir,
+        "updates::install",
+        &format!("запущена установка {}", info.tag),
+    );
+    Ok(format!(
+        "Обновление {} ставится — приложение закроется и вернётся само",
+        info.latest
+    ))
 }
 
 #[cfg(test)]
@@ -498,7 +605,10 @@ mod tests {
     #[test]
     fn digest_must_be_sha256_hex() {
         let good = "a".repeat(64);
-        assert_eq!(expected_sha256(&format!("sha256:{good}")), Some(good.clone()));
+        assert_eq!(
+            expected_sha256(&format!("sha256:{good}")),
+            Some(good.clone())
+        );
         assert_eq!(expected_sha256(&good), Some(good));
         assert_eq!(expected_sha256("sha256:xyz"), None);
         assert_eq!(expected_sha256(""), None);

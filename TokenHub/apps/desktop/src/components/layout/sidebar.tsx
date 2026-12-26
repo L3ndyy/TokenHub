@@ -3,7 +3,6 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { clsx } from 'clsx';
-import { cn } from '@/lib/utils';
 import { CloudMark } from '@/components/ui/cloud-mark';
 import { NavItem } from '@/types';
 import {
@@ -15,11 +14,6 @@ import {
   Wifi,
   Zap,
   ChevronDown,
-  ChevronUp,
-  MessageSquare,
-  Shield,
-  Wrench,
-  FolderOpen,
   UserRound,
   CircleHelp,
 } from 'lucide-react';
@@ -46,7 +40,6 @@ export function Sidebar({ currentView, onNavigate, onOpenTour, collapsed }: {
   onOpenTour: () => void;
   collapsed: boolean;
 }) {
-  const [hovered, setHovered] = useState<string | null>(null);
   const [expandedGroups, setExpandedGroups] = useState({ main: true, advanced: true });
 
   const skillsState = useSkills();
@@ -74,11 +67,9 @@ export function Sidebar({ currentView, onNavigate, onOpenTour, collapsed }: {
     <aside
       className={clsx(
         'fixed left-0 top-0 h-screen rail hairline-r',
-        'transition-all duration-300 ease-out z-40',
+        'transition-[width] duration-300 ease-out z-40',
         collapsed ? 'w-16' : 'w-64'
       )}
-      onMouseEnter={() => setHovered('sidebar')}
-      onMouseLeave={() => setHovered(null)}
     >
       <div className="flex flex-col h-full">
         {/* Logo */}
@@ -107,7 +98,7 @@ export function Sidebar({ currentView, onNavigate, onOpenTour, collapsed }: {
 
         <nav className="flex-1 overflow-y-auto p-3 space-y-1" role="navigation" aria-label="Основная навигация">
           {/* Main navigation */}
-          <div className="transition-all duration-300">
+          <div>
             {!collapsed && (
               <motion.div
                 initial={{ opacity: 0, height: 0 }}
@@ -166,7 +157,7 @@ export function Sidebar({ currentView, onNavigate, onOpenTour, collapsed }: {
           )}
 
           {/* Advanced navigation */}
-          <div className="transition-all duration-300">
+          <div>
             {!collapsed && (
               <motion.div
                 initial={{ opacity: 0, height: 0 }}

@@ -48,7 +48,11 @@ fn describe(status: u16, body: &str) -> Option<String> {
         401 | 403 => Some("Сервер отклонил запрос".into()),
         _ => {
             let trimmed: String = body.chars().take(160).collect();
-            if trimmed.is_empty() { None } else { Some(trimmed) }
+            if trimmed.is_empty() {
+                None
+            } else {
+                Some(trimmed)
+            }
         }
     }
 }
@@ -69,7 +73,11 @@ async fn send(
         Ok(response) => {
             let status = response.status().as_u16();
             let body = response.text().await.unwrap_or_default();
-            let ok = if require_ok { status == 200 } else { status == 200 || status == 401 };
+            let ok = if require_ok {
+                status == 200
+            } else {
+                status == 200 || status == 401
+            };
             let detail = describe(status, &body).unwrap_or_else(|| format!("HTTP {status}"));
             (ok, status, detail, started.elapsed().as_millis() as u64)
         }
@@ -83,7 +91,11 @@ async fn send(
 }
 
 pub async fn relay_health(app: &SharedApp) -> CheckResult {
-    let settings = app.settings.read().unwrap_or_else(|e| e.into_inner()).clone();
+    let settings = app
+        .settings
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
     let configured = settings.proxy_base.trim().trim_end_matches('/').to_string();
     if configured.is_empty() || settings.proxy_secret.trim().is_empty() {
         return CheckResult {
@@ -96,7 +108,12 @@ pub async fn relay_health(app: &SharedApp) -> CheckResult {
     let url = format!("{configured}/{}/health", settings.proxy_secret);
     let (ok, _, detail, ms) = send(app, &url, "", RELAY_TIMEOUT, false).await;
     if ok {
-        return CheckResult { name: "Подключение".into(), status: "ok".into(), detail: format!("Релей отвечает нормально · {ms} мс"), ms };
+        return CheckResult {
+            name: "Подключение".into(),
+            status: "ok".into(),
+            detail: format!("Релей отвечает нормально · {ms} мс"),
+            ms,
+        };
     }
     let alt = format!("{}/{}", super::RELAY_ALT, settings.proxy_secret);
     let (alt_ok, _, _, _) = send(app, &alt, "", RELAY_TIMEOUT, false).await;
@@ -108,15 +125,34 @@ pub async fn relay_health(app: &SharedApp) -> CheckResult {
             ms,
         };
     }
-    CheckResult { name: "Подключение".into(), status: "error".into(), detail, ms }
+    CheckResult {
+        name: "Подключение".into(),
+        status: "error".into(),
+        detail,
+        ms,
+    }
 }
 
 pub async fn models_via_relay(app: &SharedApp) -> CheckResult {
-    let settings = app.settings.read().unwrap_or_else(|e| e.into_inner()).clone();
-    let relay = app.pool.read().unwrap_or_else(|e| e.into_inner()).relay_base.clone().or_else(|| {
-        let base = settings.proxy_base.trim().trim_end_matches('/');
-        if base.is_empty() { None } else { Some(base.to_string()) }
-    });
+    let settings = app
+        .settings
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    let relay = app
+        .pool
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .relay_base
+        .clone()
+        .or_else(|| {
+            let base = settings.proxy_base.trim().trim_end_matches('/');
+            if base.is_empty() {
+                None
+            } else {
+                Some(base.to_string())
+            }
+        });
     let url = match relay {
         Some(base) => format!("{base}/{}/v1/models", settings.proxy_secret),
         None => format!("{}/v1/models", settings.upstream.trim_end_matches('/')),
@@ -132,7 +168,11 @@ pub async fn models_via_relay(app: &SharedApp) -> CheckResult {
     CheckResult {
         name: "Модели".into(),
         status: if ok { "ok".into() } else { "error".into() },
-        detail: if ok { format!("Список моделей получен · {ms} мс") } else { detail },
+        detail: if ok {
+            format!("Список моделей получен · {ms} мс")
+        } else {
+            detail
+        },
         ms,
     }
 }
@@ -144,26 +184,33 @@ pub async fn pool_models(app: &SharedApp) -> CheckResult {
     CheckResult {
         name: "Локальный прокси".into(),
         status: if ok { "ok".into() } else { "error".into() },
-        detail: if ok { format!("Отдаёт модели · {ms} мс") } else { detail },
+        detail: if ok {
+            format!("Отдаёт модели · {ms} мс")
+        } else {
+            detail
+        },
         ms,
     }
 }
 
 pub async fn direct_upstream(app: &SharedApp) -> CheckResult {
-    let settings = app.settings.read().unwrap_or_else(|e| e.into_inner()).clone();
+    let settings = app
+        .settings
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
     // A direct route may be unavailable: the relay exists as a fallback.
-    let relay_ready = app.pool.read().unwrap_or_else(|e| e.into_inner()).relay_base.is_some()
+    let relay_ready = app
+        .pool
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .relay_base
+        .is_some()
         || !settings.proxy_base.trim().is_empty();
     let url = format!("{}/v1/models", settings.upstream.trim_end_matches('/'));
     let (_, status, detail, ms) = send(app, &url, "", PROBE_TIMEOUT, false).await;
     let ok = status == 200 || status == 401;
-    let status_word = if ok {
-        "warn"
-    } else if relay_ready {
-        "warn"
-    } else {
-        "error"
-    };
+    let status_word = if ok || relay_ready { "warn" } else { "error" };
     let detail = if ok || !relay_ready {
         detail
     } else {
@@ -187,7 +234,10 @@ struct Reply {
 }
 
 fn header_of(headers: &reqwest::header::HeaderMap, name: &str) -> Option<String> {
-    headers.get(name).and_then(|value| value.to_str().ok()).map(str::to_string)
+    headers
+        .get(name)
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_string)
 }
 
 async fn request(
@@ -203,7 +253,9 @@ async fn request(
         builder = builder.header("authorization", format!("Bearer {api_key}"));
     }
     if let Some(payload) = body {
-        builder = builder.header("content-type", "application/json").json(payload);
+        builder = builder
+            .header("content-type", "application/json")
+            .json(payload);
     }
     let response = builder.send().await.ok()?;
     let status = response.status().as_u16();
@@ -212,7 +264,12 @@ async fn request(
     let rate_reset = header_of(&headers, "x-ratelimit-reset")
         .or_else(|| header_of(&headers, "x-ratelimit-reset-requests"));
     let body = response.text().await.unwrap_or_default();
-    Some(Reply { status, body, retry_after, rate_reset })
+    Some(Reply {
+        status,
+        body,
+        retry_after,
+        rate_reset,
+    })
 }
 
 /// Base URL for a provider path (`/v1/models`, `/v1/chat/completions`), via the relay
@@ -320,8 +377,13 @@ pub fn reset_from_parts(
         "/resetAt",
         "/error/resetAt",
     ] {
-        let Some(raw) = value.pointer(pointer) else { continue };
-        let text = raw.as_str().map(str::to_string).or_else(|| raw.as_i64().map(|n| n.to_string()));
+        let Some(raw) = value.pointer(pointer) else {
+            continue;
+        };
+        let text = raw
+            .as_str()
+            .map(str::to_string)
+            .or_else(|| raw.as_i64().map(|n| n.to_string()));
         if let Some(moment) = future(text.and_then(|value| parse_reset_value(&value, now))) {
             return Some(moment);
         }
@@ -342,7 +404,7 @@ fn parse_panel_models(raw: &str) -> Vec<String> {
             .filter(|value| !value.is_empty())
             .collect();
     }
-    raw.split(|c: char| matches!(c, ',' | ';' | '\n' | '\r' | ' ' | '\t'))
+    raw.split([',', ';', '\n', '\r', ' ', '\t'])
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .map(str::to_string)
@@ -356,7 +418,10 @@ fn quota_models(entry: &ApiKeyEntry, provider: &str, free_only: bool) -> Vec<Str
             models.retain(|model| model.to_lowercase().ends_with(":free"));
         }
         for model in super::MODELS {
-            if !models.iter().any(|existing| existing.eq_ignore_ascii_case(model)) {
+            if !models
+                .iter()
+                .any(|existing| existing.eq_ignore_ascii_case(model))
+            {
                 models.push(model.to_string());
             }
         }
@@ -370,7 +435,11 @@ fn quota_models(entry: &ApiKeyEntry, provider: &str, free_only: bool) -> Vec<Str
     }
     // Models already known to be blocked go last so a working model is tried first.
     let blocked = &entry.blocked_models;
-    models.sort_by_key(|model| blocked.iter().any(|known| known.eq_ignore_ascii_case(model)));
+    models.sort_by_key(|model| {
+        blocked
+            .iter()
+            .any(|known| known.eq_ignore_ascii_case(model))
+    });
     models
 }
 
@@ -403,7 +472,16 @@ async fn probe_quota(app: &SharedApp, settings: &AppSettings, entry: &ApiKeyEntr
             "max_tokens": 1,
             "stream": false
         });
-        let Some(reply) = request(app, reqwest::Method::POST, &url, &entry.key, Some(&payload), QUOTA_TIMEOUT).await else {
+        let Some(reply) = request(
+            app,
+            reqwest::Method::POST,
+            &url,
+            &entry.key,
+            Some(&payload),
+            QUOTA_TIMEOUT,
+        )
+        .await
+        else {
             return QuotaProbe {
                 verdict: QuotaVerdict::Unchecked,
                 status: 0,
@@ -431,7 +509,12 @@ async fn probe_quota(app: &SharedApp, settings: &AppSettings, entry: &ApiKeyEntr
             return last;
         }
         let reset = if verdict == QuotaVerdict::Exhausted {
-            reset_from_parts(reply.retry_after.as_deref(), reply.rate_reset.as_deref(), &reply.body, Utc::now())
+            reset_from_parts(
+                reply.retry_after.as_deref(),
+                reply.rate_reset.as_deref(),
+                &reply.body,
+                Utc::now(),
+            )
         } else {
             None
         };
@@ -468,11 +551,23 @@ fn check_failure_text(status: u16, body: &str) -> String {
 
 /// Quick authorization check via `/v1/models`. It never clears a limit pause.
 pub async fn check_key(app: &SharedApp, id: &str) -> Result<String, String> {
-    let settings = app.settings.read().unwrap_or_else(|e| e.into_inner()).clone();
+    let settings = app
+        .settings
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
     let entry = settings.pool_key(id).cloned().ok_or("Ключ не найден")?;
     let provider = AppSettings::normalize_provider(&entry.provider, &entry.key);
     let url = endpoint(&settings, &provider, "/v1/models");
-    let reply = request(app, reqwest::Method::GET, &url, &entry.key, None, PROBE_TIMEOUT).await;
+    let reply = request(
+        app,
+        reqwest::Method::GET,
+        &url,
+        &entry.key,
+        None,
+        PROBE_TIMEOUT,
+    )
+    .await;
     let mut guard = app.settings.write().unwrap_or_else(|e| e.into_inner());
     if guard.pool_key(id).is_none() {
         return Err("Ключ не найден".into());
@@ -490,14 +585,21 @@ pub async fn check_key(app: &SharedApp, id: &str) -> Result<String, String> {
         }
         Some(reply) => {
             let fault = pool::classify(reply.status, &reply.body);
-            let fault = if fault == Fault::ModelBlocked { Fault::Exhausted } else { fault };
+            let fault = if fault == Fault::ModelBlocked {
+                Fault::Exhausted
+            } else {
+                fault
+            };
             if fault != Fault::None {
                 pool::mark_key(&mut guard, id, fault, "", reply.status, &reply.body);
             } else if let Some(target) = guard.keys.iter_mut().find(|k| k.id == id) {
                 target.last_check_utc = Some(Utc::now().to_rfc3339());
                 target.last_status = check_failure_text(reply.status, &reply.body);
             }
-            guard.pool_key(id).map(|k| k.last_status.clone()).unwrap_or_default()
+            guard
+                .pool_key(id)
+                .map(|k| k.last_status.clone())
+                .unwrap_or_default()
         }
     };
     let snapshot = guard.clone();
@@ -512,7 +614,11 @@ fn apply_quota(settings: &mut AppSettings, id: &str, outcome: &QuotaProbe) -> (S
             pool::mark_healthy(settings, id);
             if let Some(entry) = settings.keys.iter_mut().find(|k| k.id == id) {
                 for model in &outcome.blocked {
-                    if !entry.blocked_models.iter().any(|m| m.eq_ignore_ascii_case(model)) {
+                    if !entry
+                        .blocked_models
+                        .iter()
+                        .any(|m| m.eq_ignore_ascii_case(model))
+                    {
                         entry.blocked_models.push(model.clone());
                     }
                 }
@@ -523,7 +629,14 @@ fn apply_quota(settings: &mut AppSettings, id: &str, outcome: &QuotaProbe) -> (S
             ("ok".into(), "работает · лимит в норме".into())
         }
         QuotaVerdict::Invalid => {
-            pool::mark_key(settings, id, Fault::Invalid, &outcome.model, outcome.status, &outcome.body);
+            pool::mark_key(
+                settings,
+                id,
+                Fault::Invalid,
+                &outcome.model,
+                outcome.status,
+                &outcome.body,
+            );
             let text = settings
                 .pool_key(id)
                 .map(|k| k.last_status.clone())
@@ -540,13 +653,20 @@ fn apply_quota(settings: &mut AppSettings, id: &str, outcome: &QuotaProbe) -> (S
                 &outcome.body,
                 outcome.reset,
             );
-            let text = settings.pool_key(id).map(|k| k.last_status.clone()).unwrap_or_default();
+            let text = settings
+                .pool_key(id)
+                .map(|k| k.last_status.clone())
+                .unwrap_or_default();
             ("error".into(), text)
         }
         QuotaVerdict::ModelBlocked => {
             if let Some(entry) = settings.keys.iter_mut().find(|k| k.id == id) {
                 for model in &outcome.blocked {
-                    if !entry.blocked_models.iter().any(|m| m.eq_ignore_ascii_case(model)) {
+                    if !entry
+                        .blocked_models
+                        .iter()
+                        .any(|m| m.eq_ignore_ascii_case(model))
+                    {
                         entry.blocked_models.push(model.clone());
                     }
                 }
@@ -594,7 +714,11 @@ static CHECK_CACHE: OnceLock<Mutex<HashMap<String, CachedCheck>>> = OnceLock::ne
 fn cache_key(entry: &ApiKeyEntry) -> String {
     use sha2::{Digest, Sha256};
     let digest = Sha256::digest(entry.key.as_bytes());
-    let hash: String = digest.iter().take(8).map(|byte| format!("{byte:02x}")).collect();
+    let hash: String = digest
+        .iter()
+        .take(8)
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
     format!("{}:{hash}", entry.id)
 }
 
@@ -620,13 +744,21 @@ fn cache_put(entry: &ApiKeyEntry, status: &str, detail: &str) {
     }
     guard.insert(
         cache_key(entry),
-        CachedCheck { at: Instant::now(), status: status.to_string(), detail: detail.to_string() },
+        CachedCheck {
+            at: Instant::now(),
+            status: status.to_string(),
+            detail: detail.to_string(),
+        },
     );
 }
 
 /// Real quota check: one minimal generation request per key (spends a single token).
 pub async fn check_key_quota(app: &SharedApp, id: &str) -> Result<String, String> {
-    let settings = app.settings.read().unwrap_or_else(|e| e.into_inner()).clone();
+    let settings = app
+        .settings
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
     let entry = settings.pool_key(id).cloned().ok_or("Ключ не найден")?;
     let outcome = probe_quota(app, &settings, &entry).await;
     let mut guard = app.settings.write().unwrap_or_else(|e| e.into_inner());
@@ -648,7 +780,11 @@ pub async fn check_all_with_progress(
     app: &SharedApp,
     handle: Option<&tauri::AppHandle>,
 ) -> Result<Vec<CheckResult>, String> {
-    let settings = app.settings.read().unwrap_or_else(|e| e.into_inner()).clone();
+    let settings = app
+        .settings
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
     let entries = settings.keys.clone();
     let total = entries.len();
     let app_for = app.clone();
@@ -702,7 +838,11 @@ pub async fn check_all_with_progress(
             );
         }
     }
-    let snapshot = app.settings.read().unwrap_or_else(|e| e.into_inner()).clone();
+    let snapshot = app
+        .settings
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
     let _ = app.save_settings(&snapshot);
     Ok(ordered.into_iter().flatten().collect())
 }
@@ -736,7 +876,11 @@ async fn measure(app: &SharedApp, name: &str, url: &str) -> LatencyResult {
 /// Tries the addresses in order and reports the first one that answered — the configured host
 /// may be unavailable (workers.dev), so a single candidate would always look like a failure.
 async fn measure_first(app: &SharedApp, name: &str, urls: &[String]) -> LatencyResult {
-    let mut last = LatencyResult { name: name.to_string(), ms: 0, ok: false };
+    let mut last = LatencyResult {
+        name: name.to_string(),
+        ms: 0,
+        ok: false,
+    };
     for url in urls {
         let result = measure(app, name, url).await;
         if result.ok {
@@ -748,8 +892,17 @@ async fn measure_first(app: &SharedApp, name: &str, urls: &[String]) -> LatencyR
 }
 
 pub async fn latency(app: &SharedApp) -> Vec<LatencyResult> {
-    let settings = app.settings.read().unwrap_or_else(|e| e.into_inner()).clone();
-    let cached = app.pool.read().unwrap_or_else(|e| e.into_inner()).relay_base.clone();
+    let settings = app
+        .settings
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    let cached = app
+        .pool
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .relay_base
+        .clone();
     let configured = settings.proxy_base.trim().trim_end_matches('/').to_string();
 
     let mut relay_urls: Vec<String> = Vec::new();
@@ -773,7 +926,10 @@ pub async fn latency(app: &SharedApp) -> Vec<LatencyResult> {
         measure_first(
             app,
             "Прямой апстрим",
-            &[format!("{}/v1/models", settings.upstream.trim_end_matches('/'))],
+            &[format!(
+                "{}/v1/models",
+                settings.upstream.trim_end_matches('/')
+            )],
         )
         .await,
     ]
@@ -810,15 +966,33 @@ mod tests {
     fn quota_verdict_handles_every_outcome() {
         assert_eq!(quota_verdict(200, "{}"), QuotaVerdict::Works);
         assert_eq!(quota_verdict(401, "{}"), QuotaVerdict::Invalid);
-        assert_eq!(quota_verdict(402, r#"{"error":{"code":"free_tier_limit_reached"}}"#), QuotaVerdict::Exhausted);
+        assert_eq!(
+            quota_verdict(402, r#"{"error":{"code":"free_tier_limit_reached"}}"#),
+            QuotaVerdict::Exhausted
+        );
         assert_eq!(quota_verdict(429, "{}"), QuotaVerdict::Exhausted);
-        assert_eq!(quota_verdict(403, r#"{"error":{"code":"quota"}}"#), QuotaVerdict::Exhausted);
-        assert_eq!(quota_verdict(402, r#"{"error":{"message":"does not cover this model"}}"#), QuotaVerdict::ModelBlocked);
-        assert_eq!(quota_verdict(400, r#"{"error":{"message":"model not found"}}"#), QuotaVerdict::ModelBlocked);
-        assert_eq!(quota_verdict(404, r#"{"error":{"message":"model does not exist"}}"#), QuotaVerdict::ModelBlocked);
+        assert_eq!(
+            quota_verdict(403, r#"{"error":{"code":"quota"}}"#),
+            QuotaVerdict::Exhausted
+        );
+        assert_eq!(
+            quota_verdict(402, r#"{"error":{"message":"does not cover this model"}}"#),
+            QuotaVerdict::ModelBlocked
+        );
+        assert_eq!(
+            quota_verdict(400, r#"{"error":{"message":"model not found"}}"#),
+            QuotaVerdict::ModelBlocked
+        );
+        assert_eq!(
+            quota_verdict(404, r#"{"error":{"message":"model does not exist"}}"#),
+            QuotaVerdict::ModelBlocked
+        );
         assert_eq!(quota_verdict(0, ""), QuotaVerdict::Unchecked);
         assert_eq!(quota_verdict(500, "{}"), QuotaVerdict::Unchecked);
-        assert_eq!(quota_verdict(403, r#"{"error":{"code":"region_blocked"}}"#), QuotaVerdict::Unchecked);
+        assert_eq!(
+            quota_verdict(403, r#"{"error":{"code":"region_blocked"}}"#),
+            QuotaVerdict::Unchecked
+        );
     }
 
     #[test]
@@ -856,7 +1030,11 @@ mod tests {
     fn apply_quota_updates_state_by_verdict() {
         let mut settings = AppSettings::default();
         settings.keys.push(key());
-        let (status, detail) = apply_quota(&mut settings, "k1", &probe(QuotaVerdict::Invalid, 401, "{}"));
+        let (status, detail) = apply_quota(
+            &mut settings,
+            "k1",
+            &probe(QuotaVerdict::Invalid, 401, "{}"),
+        );
         assert_eq!(status, "error");
         assert!(settings.keys[0].invalid);
         assert!(detail.contains("недействителен"));
@@ -864,11 +1042,18 @@ mod tests {
         let mut settings = AppSettings::default();
         settings.keys.push(key());
         let reset = Utc::now() + ChronoDuration::hours(4);
-        let mut outcome = probe(QuotaVerdict::Exhausted, 429, r#"{"error":{"code":"free_tier_limit_reached"}}"#);
+        let mut outcome = probe(
+            QuotaVerdict::Exhausted,
+            429,
+            r#"{"error":{"code":"free_tier_limit_reached"}}"#,
+        );
         outcome.reset = Some(reset);
         let (status, detail) = apply_quota(&mut settings, "k1", &outcome);
         assert_eq!(status, "error");
-        assert_eq!(settings.keys[0].exhausted_until_utc, Some(reset.to_rfc3339()));
+        assert_eq!(
+            settings.keys[0].exhausted_until_utc,
+            Some(reset.to_rfc3339())
+        );
         assert!(detail.contains("лимит исчерпан до"));
 
         let mut settings = AppSettings::default();
@@ -877,7 +1062,11 @@ mod tests {
         entry.exhausted_until_utc = Some(until.clone());
         entry.last_status = "лимит исчерпан".into();
         settings.keys.push(entry);
-        let (status, _) = apply_quota(&mut settings, "k1", &probe(QuotaVerdict::Unchecked, 500, "{}"));
+        let (status, _) = apply_quota(
+            &mut settings,
+            "k1",
+            &probe(QuotaVerdict::Unchecked, 500, "{}"),
+        );
         assert_eq!(status, "warn");
         assert_eq!(settings.keys[0].exhausted_until_utc, Some(until));
         assert_eq!(settings.keys[0].last_status, "лимит исчерпан");
@@ -896,11 +1085,18 @@ mod tests {
     fn model_blocked_tries_next_model_and_marks_blocked() {
         let mut settings = AppSettings::default();
         settings.keys.push(key());
-        let mut outcome = probe(QuotaVerdict::ModelBlocked, 400, r#"{"error":{"message":"model not found"}}"#);
+        let mut outcome = probe(
+            QuotaVerdict::ModelBlocked,
+            400,
+            r#"{"error":{"message":"model not found"}}"#,
+        );
         outcome.blocked = vec!["bad-model".into(), "also-bad".into()];
         let (status, detail) = apply_quota(&mut settings, "k1", &outcome);
         assert_eq!(status, "error");
-        assert_eq!(settings.keys[0].blocked_models, vec!["bad-model", "also-bad"]);
+        assert_eq!(
+            settings.keys[0].blocked_models,
+            vec!["bad-model", "also-bad"]
+        );
         assert!(detail.contains("модели недоступны"));
     }
 

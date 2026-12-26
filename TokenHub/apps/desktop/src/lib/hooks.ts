@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { cache } from '@/lib/cache';
 import {
   getAppInfo,
   getPanel,
@@ -42,45 +43,7 @@ function message(err: unknown): string {
 /* ------------------------------ response cache ------------------------------
    Switching tabs used to refetch everything, so every switch showed a spinner.
    Results are kept for a short TTL and served instantly; the fetch then refreshes
-   them in the background. In-flight requests are deduplicated. */
-
-interface CacheEntry {
-  data: unknown;
-  at: number;
-  error: string | null;
-  promise?: Promise<unknown>;
-}
-
-const cache = new Map<string, CacheEntry>();
-
-function peek<T>(key: string, ttl: number): T | null {
-  const entry = cache.get(key);
-  if (!entry || entry.data === null) return null;
-  if (Date.now() - entry.at > ttl) return entry.data as T; // stale but usable
-  return entry.data as T;
-}
-
-function load<T>(key: string, loader: () => Promise<T>, ttl: number): Promise<T> {
-  const entry = cache.get(key);
-  if (entry?.promise) return entry.promise as Promise<T>;
-  if (entry && entry.data !== null && Date.now() - entry.at < ttl) {
-    return Promise.resolve(entry.data as T);
-  }
-  const promise = loader()
-    .then((data) => {
-      cache.set(key, { data, at: Date.now(), error: null });
-      return data;
-    })
-    .catch((err) => {
-      cache.set(key, { data: entry?.data ?? null, at: Date.now(), error: message(err) });
-      throw err;
-    })
-    .finally(() => {
-      if (cache.get(key)?.promise === promise) delete cache.get(key)!.promise;
-    });
-  cache.set(key, { data: entry?.data ?? null, at: entry?.at ?? 0, error: entry?.error ?? null, promise });
-  return promise;
-}
+   them in the background. The cache itself lives in cache.ts (TTL + LRU). */
 
 const TTL_SETTINGS = 2000;
 const TTL_KEYS = 2000;
@@ -94,8 +57,8 @@ export function useLoader<T>(
   options: { key: string; loader: () => Promise<T>; ttl?: number; deps?: unknown[]; skip?: boolean }
 ): AsyncState<T> {
   const { key, loader, ttl = 5000, deps = [], skip = false } = options;
-  const [data, setData] = useState<T | null>(() => peek<T>(key, ttl));
-  const [loading, setLoading] = useState(() => peek<T>(key, ttl) === null && !skip);
+  const [data, setData] = useState<T | null>(() => cache.peek<T>(key));
+  const [loading, setLoading] = useState(() => cache.peek<T>(key) === null && !skip);
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
 
@@ -110,9 +73,10 @@ export function useLoader<T>(
       return;
     }
     let alive = true;
-    const cachedAlready = peek<T>(key, ttl) !== null;
+    const cachedAlready = cache.peek<T>(key) !== null;
     if (!cachedAlready) setLoading(true);
-    load(key, () => loaderRef.current(), tick === 0 ? ttl : 0)
+    cache
+      .load(key, () => loaderRef.current(), tick === 0 ? ttl : 0)
       .then((result) => {
         if (alive) {
           setData(result);
@@ -173,9 +137,7 @@ export function useMemory(query: string): AsyncState<MemoryNote[]> {
 
 /** Drops cached results so the next mount fetches fresh data. */
 export function invalidate(prefix: string): void {
-  for (const key of [...cache.keys()]) {
-    if (key.startsWith(prefix)) cache.delete(key);
-  }
+  cache.invalidate(prefix);
 }
 
 /* ----------------------- shared proxy status poller ------------------------
@@ -185,7 +147,6 @@ export function invalidate(prefix: string): void {
 type Listener = (state: AsyncState<ProxyStatus>) => void;
 
 const listeners = new Set<Listener>();
-let pollTimer: number | null = null;
 let started = false;
 let lastPayload = '';
 
@@ -253,7 +214,7 @@ export function useProxyStatus(): AsyncState<ProxyStatus> {
       started = true;
       void refreshProxyStatus();
       if (isTauri()) {
-        pollTimer = window.setInterval(() => {
+        window.setInterval(() => {
           if (document.hidden) return; // paused while the window is not visible
           void refreshProxyStatus();
         }, 10000);

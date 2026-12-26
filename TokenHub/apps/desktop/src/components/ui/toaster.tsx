@@ -105,7 +105,8 @@ function ToastItem({ toast, onRemove, icons, colors }: {
         colors[toast.type || 'info']
       )}
       style={{ boxShadow: 'var(--shadow-3)' }}
-      role="status"
+      role={toast.type === 'error' ? 'alert' : 'status'}
+      aria-live={toast.type === 'error' ? 'assertive' : 'polite'}
     >
       <Icon className="flex-shrink-0 mt-0.5 size-5" />
       <div className="flex-1 min-w-0">

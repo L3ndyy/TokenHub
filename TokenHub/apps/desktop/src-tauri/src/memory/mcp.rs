@@ -3,7 +3,7 @@
 use super::{load, stats, MemoryNote};
 use serde_json::{json, Value};
 use std::io::{BufRead, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 const PROTOCOL: &str = "2024-11-05";
 
@@ -111,20 +111,26 @@ fn format_note(note: &MemoryNote) -> String {
     let tags = if note.tags.is_empty() {
         String::new()
     } else {
-        format!(" · {}", note.tags.iter().map(|t| format!("#{t}")).collect::<Vec<_>>().join(" "))
+        format!(
+            " · {}",
+            note.tags
+                .iter()
+                .map(|t| format!("#{t}"))
+                .collect::<Vec<_>>()
+                .join(" ")
+        )
     };
-    format!("[{}] {} · {}{}\n{}", note.id, note.at, note.kind, tags, note.text)
+    format!(
+        "[{}] {} · {}{}\n{}",
+        note.id, note.at, note.kind, tags, note.text
+    )
 }
 
-fn call(dir: &PathBuf, params: &Value) -> Value {
+fn call(dir: &Path, params: &Value) -> Value {
     let name = params["name"].as_str().unwrap_or("");
     let args = &params["arguments"];
-    let text = |value: Value| {
-        json!({ "content": [{ "type": "text", "text": value.as_str().unwrap_or("").to_string() }], "isError": false })
-    };
-    let failure = |message: String| {
-        json!({ "content": [{ "type": "text", "text": message }], "isError": true })
-    };
+    let text = |value: Value| json!({ "content": [{ "type": "text", "text": value.as_str().unwrap_or("").to_string() }], "isError": false });
+    let failure = |message: String| json!({ "content": [{ "type": "text", "text": message }], "isError": true });
     match name {
         "memory_search" => {
             let query = args["query"].as_str().unwrap_or("");
@@ -134,7 +140,11 @@ fn call(dir: &PathBuf, params: &Value) -> Value {
             if found.is_empty() {
                 return text(json!("Ничего не найдено."));
             }
-            text(json!(found.iter().map(format_note).collect::<Vec<_>>().join("\n\n")))
+            text(json!(found
+                .iter()
+                .map(format_note)
+                .collect::<Vec<_>>()
+                .join("\n\n")))
         }
         "memory_save" => {
             let body = args["text"].as_str().unwrap_or("");
@@ -142,14 +152,23 @@ fn call(dir: &PathBuf, params: &Value) -> Value {
             let scope = args["scope"].as_str().unwrap_or("");
             let tags: Vec<String> = args["tags"]
                 .as_array()
-                .map(|items| items.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(|v| v.as_str().map(str::to_string))
+                        .collect()
+                })
                 .unwrap_or_default();
             match super::add(dir, body, kind, scope, &tags) {
                 Ok(note) => text(json!(format!(
                     "Сохранено: {} · {}{}",
                     note.id,
                     note.kind,
-                    if note.tags.is_empty() { String::new() } else { format!(" · #{}", note.tags.join(" #")) }
+                    if note.tags.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" · #{}", note.tags.join(" #"))
+                    }
                 ))),
                 Err(message) => failure(message),
             }
@@ -164,7 +183,11 @@ fn call(dir: &PathBuf, params: &Value) -> Value {
             if notes.is_empty() {
                 return text(json!("Память пуста."));
             }
-            text(json!(notes.iter().map(format_note).collect::<Vec<_>>().join("\n\n")))
+            text(json!(notes
+                .iter()
+                .map(format_note)
+                .collect::<Vec<_>>()
+                .join("\n\n")))
         }
         "memory_forget" => {
             let id = args["id"].as_str().unwrap_or("");
@@ -180,7 +203,12 @@ fn call(dir: &PathBuf, params: &Value) -> Value {
                 stats.total,
                 stats.projects,
                 stats.today,
-                stats.tags.iter().map(|(tag, count)| format!("#{tag}({count})")).collect::<Vec<_>>().join(" ")
+                stats
+                    .tags
+                    .iter()
+                    .map(|(tag, count)| format!("#{tag}({count})"))
+                    .collect::<Vec<_>>()
+                    .join(" ")
             )))
         }
         "skill_search" => {

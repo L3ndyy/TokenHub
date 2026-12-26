@@ -58,21 +58,18 @@ impl Default for ApiKeyEntry {
 impl ApiKeyEntry {
     /// Managed keys come from the panel and are identified by PanelId.
     pub fn managed(&self) -> bool {
-        self.panel_id.as_deref().map(|s| !s.is_empty()).unwrap_or(false)
+        self.panel_id
+            .as_deref()
+            .map(|s| !s.is_empty())
+            .unwrap_or(false)
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct ProjectProfile {
     pub path: String,
     pub model: String,
-}
-
-impl Default for ProjectProfile {
-    fn default() -> Self {
-        Self { path: String::new(), model: String::new() }
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -233,10 +230,7 @@ impl AppSettings {
             (self.access_key.clone(), &mut self.access_key),
         ] {
             // Unreadable ciphertext (another machine) blanks the field, like the WPF app.
-            *target = match dpapi::unprotect(&stored) {
-                Some(plain) => plain,
-                None => String::new(),
-            };
+            *target = dpapi::unprotect(&stored).unwrap_or_default();
         }
         for key in &mut self.keys {
             let stored = key.key.clone();
@@ -265,7 +259,8 @@ impl AppSettings {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         }
         let tmp = path.with_extension("json.tmp");
-        let text = serde_json::to_string_pretty(&self.clone().encrypted()).map_err(|e| e.to_string())?;
+        let text =
+            serde_json::to_string_pretty(&self.clone().encrypted()).map_err(|e| e.to_string())?;
         std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
         // Never replace a good backup with a corrupt primary file.
         if path.exists() && Self::read_settings(path).is_some() {
@@ -285,7 +280,9 @@ impl AppSettings {
         if self.proxy_token.trim().is_empty() {
             use rand::Rng;
             let mut rng = rand::thread_rng();
-            let hex: String = (0..24).map(|_| format!("{:x}", rng.gen_range(0..16u8))).collect();
+            let hex: String = (0..24)
+                .map(|_| format!("{:x}", rng.gen_range(0..16u8)))
+                .collect();
             self.proxy_token = format!("thk_pool_{hex}");
         }
     }
@@ -312,18 +309,27 @@ impl AppSettings {
         let Value::Object(map) = patch else {
             return Err("Ожидался объект настроек.".into());
         };
-        let mut current = serde_json::to_value(&self.clone()).map_err(|e| e.to_string())?;
+        let mut current = serde_json::to_value(self.clone()).map_err(|e| e.to_string())?;
         if let Value::Object(target) = &mut current {
             for (name, value) in map {
                 // Secrets are encrypted in the same object; never accept them from the UI.
-                if matches!(name.as_str(), "ProxyBase" | "ProxySecret" | "AccessKey" | "Keys" | "ProxyToken") {
+                if matches!(
+                    name.as_str(),
+                    "ProxyBase" | "ProxySecret" | "AccessKey" | "Keys" | "ProxyToken"
+                ) {
                     continue;
                 }
                 target.insert(name.clone(), value.clone());
             }
         }
         let merged: AppSettings = serde_json::from_value(current).map_err(|e| e.to_string())?;
-        let secrets = (self.proxy_base.clone(), self.proxy_secret.clone(), self.access_key.clone(), self.keys.clone(), self.proxy_token.clone());
+        let secrets = (
+            self.proxy_base.clone(),
+            self.proxy_secret.clone(),
+            self.access_key.clone(),
+            self.keys.clone(),
+            self.proxy_token.clone(),
+        );
         *self = merged;
         self.proxy_base = secrets.0;
         self.proxy_secret = secrets.1;
@@ -417,7 +423,11 @@ impl From<&AppSettings> for SettingsView {
             access_key_set: !s.access_key.trim().is_empty(),
             active_base_url: s.active_base_url(),
             upstream: s.upstream.clone(),
-            update_channel: if s.update_channel == "preview" { "preview".into() } else { "stable".into() },
+            update_channel: if s.update_channel == "preview" {
+                "preview".into()
+            } else {
+                "stable".into()
+            },
             first_run_done: s.first_run_done,
             intro_seen: s.intro_seen,
         }
@@ -488,9 +498,11 @@ mod tests {
     }
 
     fn sample(label: &str) -> AppSettings {
-        let mut settings = AppSettings::default();
-        settings.access_key = "thk_access_test".into();
-        settings.access_label = label.into();
+        let mut settings = AppSettings {
+            access_key: "thk_access_test".into(),
+            access_label: label.into(),
+            ..Default::default()
+        };
         settings.keys.push(ApiKeyEntry {
             id: "k1".into(),
             provider: "tokenharbor".into(),
@@ -610,14 +622,19 @@ mod tests {
 
     #[test]
     fn legacy_model_refs_move_to_new_provider_id() {
-        let mut settings = AppSettings::default();
-        settings.default_model = "tokenharbor/deepseek-v4.1-flash:free".into();
+        let mut settings = AppSettings {
+            default_model: "tokenharbor/deepseek-v4.1-flash:free".into(),
+            ..Default::default()
+        };
         settings.profiles.push(ProjectProfile {
             path: "C:\\work".into(),
             model: "tokenharbor/deepseek-v4-flash:free".into(),
         });
         settings.migrate_opencode_provider_ids();
         assert_eq!(settings.default_model, "tokenhub/deepseek-v4.1-flash:free");
-        assert_eq!(settings.profiles[0].model, "tokenhub/deepseek-v4-flash:free");
+        assert_eq!(
+            settings.profiles[0].model,
+            "tokenhub/deepseek-v4-flash:free"
+        );
     }
 }

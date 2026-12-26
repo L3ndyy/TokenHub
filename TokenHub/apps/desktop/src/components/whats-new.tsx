@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { CheckCircle2, Sparkles, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
+import { useFocusTrap } from '@/lib/focus-trap';
 import type { WhatsNewRelease } from '@/lib/whats-new';
 
 interface WhatsNewProps {
@@ -14,16 +15,8 @@ interface WhatsNewProps {
 
 export function WhatsNew({ release, onClose }: WhatsNewProps) {
   const [dontShow, setDontShow] = useState(false);
-  const closeRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    closeRef.current?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose(dontShow);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [dontShow, onClose]);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(dialogRef, true, () => onClose(dontShow));
 
   return (
     <motion.div
@@ -34,8 +27,10 @@ export function WhatsNew({ release, onClose }: WhatsNewProps) {
       onClick={() => onClose(dontShow)}
     >
       <motion.div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
+        tabIndex={-1}
         aria-labelledby="whats-new-title"
         initial={{ opacity: 0, y: 12, scale: 0.97 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -44,7 +39,6 @@ export function WhatsNew({ release, onClose }: WhatsNewProps) {
         className="plate relative flex max-h-[82vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl"
       >
         <button
-          ref={closeRef}
           type="button"
           onClick={() => onClose(dontShow)}
           aria-label="Закрыть"

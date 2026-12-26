@@ -8,9 +8,16 @@
 npm install
 npm run dev                        # Vite dev-сервер
 npm run build                      # tsc + vite build
+npm run lint                       # ESLint (0 предупреждений)
+npm test                           # Vitest: plural, checks, кэш
+cargo fmt --manifest-path src-tauri\Cargo.toml --check
+cargo clippy --manifest-path src-tauri\Cargo.toml --all-targets -- -D warnings
 cargo test --manifest-path src-tauri\Cargo.toml
 npm run tauri build                # установщики NSIS и MSI
 ```
+
+Те же проверки выполняет CI (`.github/workflows/ci.yml` в корне репозитория) на каждый
+pull request и push в `main`.
 
 ## Структура
 
@@ -32,7 +39,10 @@ npm run tauri build                # установщики NSIS и MSI
 - Локальный прокси: `http://127.0.0.1:8477` (`GET /status` — состояние пула; порт может
   быть 8478, если 8477 занят).
 - Релиз автоматически собирается при push в `main`, затрагивающем эту папку (см.
-  `.github/workflows/release.yml`).
+  `../../../.github/workflows/release.yml` в корне репозитория).
+
+Горячие клавиши: `Ctrl+R` — перезагрузить окно, `F5` — обновить данные разделов,
+`Ctrl+1…8` — быстрый переход между разделами.
 
 Дизайн-система — в [`../../DESIGN.md`](../../DESIGN.md), общая карта проекта — в
 [`../../ARCHITECTURE.md`](../../ARCHITECTURE.md).

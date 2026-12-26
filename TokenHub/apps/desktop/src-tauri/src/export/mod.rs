@@ -28,18 +28,30 @@ pub struct BundleKey {
 
 impl Default for KeyBundle {
     fn default() -> Self {
-        Self { version: 1, exported_utc: String::new(), keys: Vec::new(), profiles: Vec::new() }
+        Self {
+            version: 1,
+            exported_utc: String::new(),
+            keys: Vec::new(),
+            profiles: Vec::new(),
+        }
     }
 }
 
 impl Default for BundleKey {
     fn default() -> Self {
-        Self { key: String::new(), label: String::new(), provider: "tokenharbor".into(), enabled: true }
+        Self {
+            key: String::new(),
+            label: String::new(),
+            provider: "tokenharbor".into(),
+            enabled: true,
+        }
     }
 }
 
 fn documents() -> PathBuf {
-    dirs::document_dir().or_else(|| dirs::home_dir().map(|home| home.join("Documents"))).unwrap_or_else(|| PathBuf::from("."))
+    dirs::document_dir()
+        .or_else(|| dirs::home_dir().map(|home| home.join("Documents")))
+        .unwrap_or_else(|| PathBuf::from("."))
 }
 
 /// Encrypted envelope written by `export_keys`: the payload is DPAPI-protected, so the
@@ -56,13 +68,22 @@ pub struct EncryptedBundle {
 
 impl Default for EncryptedBundle {
     fn default() -> Self {
-        Self { format: "TokenHub-Keys-Protected".into(), version: 2, protected: true, data: String::new() }
+        Self {
+            format: "TokenHub-Keys-Protected".into(),
+            version: 2,
+            protected: true,
+            data: String::new(),
+        }
     }
 }
 
 /// Writes the bundle next to the user's documents and returns the file path.
 pub fn export_keys(app: &SharedApp) -> Result<String, String> {
-    let settings = app.settings.read().unwrap_or_else(|e| e.into_inner()).clone();
+    let settings = app
+        .settings
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
     let bundle = KeyBundle {
         version: 1,
         exported_utc: crate::now_iso(),
@@ -82,10 +103,17 @@ pub fn export_keys(app: &SharedApp) -> Result<String, String> {
     let plain = serde_json::to_string(&bundle).map_err(|e| e.to_string())?;
     let sealed = crate::dpapi::protect(&plain);
     if !crate::dpapi::is_ciphertext(&sealed) {
-        crate::logs::error(&app.dir, "export_keys", "DPAPI не зашифровал резервную копию");
+        crate::logs::error(
+            &app.dir,
+            "export_keys",
+            "DPAPI не зашифровал резервную копию",
+        );
         return Err("Не удалось зашифровать файл ключей средствами Windows.".into());
     }
-    let envelope = EncryptedBundle { data: sealed, ..Default::default() };
+    let envelope = EncryptedBundle {
+        data: sealed,
+        ..Default::default()
+    };
     let stamp = chrono::Local::now().format("%Y%m%d-%H%M");
     let path = documents().join(format!("TokenHub-keys-{stamp}.json"));
     if let Some(parent) = path.parent() {
@@ -93,15 +121,20 @@ pub fn export_keys(app: &SharedApp) -> Result<String, String> {
     }
     let text = serde_json::to_string_pretty(&envelope).map_err(|e| e.to_string())?;
     std::fs::write(&path, text).map_err(|e| format!("Не удалось записать файл: {e}"))?;
-    crate::logs::info(&app.dir, "export_keys", &format!("резервная копия ключей зашифрована: {}", path.display()));
+    crate::logs::info(
+        &app.dir,
+        "export_keys",
+        &format!("резервная копия ключей зашифрована: {}", path.display()),
+    );
     Ok(path.to_string_lossy().to_string())
 }
 
 /// Adds the keys from a bundle that are not in the pool yet. Returns how many were added.
 pub fn import_keys(app: &SharedApp, path: &str) -> Result<usize, String> {
-    let raw = std::fs::read_to_string(path).map_err(|_| "Файл не найден или недоступен.".to_string())?;
-    let value: serde_json::Value =
-        serde_json::from_str(&raw).map_err(|_| "Это не файл резервных ключей TokenHub.".to_string())?;
+    let raw =
+        std::fs::read_to_string(path).map_err(|_| "Файл не найден или недоступен.".to_string())?;
+    let value: serde_json::Value = serde_json::from_str(&raw)
+        .map_err(|_| "Это не файл резервных ключей TokenHub.".to_string())?;
     // The encrypted envelope also deserializes as an empty KeyBundle (every field has a
     // default), so the format marker must be checked before parsing the plain bundle.
     let encrypted = value
@@ -137,7 +170,11 @@ pub fn import_keys(app: &SharedApp, path: &str) -> Result<usize, String> {
                 id: uuid::Uuid::new_v4().to_string().replace('-', ""),
                 provider: AppSettings::normalize_provider(&item.provider, &key),
                 key,
-                label: if item.label.trim().is_empty() { "Из файла".into() } else { item.label },
+                label: if item.label.trim().is_empty() {
+                    "Из файла".into()
+                } else {
+                    item.label
+                },
                 enabled: item.enabled,
                 ..Default::default()
             };
@@ -146,20 +183,36 @@ pub fn import_keys(app: &SharedApp, path: &str) -> Result<usize, String> {
             added += 1;
         }
         for profile in bundle.profiles {
-            if !settings.profiles.iter().any(|existing| existing.path == profile.path) {
+            if !settings
+                .profiles
+                .iter()
+                .any(|existing| existing.path == profile.path)
+            {
                 settings.profiles.push(profile);
             }
         }
     }
-    let snapshot = app.settings.read().unwrap_or_else(|e| e.into_inner()).clone();
+    let snapshot = app
+        .settings
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
     app.save_settings(&snapshot)?;
     Ok(added)
 }
 
 /// Builds the diagnostics text without touching disk: used for the saved file and for the
 /// "send to support" button that copies it to the clipboard.
-pub fn diagnostics_text(app: &SharedApp, latency: &[(String, u64, bool)], checks: &[CheckResult]) -> Result<String, String> {
-    let settings = app.settings.read().unwrap_or_else(|e| e.into_inner()).clone();
+pub fn diagnostics_text(
+    app: &SharedApp,
+    latency: &[(String, u64, bool)],
+    checks: &[CheckResult],
+) -> Result<String, String> {
+    let settings = app
+        .settings
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
     let mut pool_state = app.pool.write().unwrap_or_else(|e| e.into_inner());
     if pool_state.usage.roll_day() {
         pool_state.usage_dirty = true;
@@ -168,14 +221,32 @@ pub fn diagnostics_text(app: &SharedApp, latency: &[(String, u64, bool)], checks
 
     let mut report = String::new();
     report.push_str(&format!("TokenHub {} — отчёт\n", env!("CARGO_PKG_VERSION")));
-    report.push_str(&format!("дата: {}\n", chrono::Local::now().format("%Y-%m-%d %H:%M:%S")));
-    report.push_str(&format!("система: {} {}\n\n", std::env::consts::OS, std::env::consts::ARCH));
+    report.push_str(&format!(
+        "дата: {}\n",
+        chrono::Local::now().format("%Y-%m-%d %H:%M:%S")
+    ));
+    report.push_str(&format!(
+        "система: {} {}\n\n",
+        std::env::consts::OS,
+        std::env::consts::ARCH
+    ));
 
     report.push_str("--- приложение\n");
     report.push_str(&format!("данные: {}\n", app.dir.display()));
-    report.push_str(&format!("конфиг OpenCode: {}\n", crate::opencode::config_path().map(|p| p.to_string_lossy().to_string()).unwrap_or_else(|| "не найден".into())));
-    report.push_str(&format!("память: {}\n", crate::memory::file_path(&app.dir).display()));
-    report.push_str(&format!("OpenCode запущен: {}\n", crate::opencode::running_cached(app)));
+    report.push_str(&format!(
+        "конфиг OpenCode: {}\n",
+        crate::opencode::config_path()
+            .map(|p| p.to_string_lossy().to_string())
+            .unwrap_or_else(|| "не найден".into())
+    ));
+    report.push_str(&format!(
+        "память: {}\n",
+        crate::memory::file_path(&app.dir).display()
+    ));
+    report.push_str(&format!(
+        "OpenCode запущен: {}\n",
+        crate::opencode::running_cached(app)
+    ));
     report.push_str(&format!("автозапуск: {}\n\n", crate::autostart::enabled()));
 
     report.push_str("--- прокси\n");
@@ -183,7 +254,11 @@ pub fn diagnostics_text(app: &SharedApp, latency: &[(String, u64, bool)], checks
         "работает: {} порт: {} маршрут: {}\n",
         pool_state.running,
         pool_state.port,
-        if settings.use_pool { "локальный пул" } else { "напрямую" }
+        if settings.use_pool {
+            "локальный пул"
+        } else {
+            "напрямую"
+        }
     ));
     report.push_str(&format!(
         "запросов: {} переключений: {} стратегия: {} автопереключение: {}\n",
@@ -191,15 +266,39 @@ pub fn diagnostics_text(app: &SharedApp, latency: &[(String, u64, bool)], checks
     ));
     report.push_str(&format!(
         "токенов сегодня: {} подсказка + {} ответ, ответов: {}\n",
-        pool_state.usage.prompt_tokens, pool_state.usage.completion_tokens, pool_state.usage.responses
+        pool_state.usage.prompt_tokens,
+        pool_state.usage.completion_tokens,
+        pool_state.usage.responses
     ));
-    report.push_str(&format!("последняя ошибка: {}\n\n", if pool_state.last_error.is_empty() { "нет".to_string() } else { pool_state.last_error.clone() }));
+    report.push_str(&format!(
+        "последняя ошибка: {}\n\n",
+        if pool_state.last_error.is_empty() {
+            "нет".to_string()
+        } else {
+            pool_state.last_error.clone()
+        }
+    ));
 
     report.push_str("--- задержка\n");
     for (name, ms, ok) in latency {
-        report.push_str(&format!("{name}: {} ({} мс)\n", if *ok { "ответил" } else { "нет ответа" }, ms));
+        report.push_str(&format!(
+            "{name}: {} ({} мс)\n",
+            if *ok {
+                "ответил"
+            } else {
+                "нет ответа"
+            },
+            ms
+        ));
     }
-    report.push_str(&format!("шлюз панели: {}\n\n", app.panel_base.lock().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_else(|| "не определён".into())));
+    report.push_str(&format!(
+        "шлюз панели: {}\n\n",
+        app.panel_base
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+            .unwrap_or_else(|| "не определён".into())
+    ));
 
     if !checks.is_empty() {
         report.push_str("--- проверка связи\n");
@@ -220,8 +319,17 @@ pub fn diagnostics_text(app: &SharedApp, latency: &[(String, u64, bool)], checks
 
     report.push_str("--- ключи (только маски)\n");
     for (index, key) in settings.keys.iter().enumerate() {
-        let row = pool_state.stats.rows.get(&key.id).cloned().unwrap_or_default();
-        let label = if key.label.is_empty() { "без метки".to_string() } else { key.label.clone() };
+        let row = pool_state
+            .stats
+            .rows
+            .get(&key.id)
+            .cloned()
+            .unwrap_or_default();
+        let label = if key.label.is_empty() {
+            "без метки".to_string()
+        } else {
+            key.label.clone()
+        };
         report.push_str(&format!(
             "{}. {} · {} · {} · ключ {} · принят: {} · доступен: {} · запросов {} провалов {} · {}\n",
             index + 1,
@@ -244,14 +352,26 @@ pub fn diagnostics_text(app: &SharedApp, latency: &[(String, u64, bool)], checks
     ));
     report.push_str(&format!(
         "панель: {} · ключ доступа: {} · блокировка панели: {}\n",
-        if settings.access_label.is_empty() { "не активирована".to_string() } else { settings.access_label.clone() },
-        if settings.access_key.is_empty() { "нет" } else { "есть" },
+        if settings.access_label.is_empty() {
+            "не активирована".to_string()
+        } else {
+            settings.access_label.clone()
+        },
+        if settings.access_key.is_empty() {
+            "нет"
+        } else {
+            "есть"
+        },
         settings.panel_blocked
     ));
     report.push_str(&format!(
         "защищённый маршрут настроен: {} · секрет: {}\n\n",
         !settings.proxy_base.trim().is_empty(),
-        if settings.proxy_secret.is_empty() { "нет" } else { "есть" }
+        if settings.proxy_secret.is_empty() {
+            "нет"
+        } else {
+            "есть"
+        }
     ));
 
     report.push_str("--- панель\n");
@@ -259,7 +379,11 @@ pub fn diagnostics_text(app: &SharedApp, latency: &[(String, u64, bool)], checks
         "сообщений: {} · скиллов: {} · план до: {}\n\n",
         panel.messages.len(),
         panel.skills.len(),
-        panel.plan.expires_at.clone().unwrap_or_else(|| "не ограничен".into())
+        panel
+            .plan
+            .expires_at
+            .clone()
+            .unwrap_or_else(|| "не ограничен".into())
     ));
 
     report.push_str("--- расход по дням\n");
@@ -345,7 +469,10 @@ fn compact_report(full: &str) -> String {
             "журнал ошибок" => (8, 220, 8),
             _ => continue,
         };
-        let non_empty: Vec<&String> = lines.iter().filter(|line| !line.trim().is_empty()).collect();
+        let non_empty: Vec<&String> = lines
+            .iter()
+            .filter(|line| !line.trim().is_empty())
+            .collect();
         let picked: Vec<&String> = if tail > 0 {
             non_empty[non_empty.len().saturating_sub(tail)..].to_vec()
         } else {
@@ -375,7 +502,11 @@ fn compact_report(full: &str) -> String {
 }
 
 /// Short report for one Telegram message (under the 4096-character limit).
-pub fn diagnostics_short_text(app: &SharedApp, latency: &[(String, u64, bool)], checks: &[CheckResult]) -> Result<String, String> {
+pub fn diagnostics_short_text(
+    app: &SharedApp,
+    latency: &[(String, u64, bool)],
+    checks: &[CheckResult],
+) -> Result<String, String> {
     let full = diagnostics_text(app, latency, checks)?;
     Ok(compact_report(&full))
 }
@@ -413,10 +544,17 @@ mod tests {
         }
         full.push_str("\n--- журнал ошибок\n");
         for index in 0..40 {
-            full.push_str(&format!("{index}: ошибка {}\n", "длинный текст ".repeat(10)));
+            full.push_str(&format!(
+                "{index}: ошибка {}\n",
+                "длинный текст ".repeat(10)
+            ));
         }
         let short = compact_report(&full);
-        assert!(short.chars().count() <= 3500, "len = {}", short.chars().count());
+        assert!(
+            short.chars().count() <= 3500,
+            "len = {}",
+            short.chars().count()
+        );
         assert!(short.contains("краткий отчёт для поддержки"));
         assert!(!short.contains("--- приложение"));
         assert!(!short.contains("событие 0\n"));

@@ -25,7 +25,12 @@ pub fn output_hidden(program: &str, args: &[&str]) -> std::io::Result<Output> {
 }
 
 pub fn spawn_hidden(program: &str) -> std::io::Result<()> {
-    hidden(Command::new(program)).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map(|_| ())
+    hidden(Command::new(program))
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map(|_| ())
 }
 
 pub fn config_path() -> Option<PathBuf> {
@@ -55,7 +60,7 @@ pub fn opencode_exe() -> Option<PathBuf> {
                 let stamp = std::fs::metadata(&exe)
                     .and_then(|meta| meta.modified())
                     .unwrap_or(std::time::UNIX_EPOCH);
-                if newest.as_ref().map_or(true, |(best, _)| stamp > *best) {
+                if newest.as_ref().is_none_or(|(best, _)| stamp > *best) {
                     newest = Some((stamp, exe));
                 }
             }
@@ -65,7 +70,12 @@ pub fn opencode_exe() -> Option<PathBuf> {
         }
     }
     if let Some(local) = dirs::data_local_dir() {
-        candidates.push(local.join("Programs").join("ai.opencode.desktop").join("opencode-cli.exe"));
+        candidates.push(
+            local
+                .join("Programs")
+                .join("ai.opencode.desktop")
+                .join("opencode-cli.exe"),
+        );
     }
     candidates.into_iter().find(|p| p.exists())
 }
@@ -190,7 +200,14 @@ fn pool_root(base_url: &str) -> Option<String> {
 }
 
 /// Merges a provider block without dropping anything the user already had there.
-fn merge_provider(node: &mut Value, id: &str, display_name: &str, base_url: &str, api_key: &str, models: Value) {
+fn merge_provider(
+    node: &mut Value,
+    id: &str,
+    display_name: &str,
+    base_url: &str,
+    api_key: &str,
+    models: Value,
+) {
     if !node["provider"][id].is_object() {
         node["provider"][id] = json!({});
     }
@@ -288,7 +305,14 @@ fn apply_provider(node: &mut Value, base_url: &str, api_key: &str, model: &str) 
         node["$schema"] = json!("https://opencode.ai/config.json");
     }
     cleanup_legacy_providers(node);
-    merge_provider(node, POOL_PROVIDER_ID, "Token Hub", base_url, api_key, default_models());
+    merge_provider(
+        node,
+        POOL_PROVIDER_ID,
+        "Token Hub",
+        base_url,
+        api_key,
+        default_models(),
+    );
     if let Some(root) = pool_root(base_url) {
         merge_provider(
             node,
@@ -299,15 +323,28 @@ fn apply_provider(node: &mut Value, base_url: &str, api_key: &str, model: &str) 
             nvidia_models(),
         );
     }
-    let model = if model.is_empty() { "tokenharbor/deepseek-v4.1-flash:free" } else { model };
+    let model = if model.is_empty() {
+        "tokenharbor/deepseek-v4.1-flash:free"
+    } else {
+        model
+    };
     node["model"] = json!(migrate_model_ref(model));
-    if let Some(small) = node.get("small_model").and_then(|value| value.as_str()).map(str::to_string) {
+    if let Some(small) = node
+        .get("small_model")
+        .and_then(|value| value.as_str())
+        .map(str::to_string)
+    {
         node["small_model"] = json!(migrate_model_ref(&small));
     }
 }
 
 /// Writes the pool providers into `opencode.json`, migrating the old ids along the way.
-pub fn set_provider(dir: &Path, base_url: &str, api_key: &str, model: &str) -> Result<PathBuf, String> {
+pub fn set_provider(
+    dir: &Path,
+    base_url: &str,
+    api_key: &str,
+    model: &str,
+) -> Result<PathBuf, String> {
     let path = config_path().ok_or("Не найден профиль пользователя")?;
     let mut node = read_node(&path);
     backup(&path, dir);
@@ -317,7 +354,10 @@ pub fn set_provider(dir: &Path, base_url: &str, api_key: &str, model: &str) -> R
 }
 
 fn is_memory_guide(value: &str) -> bool {
-    value.replace('/', "\\").to_lowercase().ends_with("\\tokenhub\\memory-guide.md")
+    value
+        .replace('/', "\\")
+        .to_lowercase()
+        .ends_with("\\tokenhub\\memory-guide.md")
 }
 
 /// Keeps other instruction files, but drops stale TokenHub guides left by older homes/tests
@@ -329,7 +369,8 @@ fn sanitize_instructions(node: &mut Value, current: &str) {
         for item in items {
             let Some(text) = item.as_str() else { continue };
             let key = text.to_lowercase();
-            if seen.contains(&key) || (is_memory_guide(text) && !text.eq_ignore_ascii_case(current)) {
+            if seen.contains(&key) || (is_memory_guide(text) && !text.eq_ignore_ascii_case(current))
+            {
                 continue;
             }
             seen.push(key);
@@ -412,7 +453,12 @@ pub fn start() -> Result<(), String> {
 }
 
 pub fn restart() -> Result<(), String> {
-    for image in ["opencode-desktop.exe", "OpenCode.exe", "opencode-cli.exe", "opencode-pty.exe"] {
+    for image in [
+        "opencode-desktop.exe",
+        "OpenCode.exe",
+        "opencode-cli.exe",
+        "opencode-pty.exe",
+    ] {
         let _ = output_hidden("taskkill", &["/IM", image, "/T", "/F"]);
     }
     std::thread::sleep(std::time::Duration::from_millis(1500));
@@ -423,7 +469,11 @@ pub fn open_path(path: &Path) -> Result<(), String> {
     if !path.exists() {
         return Err(format!("Не найдено: {}", path.display()));
     }
-    hidden(Command::new("explorer")).arg(path).spawn().map(|_| ()).map_err(|e| e.to_string())
+    hidden(Command::new("explorer"))
+        .arg(path)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
 pub fn reveal(path: &Path) -> Result<(), String> {
@@ -445,13 +495,19 @@ pub fn open_url(url: &str) -> Result<(), String> {
     if !(trimmed.starts_with("https://") || trimmed.starts_with("http://")) {
         return Err("Ссылка должна начинаться с https://".into());
     }
-    hidden(Command::new("cmd")).args(["/C", "start", "", trimmed]).spawn().map(|_| ()).map_err(|e| e.to_string())
+    hidden(Command::new("cmd"))
+        .args(["/C", "start", "", trimmed])
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
 pub fn open_terminal(dir: &Path) -> Result<(), String> {
     std::fs::create_dir_all(dir).ok();
     // The terminal must be visible, so this one is spawned normally on purpose.
-    let wt = Command::new("wt.exe").args(["-d", &dir.to_string_lossy()]).spawn();
+    let wt = Command::new("wt.exe")
+        .args(["-d", &dir.to_string_lossy()])
+        .spawn();
     match wt {
         Ok(_) => Ok(()),
         Err(_) => Command::new("powershell.exe")
@@ -493,7 +549,10 @@ mod tests {
         assert!(node["provider"]["nvidia"].is_null());
         assert_eq!(node["provider"]["refuseless"]["name"], "Refuseless");
         assert_eq!(node["provider"][POOL_PROVIDER_ID]["name"], "Token Hub");
-        assert_eq!(node["provider"][POOL_NVIDIA_PROVIDER_ID]["name"], "Token Hub · NVIDIA");
+        assert_eq!(
+            node["provider"][POOL_NVIDIA_PROVIDER_ID]["name"],
+            "Token Hub · NVIDIA"
+        );
         assert_eq!(node["model"], "tokenhub/deepseek-v4.1-flash:free");
         let disabled = node["disabled_providers"].as_array().unwrap();
         assert!(disabled.iter().any(|id| id == "tokenharbor"));

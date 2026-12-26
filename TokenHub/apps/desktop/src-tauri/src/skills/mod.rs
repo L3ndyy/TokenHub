@@ -22,7 +22,12 @@ pub struct SkillEntry {
 }
 
 pub fn install_root() -> Option<PathBuf> {
-    Some(dirs::home_dir()?.join(".config").join("opencode").join("skills"))
+    Some(
+        dirs::home_dir()?
+            .join(".config")
+            .join("opencode")
+            .join("skills"),
+    )
 }
 
 pub fn read_roots() -> Vec<PathBuf> {
@@ -84,7 +89,9 @@ fn front_matter(path: &PathBuf) -> Option<(String, String)> {
 pub fn scan() -> Vec<SkillEntry> {
     let mut found: Vec<SkillEntry> = Vec::new();
     for root in read_roots() {
-        let Ok(entries) = std::fs::read_dir(&root) else { continue };
+        let Ok(entries) = std::fs::read_dir(&root) else {
+            continue;
+        };
         for entry in entries.flatten() {
             let path = entry.path();
             if !path.is_dir() {
@@ -94,7 +101,10 @@ pub fn scan() -> Vec<SkillEntry> {
             if !skill_file.exists() {
                 continue;
             }
-            let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            let name = path
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_default();
             let (title, description) = front_matter(&skill_file).unwrap_or_default();
             if found.iter().any(|s| s.id == name) {
                 continue;
@@ -111,7 +121,7 @@ pub fn scan() -> Vec<SkillEntry> {
             });
         }
     }
-    found.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    found.sort_by_key(|a| a.name.to_lowercase());
     found
 }
 
@@ -131,7 +141,11 @@ pub fn scan_cached(app: &crate::App) -> Vec<SkillEntry> {
 }
 
 /// Catalogue = installed skills + panel offers, with favourites applied.
-pub fn catalogue(settings: &AppSettings, panel: &[crate::panel::PanelSkill], installed: Vec<SkillEntry>) -> Vec<SkillEntry> {
+pub fn catalogue(
+    settings: &AppSettings,
+    panel: &[crate::panel::PanelSkill],
+    installed: Vec<SkillEntry>,
+) -> Vec<SkillEntry> {
     let mut list = installed;
     for favourite in &settings.favorite_skills {
         if let Some(entry) = list.iter_mut().find(|s| &s.id == favourite) {
@@ -198,7 +212,10 @@ pub fn import_folder(source: &PathBuf) -> Result<usize, String> {
     if !skill_file.exists() {
         return Err("В папке нет SKILL.md.".into());
     }
-    let name = source.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let name = source
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_default();
     let target = root.join(&name);
     std::fs::create_dir_all(&target).map_err(|e| e.to_string())?;
     let mut copied = 0usize;
@@ -216,7 +233,9 @@ pub fn import_folder(source: &PathBuf) -> Result<usize, String> {
 
 fn walk(root: &PathBuf) -> Vec<PathBuf> {
     let mut files = Vec::new();
-    let Ok(entries) = std::fs::read_dir(root) else { return files };
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return files;
+    };
     for entry in entries.flatten() {
         let path = entry.path();
         if path.is_dir() {
@@ -234,23 +253,32 @@ pub fn ensure_bundled() -> Result<usize, String> {
     let root = install_root().ok_or("Не найден профиль пользователя")?;
     std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
     let marker = root.join(BUNDLE_MARKER);
-    if std::fs::read_to_string(&marker).map(|v| v.trim() == BUNDLE_VERSION).unwrap_or(false) {
+    if std::fs::read_to_string(&marker)
+        .map(|v| v.trim() == BUNDLE_VERSION)
+        .unwrap_or(false)
+    {
         return Ok(0);
     }
     let bytes: &[u8] = include_bytes!("../../resources/skills.zip");
-    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| e.to_string())?;
+    let mut archive =
+        zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| e.to_string())?;
     let mut written = 0usize;
     let mut skills: std::collections::HashSet<String> = std::collections::HashSet::new();
     for index in 0..archive.len() {
         let mut file = archive.by_index(index).map_err(|e| e.to_string())?;
         let name = file.name().replace('\\', "/");
-        let Some(rest) = name.strip_prefix("skills/") else { continue };
+        let Some(rest) = name.strip_prefix("skills/") else {
+            continue;
+        };
         if rest.is_empty() || rest.ends_with('/') {
             continue;
         }
         let relative = std::path::Path::new(rest);
         // Zip-slip guard: only plain relative components are allowed.
-        if !relative.components().all(|part| matches!(part, std::path::Component::Normal(_))) {
+        if !relative
+            .components()
+            .all(|part| matches!(part, std::path::Component::Normal(_)))
+        {
             continue;
         }
         let target = root.join(relative);

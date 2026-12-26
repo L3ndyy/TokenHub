@@ -11,8 +11,9 @@ import { BootScreen } from '@/components/boot-screen';
 import { Onboarding } from '@/components/onboarding';
 import { Skeleton } from '@/components/ui/skeleton';
 import { applyAccent, isTauri } from '@/lib/api';
-import { useAppInfo, usePanel, useSettings } from '@/lib/hooks';
+import { refreshAll, refreshProxyStatus, useAppInfo, usePanel, useSettings } from '@/lib/hooks';
 import { WhatsNew } from '@/components/whats-new';
+import { ErrorBoundary } from '@/components/error-boundary';
 import { markWhatsNewSeen, whatsNewDecision, type WhatsNewRelease } from '@/lib/whats-new';
 
 interface ViewProps {
@@ -150,11 +151,37 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    const order: ViewId[] = [
+      'home',
+      'profile',
+      'keys',
+      'skills',
+      'memory',
+      'network',
+      'launch',
+      'settings',
+    ];
     const onKey = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'r') {
+      const mod = event.ctrlKey || event.metaKey;
+      if (mod && event.key.toLowerCase() === 'r') {
         event.preventDefault();
         if (lockedRef.current) return;
         window.location.reload();
+        return;
+      }
+      if (event.key === 'F5' && !mod && !event.altKey) {
+        event.preventDefault();
+        if (lockedRef.current) return;
+        refreshAll();
+        void refreshProxyStatus();
+        return;
+      }
+      // Ctrl+1…8 jumps between sections without opening the sidebar.
+      if (mod && !event.altKey && /^[1-8]$/.test(event.key)) {
+        event.preventDefault();
+        if (lockedRef.current) return;
+        const target = order[Number(event.key) - 1];
+        if (target) setCurrentView(target);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -213,14 +240,16 @@ export function App() {
           sidebarHidden={sidebarHidden}
         >
           <div key={currentView} className="animate-fade-in">
-            <Suspense fallback={<ViewLoading />}>
-              <ViewComponent
-                onNavigate={(id: string) => setCurrentView(id as ViewId)}
-                sidebarHidden={sidebarHidden}
-                onSidebarHiddenChange={changeSidebarHidden}
-                onOpenTour={() => setTourOpen(true)}
-              />
-            </Suspense>
+            <ErrorBoundary onNavigate={(id) => setCurrentView(id as ViewId)}>
+              <Suspense fallback={<ViewLoading />}>
+                <ViewComponent
+                  onNavigate={(id: string) => setCurrentView(id as ViewId)}
+                  sidebarHidden={sidebarHidden}
+                  onSidebarHiddenChange={changeSidebarHidden}
+                  onOpenTour={() => setTourOpen(true)}
+                />
+              </Suspense>
+            </ErrorBoundary>
           </div>
         </AppLayout>
         {whatsNew && (

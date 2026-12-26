@@ -61,7 +61,13 @@ fn write(dir: &std::path::Path, notes: &[MemoryNote]) -> Result<(), String> {
 }
 
 /// Adds a note; an identical text in the same scope just refreshes its timestamp.
-pub fn add(dir: &std::path::Path, text: &str, kind: &str, scope: &str, tags: &[String]) -> Result<MemoryNote, String> {
+pub fn add(
+    dir: &std::path::Path,
+    text: &str,
+    kind: &str,
+    scope: &str,
+    tags: &[String],
+) -> Result<MemoryNote, String> {
     let text = text.trim();
     if text.is_empty() {
         return Err("Пустая заметка.".into());
@@ -84,7 +90,10 @@ pub fn add(dir: &std::path::Path, text: &str, kind: &str, scope: &str, tags: &[S
     };
     let mut notes = load(dir);
     let stamp = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
-    if let Some(existing) = notes.iter_mut().find(|n| n.text == body && n.scope == scope) {
+    if let Some(existing) = notes
+        .iter_mut()
+        .find(|n| n.text == body && n.scope == scope)
+    {
         existing.at = stamp.clone();
         let updated = existing.clone();
         write(dir, &notes)?;
@@ -124,7 +133,13 @@ fn words(query: &str) -> Vec<String> {
 }
 
 /// Search: every query word must appear; recent notes rank higher.
-pub fn search(dir: &std::path::Path, query: &str, scope: &str, limit: usize, kind: &str) -> Vec<MemoryNote> {
+pub fn search(
+    dir: &std::path::Path,
+    query: &str,
+    scope: &str,
+    limit: usize,
+    kind: &str,
+) -> Vec<MemoryNote> {
     let notes = load(dir);
     let query_words = words(query);
     let filter_scope = scope.trim().to_string();
@@ -134,7 +149,8 @@ pub fn search(dir: &std::path::Path, query: &str, scope: &str, limit: usize, kin
         .filter(|note| filter_scope.is_empty() || note.scope == filter_scope)
         .filter(|note| filter_kind.is_empty() || note.kind == filter_kind)
         .filter_map(|note| {
-            let haystack = format!("{} {} {}", note.text, note.tags.join(" "), note.kind).to_lowercase();
+            let haystack =
+                format!("{} {} {}", note.text, note.tags.join(" "), note.kind).to_lowercase();
             let mut score = 0i64;
             for word in &query_words {
                 let hits = haystack.matches(word.as_str()).count() as i64;
@@ -152,7 +168,11 @@ pub fn search(dir: &std::path::Path, query: &str, scope: &str, limit: usize, kin
         })
         .collect();
     scored.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.at.cmp(&a.1.at)));
-    scored.into_iter().take(limit.clamp(1, 50)).map(|(_, note)| note).collect()
+    scored
+        .into_iter()
+        .take(limit.clamp(1, 50))
+        .map(|(_, note)| note)
+        .collect()
 }
 
 #[derive(Serialize)]
@@ -186,8 +206,13 @@ pub fn stats(dir: &std::path::Path) -> MemoryStats {
     MemoryStats {
         total: notes.len(),
         projects,
-        today: notes.iter().filter(|note| note.at.starts_with(&today)).count(),
-        size_kb: std::fs::metadata(file_path(dir)).map(|m| m.len() / 1024).unwrap_or(0),
+        today: notes
+            .iter()
+            .filter(|note| note.at.starts_with(&today))
+            .count(),
+        size_kb: std::fs::metadata(file_path(dir))
+            .map(|m| m.len() / 1024)
+            .unwrap_or(0),
         tags,
     }
 }

@@ -539,10 +539,18 @@ a:hover { text-decoration: underline; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .skeleton, .boot-mark, .boot-bar {
+  .skeleton, .boot-mark, .boot-bar,
+  .cloud-halo, .cloud-pulse, .cloud-busy-ring,
+  .cloud-mark-idle, .cloud-mark-busy, .cloud-mark-on, .cloud-mark-error {
     animation: none;
   }
   .skeleton {
     background: var(--bg-subtle);
+  }
+  .cloud-halo.is-on {
+    opacity: 1;
+  }
+  .home-backdrop-video {
+    display: none;
   }
 }

@@ -6,29 +6,6 @@ import { clsx } from 'clsx';
 import { Sidebar } from './sidebar';
 import { Header } from './header';
 import { HomeBackdrop } from '@/components/home-backdrop';
-import { cn } from '@/lib/utils';
-import { NavItem } from '@/types';
-import {
-  Home,
-  Settings,
-  Database,
-  Key,
-  Brain,
-  Wifi,
-  Zap,
-  UserRound,
-} from 'lucide-react';
-
-const ALL_NAV_ITEMS: NavItem[] = [
-  { id: 'home', label: 'Главная', icon: Home },
-  { id: 'skills', label: 'Скиллы', icon: Brain, badge: 3, badgeLabel: 'новых' },
-  { id: 'profile', label: 'Профиль', icon: UserRound },
-  { id: 'settings', label: 'Настройки', icon: Settings },
-  { id: 'network', label: 'Подключение', icon: Wifi },
-  { id: 'keys', label: 'Резервные ключи', icon: Key, badge: 2, badgeLabel: 'с ошибкой' },
-  { id: 'memory', label: 'Память ассистента', icon: Database },
-  { id: 'launch', label: 'Запуск OpenCode', icon: Zap },
-];
 
 const VIEW_TITLES: Record<string, { title: string; subtitle?: string }> = {
   home: { title: 'Главная' },
