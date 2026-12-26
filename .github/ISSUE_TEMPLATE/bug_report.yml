@@ -1,0 +1,49 @@
+name: Ошибка
+description: Что-то работает не так, как ожидалось
+title: "[Баг] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Спасибо, что сообщаете об ошибке! Не прикладывайте ключи доступа, токены и содержимое `.env`.
+  - type: textarea
+    id: what
+    attributes:
+      label: Что произошло
+      description: Опишите проблему и что вы ожидали увидеть.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Как повторить
+      placeholder: |
+        1. Открыть раздел …
+        2. Нажать …
+        3. Увидеть …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Версия TokenHub
+      description: Видна внизу боковой панели или в разделе «Профиль».
+      placeholder: "1.15.29"
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Версия Windows
+      placeholder: "Windows 11 24H2 x64"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Логи или скриншоты
+      description: Фрагмент `%APPDATA%\TokenHub\logs\tokenhub.log` без ключей и секретов.
+      render: text
+    validations:
+      required: false

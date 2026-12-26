@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Поддержка в Telegram
+    url: https://t.me/T0kenHubsup_bot
+    about: Вопросы по ключу, оплате и работе приложения
+  - name: Telegram-бот
+    url: https://t.me/T0kenHub_bot
+    about: Получить ключ доступа, продлить подписку, открыть личный кабинет
