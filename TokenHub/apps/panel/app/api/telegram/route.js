@@ -467,7 +467,7 @@ function orderScene(payment, label, manualLink = "") {
     return {
       text:
         head +
-        `<b>Оплата временно недоступна</b>\n` +
+        `<b>Оплата пока недоступна</b>\n` +
         `Платёжная система ещё не подключена. Попробуйте позже или напишите в поддержку.\n\n` +
         waitBlock +
         `Есть промокод? Отправьте <code>/promo КОД</code>.`,
@@ -1052,7 +1052,9 @@ async function clientPlans(chatId, messageId) {
     const suffix = discount > 0 ? ` · −${discount}%` : "";
     return [
       {
-        text: `${p.days} дн. — ${p.price} ₽ · ${planPerMonth(p)} ₽/мес${suffix}`,
+        text: plategaConfigured()
+          ? `${p.days} дн. — ${p.price} ₽ · ${planPerMonth(p)} ₽/мес${suffix}`
+          : `💳 Оплатить ${p.days} дн. — ${p.price} ₽${suffix}`,
         callback_data: `c:buy:${p.days}`,
       },
     ];
@@ -1062,7 +1064,9 @@ async function clientPlans(chatId, messageId) {
     chatId,
     messageId,
     `<b>Тарифы</b>\n\n<blockquote>${planLines}</blockquote>\n\n` +
-      `Выберите срок — заказ создастся сразу.\n` +
+      (plategaConfigured()
+        ? `Выберите срок — заказ создастся сразу.\n`
+        : `Выберите тариф — при нажатии на кнопку оплаты появится сообщение о недоступности оплаты.\n`) +
       `<blockquote>⏱ Ключ активируется в течение часа — чаще всего это занимает до 15 минут.</blockquote>`,
     buttons,
   );
@@ -1105,8 +1109,8 @@ async function clientHelp(chatId, messageId) {
       "<blockquote><b>Как подключить?</b>\n" +
       "Скопируйте ключ <code>thub_…</code> из этого чата и вставьте в TokenHub на экране активации.</blockquote>\n" +
       "<blockquote><b>Как продлить?</b>\n" +
-      "«Мой доступ» → «Продлить» → выберите способ оплаты (СБП или криптовалюта). Доступ " +
-      "активируется автоматически. При оплате по ссылке вручную нажмите «Я оплатил».</blockquote>\n" +
+      "«Мой доступ» → «Продлить» → выберите тариф и способ оплаты (СБП или криптовалюта). " +
+      "Доступ активируется автоматически.</blockquote>\n" +
       "<blockquote><b>Когда придёт ключ?</b>\n" +
       "Ключ активируется в течение часа — чаще всего это занимает до 15 минут. Он придёт в этот чат.</blockquote>\n" +
       "<blockquote><b>Ключ не подходит?</b>\n" +
@@ -1361,7 +1365,7 @@ async function clientBuy(chatId, from, daysWanted, messageId = null) {
     return answer(
       chatId,
       messageId,
-      `<b>Оплата временно недоступна</b>\n\n` +
+      `<b>Оплата пока недоступна</b>\n\n` +
         `<blockquote>📦 Доступ: <b>${days} дней</b>\n` +
         `💳 Стоимость: <b>${amount} ₽</b></blockquote>\n\n` +
         `Платёжная система ещё не подключена. Попробуйте позже или напишите в поддержку — сообщим, когда оплата станет доступна.`,
@@ -1761,7 +1765,17 @@ async function handleClientCallback(callback) {
   const chatId = callback.message?.chat?.id;
   const messageId = callback.message?.message_id;
   const data = String(callback.data ?? "");
-  await telegram("answerCallbackQuery", { callback_query_id: callback.id });
+  const payBlocked =
+    !plategaConfigured() && (data === "c:buy" || data.startsWith("c:buy:"));
+  if (payBlocked) {
+    await telegram("answerCallbackQuery", {
+      callback_query_id: callback.id,
+      text: "Оплата пока недоступна: платёжная система ещё не подключена. Попробуйте позже или напишите в поддержку.",
+      show_alert: true,
+    });
+  } else {
+    await telegram("answerCallbackQuery", { callback_query_id: callback.id });
+  }
   if (!chatId) {
     return;
   }
