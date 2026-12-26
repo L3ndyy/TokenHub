@@ -1,5 +1,5 @@
 import {
-  LEGAL_CODEWORD,
+  LEGAL_TEST_CODEWORD,
   legalConfig,
   legalOperator,
   operatorLine,
@@ -126,8 +126,8 @@ export default async function OfferPage() {
           ) : null}
           .
         </p>
-        <p>Кодовое слово сервиса для согласования в платёжной системе: {LEGAL_CODEWORD}.</p>
-        <p>Редакция от 25 декабря 2026 г.</p>
+        <p>Кодовое слово сервиса для согласования в платёжной системе: {LEGAL_TEST_CODEWORD}.</p>
+        <p>Редакция от 26 декабря 2026 г.</p>
       </section>
     </>
   );

@@ -1,6 +1,7 @@
 import { hashAccessKey, newAccessKey, query, transaction } from "../../../lib/db";
 import { decryptSecret, encryptSecret, keyHint } from "../../../lib/secrets";
 import { esc, money, dateText, dayCount } from "../../../lib/messages";
+import { LEGAL_TEST_CODEWORD } from "../../../lib/legal";
 import { parsePlans, planForDays, planPerMonth, planDiscount } from "../../../lib/plans";
 import {
   MAX_PAYMENT_RUB,
@@ -1133,13 +1134,16 @@ async function clientHelp(chatId, messageId) {
 
 /** Both legal documents in one compact place reachable from "Помощь". */
 async function clientDocs(chatId, messageId) {
+  const supportRows = await supportBotRows();
   return answer(
     chatId,
     messageId,
-    "<b>Документы</b>\n\nПолитика конфиденциальности и пользовательское соглашение — по кнопкам ниже.",
+    "<b>Документы</b>\n\nПолитика конфиденциальности и пользовательское соглашение — по кнопкам ниже.\n" +
+      `Кодовое слово сервиса для согласования оплаты: <code>${LEGAL_TEST_CODEWORD}</code>.`,
     [
       [{ text: "🔒 Политика конфиденциальности", url: PRIVACY_URL }],
       [{ text: "📄 Пользовательское соглашение", url: OFFER_URL }],
+      ...supportRows,
       [{ text: "« Назад", callback_data: "c:help" }],
     ],
   );

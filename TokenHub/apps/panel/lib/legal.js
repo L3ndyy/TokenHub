@@ -1,9 +1,8 @@
 import { query } from "./db";
 import { parsePlans } from "./plans";
 
-// Документы для согласования платёжного сервиса. Кодовые слова нужны на время
-// согласования; после регистрации кассы строки можно убрать.
-export const LEGAL_CODEWORD = "плаtega";
+// Документы для согласования платёжного сервиса. Кодовое слово нужно на время
+// согласования; после регистрации кассы строку можно убрать.
 export const LEGAL_TEST_CODEWORD = "Platega test";
 
 export function legalOperator() {
