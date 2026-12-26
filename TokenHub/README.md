@@ -5,44 +5,51 @@
 <h1 align="center">TokenHub</h1>
 
 <p align="center">
-  <b>Доступ к моделям OpenCode через один ключ</b><br>
-  Настольное приложение для Windows, которое берёт на себя подключение и настройку OpenCode.
+  <b>Доступ к моделям ИИ в OpenCode через один ключ</b><br>
+  Настольное приложение для Windows, которое настраивает OpenCode и держит
+  подключение к моделям в одном месте.
 </p>
 
 <p align="center">
   <a href="https://github.com/L3ndyy/TokenHub/releases/latest">
     <img src="https://img.shields.io/github/v/release/L3ndyy/TokenHub?style=flat-square&label=release" alt="Последний релиз">
   </a>
-  <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D4?style=flat-square" alt="Windows 10/11 x64">
+  <a href="https://github.com/L3ndyy/TokenHub/actions/workflows/ci.yml">
+    <img src="https://github.com/L3ndyy/TokenHub/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI">
+  </a>
   <a href="LICENSE">
     <img src="https://img.shields.io/github/license/L3ndyy/TokenHub?style=flat-square" alt="Лицензия MIT">
   </a>
+  <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D4?style=flat-square" alt="Windows 10/11 x64">
 </p>
 
 <p align="center">
   <a href="https://panel.postroenie.online">Сайт</a> ·
   <a href="https://t.me/T0kenHub_bot">Telegram-бот</a> ·
-  <a href="https://t.me/T0kenHubsup_bot">Поддержка</a>
+  <a href="https://t.me/T0kenHubsup_bot">Поддержка</a> ·
+  <a href="https://relay.postroenie.online/status">Статус сервиса</a>
 </p>
 
 ---
 
-## О приложении
+## О проекте
 
-**TokenHub** — настольное приложение для Windows 10/11, которое подключает
-[OpenCode](https://opencode.ai/desktop) к моделям через один ключ доступа. Оно
-следит за доступностью подключения, само настраивает OpenCode и помогает
-работать с ассистентом в одном окне — без ручной правки конфигов.
+**TokenHub** подключает [OpenCode](https://opencode.ai/desktop) к моделям ИИ через один
+ключ доступа. Приложение само настраивает OpenCode, следит за доступностью подключения,
+переключает ключи при лимитах и сбоях и показывает статистику использования — без ручной
+правки конфигурации.
 
 ## Возможности
 
 - **Один ключ доступа** — получите ключ в Telegram-боте после оплаты и вставьте его в TokenHub.
 - **Автоматическая настройка OpenCode** — приложение находит OpenCode, сохраняет резервную копию конфигурации и подключает его к моделям.
-- **Резервные ключи** — можно добавить несколько ключей: при лимите или сбое TokenHub сам переключится на следующий, не прерывая диалог.
-- **Статистика** — расход токенов и динамика использования в разделе «Профиль».
+- **Пул ключей с автопереключением** — при лимите или сбое TokenHub сам переключается на следующий ключ, не прерывая диалог.
+- **Честная проверка ключей и лимитов** — минимальный запрос к модели показывает, работает ключ, исчерпан лимит или ключ недействителен.
+- **Статистика и экономия** — расход токенов, динамика за неделю и ориентировочная экономия в профиле.
 - **Скиллы** — готовые наборы инструкций для OpenCode: поиск, избранное, установка в один клик и свои папки или архивы.
 - **Память ассистента** — локальные заметки о проекте, чтобы ассистент не читал одно и то же заново.
 - **Автообновление** — приложение само сообщает о новой версии и устанавливает её.
+- **Тёмная и светлая темы** — графитовая дизайн-система, один акцент и компактный режим.
 
 ## Установка
 
@@ -57,7 +64,7 @@
 
 Обновляться можно поверх старой версии: ключи, настройки и память сохранятся.
 
-## Первый запуск
+### Первый запуск
 
 1. Получите **ключ доступа** в [Telegram-боте](https://t.me/T0kenHub_bot) — после оплаты он придёт в чат.
 2. Вставьте ключ на экране активации TokenHub.
@@ -92,26 +99,6 @@
 | Состояние сервиса | [relay.postroenie.online/status](https://relay.postroenie.online/status) |
 | Политика конфиденциальности | [panel.postroenie.online/legal/privacy](https://panel.postroenie.online/legal/privacy) |
 | Пользовательское соглашение | [panel.postroenie.online/legal/offer](https://panel.postroenie.online/legal/offer) |
-
-## Структура проекта
-
-Вся кодовая база TokenHub собрана в папке `TokenHub/` в корне репозитория.
-
-| Папка | Что внутри |
-| --- | --- |
-| `apps/desktop/` | Настольное приложение для Windows: Tauri 2 + Rust + React + TypeScript |
-| `apps/panel/` | Сайт, личный кабинет, админка и Telegram-бот: Next.js на Cloudflare Workers |
-| `services/relay/` | Релей для запросов OpenCode к Token Harbor: Vercel / Cloudflare Worker |
-| `legacy/` | Старые WPF-компоненты (`TokenHub.PoolService`, `TokenHub.Tests`), установщик и старый однофайловый билд |
-| `docs/` | Заметки по развитию, дизайну, оферте и приватности |
-
-Документация для разработки и ИИ-агентов:
-
-- [`AGENTS.md`](AGENTS.md) — правила работы с репозиторием, команды сборки и деплоя, ограничения.
-- [`ARCHITECTURE.md`](ARCHITECTURE.md) — как связаны приложение, локальный прокси, релей и панель.
-- [`DESIGN.md`](DESIGN.md) — дизайн-система приложения, сайта и админки.
-
-Служебные файлы остаются в корне репозитория: `.github/workflows/release.yml` (GitHub запускает workflows только оттуда, пути внутри указывают на `TokenHub/apps/desktop`) и `.gitignore` (allowlist для этой папки с несколькими проектами).
 
 ## Лицензия
 

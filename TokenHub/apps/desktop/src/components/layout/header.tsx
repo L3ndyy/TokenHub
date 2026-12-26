@@ -55,7 +55,7 @@ async function winAction(action: WinAction) {
   }
 }
 
-/** One letter for the avatar circle — «Домашний ПК» → «Н». */
+/** One letter for the avatar circle — «Домашний ПК» → «Д». */
 function oneLetter(label: string): string {
   const parts = (label || '').trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return 'Т';

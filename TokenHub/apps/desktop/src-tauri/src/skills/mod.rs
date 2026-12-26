@@ -266,7 +266,7 @@ pub fn ensure_bundled() -> Result<usize, String> {
     let mut skills: std::collections::HashSet<String> = std::collections::HashSet::new();
     for index in 0..archive.len() {
         let mut file = archive.by_index(index).map_err(|e| e.to_string())?;
-        let name = file.name().replace('\\', "/");
+        let name = file.name().map_err(|e| e.to_string())?.replace('\\', "/");
         let Some(rest) = name.strip_prefix("skills/") else {
             continue;
         };

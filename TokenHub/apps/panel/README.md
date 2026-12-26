@@ -29,5 +29,4 @@ npm run deploy                     # деплой Worker tokenhub-panel
 - `db/*.sql` — миграции (применяются вручную).
 - `app/globals.css` — токены темы (тёмная и светлая); `app/app/app.css` — токены Mini App.
 
-Секреты и доступы хранятся в Worker Secrets и `.env.local` (не коммитится). Подробности
-деплоя и проверки — в [`../../docs/panel-on-cloudflare.md`](../../docs/panel-on-cloudflare.md).
+Секреты и доступы хранятся в Worker Secrets и `.env.local` (не коммитится).
