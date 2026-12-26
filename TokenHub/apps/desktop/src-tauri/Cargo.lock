@@ -4069,7 +4069,7 @@ version = "1.15.30"
 dependencies = [
  "anyhow",
  "axum",
- "base64 0.21.7",
+ "base64 0.23.1",
  "bytes",
  "chrono",
  "dirs 5.0.1",
