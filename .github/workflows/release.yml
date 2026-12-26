@@ -8,7 +8,7 @@ on:
     branches:
       - main
     paths:
-      - 'tokenhub-react/**'
+      - 'TokenHub/apps/desktop/**'
   workflow_dispatch:
 
 permissions:
@@ -43,7 +43,7 @@ jobs:
           }
           if (-not $latest) { $latest = [version]'0.0.0' }
 
-          $confPath = 'tokenhub-react/src-tauri/tauri.conf.json'
+          $confPath = 'TokenHub/apps/desktop/src-tauri/tauri.conf.json'
           $confText = [IO.File]::ReadAllText((Resolve-Path $confPath))
           $match = [regex]::Match($confText, '"version"\s*:\s*"(\d+)\.(\d+)\.(\d+)"')
           if (-not $match.Success) { throw "Cannot read version from $confPath" }
@@ -73,11 +73,11 @@ jobs:
             [IO.File]::WriteAllText($full, $updated, [Text.UTF8Encoding]::new($false))
           }
 
-          Set-Version 'tokenhub-react/package.json' '("version"\s*:\s*")[^"]+(")' 1
-          Set-Version 'tokenhub-react/package-lock.json' '("version"\s*:\s*")[^"]+(")' 2
-          Set-Version 'tokenhub-react/src-tauri/Cargo.toml' '(?m)^(version\s*=\s*")[^"]+(")' 1
-          Set-Version 'tokenhub-react/src-tauri/Cargo.lock' '(?s)(name = "tokenhub"\r?\nversion = ")[^"]+(")' 1
-          Set-Version 'tokenhub-react/src-tauri/tauri.conf.json' '(?m)^(\s*"version"\s*:\s*")[^"]+(")' 1
+          Set-Version 'TokenHub/apps/desktop/package.json' '("version"\s*:\s*")[^"]+(")' 1
+          Set-Version 'TokenHub/apps/desktop/package-lock.json' '("version"\s*:\s*")[^"]+(")' 2
+          Set-Version 'TokenHub/apps/desktop/src-tauri/Cargo.toml' '(?m)^(version\s*=\s*")[^"]+(")' 1
+          Set-Version 'TokenHub/apps/desktop/src-tauri/Cargo.lock' '(?s)(name = "tokenhub"\r?\nversion = ")[^"]+(")' 1
+          Set-Version 'TokenHub/apps/desktop/src-tauri/tauri.conf.json' '(?m)^(\s*"version"\s*:\s*")[^"]+(")' 1
 
           "version=$version" >> $env:GITHUB_OUTPUT
           "tag=$tag" >> $env:GITHUB_OUTPUT
@@ -86,35 +86,35 @@ jobs:
         with:
           node-version: 20
           cache: npm
-          cache-dependency-path: tokenhub-react/package-lock.json
+          cache-dependency-path: TokenHub/apps/desktop/package-lock.json
 
       # Pin the toolchain: `stable` changes every 6 weeks and invalidates the whole Rust cache.
       - uses: dtolnay/rust-toolchain@1.101.0
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: tokenhub-react/src-tauri -> target
+          workspaces: TokenHub/apps/desktop/src-tauri -> target
 
       - name: Cache node_modules
         id: node-modules
         uses: actions/cache@v4
         with:
-          path: tokenhub-react/node_modules
-          key: ${{ runner.os }}-node-modules-${{ hashFiles('tokenhub-react/package-lock.json') }}
+          path: TokenHub/apps/desktop/node_modules
+          key: ${{ runner.os }}-node-modules-${{ hashFiles('TokenHub/apps/desktop/package-lock.json') }}
 
       - name: Install dependencies
         if: steps.node-modules.outputs.cache-hit != 'true'
-        working-directory: tokenhub-react
+        working-directory: TokenHub/apps/desktop
         run: npm ci --no-audit --no-fund --prefer-offline
 
       - name: Run Rust tests
-        working-directory: tokenhub-react
+        working-directory: TokenHub/apps/desktop
         # Release profile so `tauri build` reuses the dependencies compiled here.
         run: cargo test --release --manifest-path src-tauri/Cargo.toml
 
       # `tauri build` runs `npm run build` itself (tsc + vite), so no separate frontend step.
       - name: Build installers
-        working-directory: tokenhub-react
+        working-directory: TokenHub/apps/desktop
         run: npm run tauri build
 
       - name: Commit version bump and tag
@@ -126,7 +126,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add tokenhub-react/package.json tokenhub-react/package-lock.json tokenhub-react/src-tauri/Cargo.toml tokenhub-react/src-tauri/Cargo.lock tokenhub-react/src-tauri/tauri.conf.json
+          git add TokenHub/apps/desktop/package.json TokenHub/apps/desktop/package-lock.json TokenHub/apps/desktop/src-tauri/Cargo.toml TokenHub/apps/desktop/src-tauri/Cargo.lock TokenHub/apps/desktop/src-tauri/tauri.conf.json
           if (git diff --cached --name-only) {
             git commit -m "Release v$env:VERSION [skip ci]"
           } else {
@@ -143,8 +143,8 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $exe = "tokenhub-react/src-tauri/target/release/bundle/nsis/TokenHub_${env:VERSION}_x64-setup.exe"
-          $msi = "tokenhub-react/src-tauri/target/release/bundle/msi/TokenHub_${env:VERSION}_x64_en-US.msi"
+          $exe = "TokenHub/apps/desktop/src-tauri/target/release/bundle/nsis/TokenHub_${env:VERSION}_x64-setup.exe"
+          $msi = "TokenHub/apps/desktop/src-tauri/target/release/bundle/msi/TokenHub_${env:VERSION}_x64_en-US.msi"
           if (-not (Test-Path $exe)) { throw "Missing installer: $exe" }
           if (-not (Test-Path $msi)) { throw "Missing installer: $msi" }
           gh release create "v$env:VERSION" $exe $msi --title "TokenHub $env:VERSION" --generate-notes

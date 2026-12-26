@@ -1,26 +1,25 @@
 # This folder holds several unrelated projects and personal documents, so the
-# repository is an allowlist: only the TokenHub projects are tracked.
+# repository is an allowlist: only TokenHub is tracked. .github must stay at the
+# repository root: GitHub Actions only reads workflows from there.
 /*
 !/.gitignore
 !/.github/
-!/README.md
-!/LICENSE
-!/installer/
 !/TokenHub/
-!/TokenHub.PoolService/
-!/TokenHub.Tests/
-!/panel/
-!/tokenharbor-proxy/
-!/tokenhub-react/
-!/docs/
 
 # Build output
 **/bin/
 **/obj/
-TokenHub/publish/
-publish-singlefile/
-installer/stage/
-installer/dist/
+TokenHub/apps/desktop/node_modules/
+TokenHub/apps/desktop/dist/
+TokenHub/apps/desktop/src-tauri/target/
+TokenHub/apps/panel/node_modules/
+TokenHub/apps/panel/.next/
+TokenHub/apps/panel/.vercel/
+**/.open-next/
+**/.wrangler/
+TokenHub/legacy/publish-singlefile/
+TokenHub/legacy/installer/stage/
+TokenHub/legacy/installer/dist/
 
 # Local secrets and editor files
 .env
@@ -29,8 +28,3 @@ installer/dist/
 .proxy-secret
 .vs/
 .vscode/
-panel/node_modules/
-panel/.next/
-panel/.vercel/
-**/.open-next/
-**/.wrangler/

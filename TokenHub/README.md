@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="tokenhub-react/logo/tokenhub-icon-256.png" alt="TokenHub" width="112">
+  <img src="apps/desktop/logo/tokenhub-icon-256.png" alt="TokenHub" width="112">
 </p>
 
 <h1 align="center">TokenHub</h1>
@@ -92,6 +92,26 @@
 | Состояние сервиса | [relay.postroenie.online/status](https://relay.postroenie.online/status) |
 | Политика конфиденциальности | [panel.postroenie.online/legal/privacy](https://panel.postroenie.online/legal/privacy) |
 | Пользовательское соглашение | [panel.postroenie.online/legal/offer](https://panel.postroenie.online/legal/offer) |
+
+## Структура проекта
+
+Вся кодовая база TokenHub собрана в папке `TokenHub/` в корне репозитория.
+
+| Папка | Что внутри |
+| --- | --- |
+| `apps/desktop/` | Настольное приложение для Windows: Tauri 2 + Rust + React + TypeScript |
+| `apps/panel/` | Сайт, личный кабинет, админка и Telegram-бот: Next.js на Cloudflare Workers |
+| `services/relay/` | Релей для запросов OpenCode к Token Harbor: Vercel / Cloudflare Worker |
+| `legacy/` | Старые WPF-компоненты (`TokenHub.PoolService`, `TokenHub.Tests`), установщик и старый однофайловый билд |
+| `docs/` | Заметки по развитию, дизайну, оферте и приватности |
+
+Документация для разработки и ИИ-агентов:
+
+- [`AGENTS.md`](AGENTS.md) — правила работы с репозиторием, команды сборки и деплоя, ограничения.
+- [`ARCHITECTURE.md`](ARCHITECTURE.md) — как связаны приложение, локальный прокси, релей и панель.
+- [`DESIGN.md`](DESIGN.md) — дизайн-система приложения, сайта и админки.
+
+Служебные файлы остаются в корне репозитория: `.github/workflows/release.yml` (GitHub запускает workflows только оттуда, пути внутри указывают на `TokenHub/apps/desktop`) и `.gitignore` (allowlist для этой папки с несколькими проектами).
 
 ## Лицензия
 
