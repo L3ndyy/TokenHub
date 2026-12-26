@@ -345,6 +345,37 @@ body:has(.tgapp) {
   margin-bottom: 2px;
 }
 
+.tg-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(5, 7, 12, 0.72);
+}
+
+.tg-modal {
+  width: min(100%, 360px);
+  padding: 20px;
+  border: 1px solid var(--tg-border);
+  border-radius: 18px;
+  background: var(--tg-card, #171b23);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+}
+
+.tg-modal h3 {
+  margin: 0 0 8px;
+  font-size: 17px;
+}
+
+.tg-modal p {
+  margin: 0 0 16px;
+  color: var(--tg-muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
 .tg-menu {
   display: flex;
   flex-direction: column;

@@ -283,9 +283,6 @@ export default function AppPage() {
           return;
         }
         if (result.mode === "redirect" && result.redirect) {
-          setNotice(
-            "Открыли страницу оплаты. После оплаты вернитесь в кабинет — статус обновится автоматически.",
-          );
           openLink(result.redirect);
           return;
         }
@@ -310,9 +307,6 @@ export default function AppPage() {
         return;
       }
       if (result.mode === "redirect" && result.redirect) {
-        setNotice(
-          "Открыли страницу оплаты. После оплаты вернитесь в кабинет — статус обновится автоматически.",
-        );
         openLink(result.redirect);
         return;
       }
@@ -370,6 +364,8 @@ export default function AppPage() {
               openSupport={openSupport}
               setTab={setTab}
               setSelectedDays={setSelectedDays}
+              buy={buy}
+              buying={buying}
               refresh={refresh}
             />
           ) : tab === "plans" ? (
@@ -386,8 +382,6 @@ export default function AppPage() {
               setMethod={setMethod}
               buy={buy}
               buying={buying}
-              buyError={buyError}
-              notice={notice}
               refresh={refresh}
             />
           ) : tab === "history" ? (
@@ -431,6 +425,40 @@ export default function AppPage() {
             </button>
           ))}
         </nav>
+
+        {(notice || buyError) && (
+          <div
+            className="tg-modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="tg-pay-modal-title"
+            onClick={() => {
+              setNotice("");
+              setBuyError("");
+            }}
+          >
+            <div className="tg-modal" onClick={(event) => event.stopPropagation()}>
+              <h3 id="tg-pay-modal-title">
+                {buyError ? "Не удалось оформить заказ" : "Оплата пока недоступна"}
+              </h3>
+              <p>
+                {buyError ||
+                  notice ||
+                  "Платёжная система ещё не подключена. Попробуйте позже или напишите в поддержку."}
+              </p>
+              <button
+                type="button"
+                className="tg-btn tg-btn-primary tg-btn-block"
+                onClick={() => {
+                  setNotice("");
+                  setBuyError("");
+                }}
+              >
+                Понятно
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </>
   );
@@ -446,6 +474,8 @@ function HomeTab({
   openSupport,
   setTab,
   setSelectedDays,
+  buy,
+  buying,
   refresh,
 }) {
   const chooseDefault = () => {
@@ -621,13 +651,14 @@ function HomeTab({
             <button
               type="button"
               className="tg-btn tg-btn-primary tg-btn-block"
+              disabled={buying}
               onClick={() =>
                 pending.platega_url
                   ? openLink(pending.platega_url)
-                  : openBot(`buy_${pending.days}`)
+                  : buy(pending.days, pending.payment_method || "sbp")
               }
             >
-              Продолжить оплату
+              {buying ? "Создаём заказ…" : "Продолжить оплату"}
             </button>
             <button type="button" className="tg-btn tg-btn-secondary" onClick={refresh}>
               Обновить
@@ -700,8 +731,6 @@ function PlansTab({
   setMethod,
   buy,
   buying,
-  buyError,
-  notice,
   refresh,
 }) {
   const basePlan = plans[0];
@@ -768,13 +797,14 @@ function PlansTab({
             <button
               type="button"
               className="tg-btn tg-btn-primary tg-btn-block"
+              disabled={buying}
               onClick={() =>
                 pending.platega_url
                   ? openLink(pending.platega_url)
-                  : openBot(`buy_${pending.days}`)
+                  : buy(pending.days, pending.payment_method || method)
               }
             >
-              Продолжить оплату
+              {buying ? "Создаём заказ…" : "Продолжить оплату"}
             </button>
             <button type="button" className="tg-btn tg-btn-secondary" onClick={refresh}>
               Обновить
@@ -827,17 +857,6 @@ function PlansTab({
               : `Купить доступ — ${activePlan.price} ₽`}
         </button>
 
-        {buyError && (
-          <div className="tg-alert danger">
-            <div>{buyError}</div>
-          </div>
-        )}
-        {notice && (
-          <div className="tg-alert" role="status">
-            <div>{notice}</div>
-          </div>
-        )}
-
         <div className="tg-activation">
           <span className="tg-activation-icon">
             <Icon name="clock" size={18} />
@@ -854,7 +873,8 @@ function PlansTab({
         <ol>
           <li>Выберите срок — сумма пересчитается автоматически.</li>
           <li>
-            Оплатите СБП или криптовалютой. Если онлайн-оплата недоступна, заказ откроется в боте.
+            Оплатите СБП или криптовалютой — доступ активируется автоматически. Если оплата
+            временно недоступна, сообщение появится прямо здесь.
           </li>
           <li>
             Ключ активируется в течение часа — чаще всего это занимает до 15 минут. Он придёт в
