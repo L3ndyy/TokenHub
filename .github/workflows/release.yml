@@ -89,7 +89,7 @@ jobs:
           cache-dependency-path: TokenHub/apps/desktop/package-lock.json
 
       # Pin the toolchain: `stable` changes every 6 weeks and invalidates the whole Rust cache.
-      - uses: dtolnay/rust-toolchain@1.101.0
+      - uses: dtolnay/rust-toolchain@1.120.0
 
       - uses: Swatinem/rust-cache@v2
         with:
