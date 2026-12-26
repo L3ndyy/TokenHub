@@ -17,7 +17,7 @@
     "next": "^15.5.29",
     "pg": "8.16.3",
     "react": "19.2.0",
-    "react-dom": "19.2.0"
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@opennextjs/cloudflare": "^1.20.20",
