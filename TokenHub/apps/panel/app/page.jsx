@@ -1,8 +1,10 @@
 // Главная для клиентов: панель управления спрятана за /admin, здесь — что это,
 // как подключить и где проверить состояние сервиса. Адрес /admin не рекламируем.
 import { query } from "../lib/db";
-import { parsePlans, planPerMonth, planDiscount } from "../lib/plans";
+import { parsePlans, planPerMonth } from "../lib/plans";
+import { plategaConfigured } from "../lib/platega";
 import CloudMark from "./components/CloudMark";
+import PlansCheckout from "./components/PlansCheckout";
 
 export const dynamic = "force-dynamic";
 
@@ -109,32 +111,15 @@ export default async function Home() {
 
       <div className="section-label">
         <h2>Тарифы</h2>
-        <span className="hint">Оплата и выдача ключа — в Telegram-боте @T0kenHub_bot</span>
+        <span className="hint">Оплата онлайн или через бота @T0kenHub_bot</span>
       </div>
-      <div className="plans">
-        {plans.map((plan, index) => {
-          const discount = planDiscount(plan, plans[0]);
-          return (
-            <a
-              key={plan.days}
-              className={index === bestIndex && plans.length > 1 ? "plan featured" : "plan"}
-              href={BOT}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <span className="plan-days">
-                {plan.days} дней
-                {index === bestIndex && plans.length > 1 && discount > 0 && (
-                  <span className="pill warn">−{discount}%</span>
-                )}
-              </span>
-              <span className="plan-price">{plan.price.toLocaleString("ru-RU")} ₽</span>
-              <span className="plan-meta">{planPerMonth(plan)} ₽ в месяц</span>
-            </a>
-          );
-        })}
-      </div>
-      <p className="hint" style={{ margin: "-22px 0 30px" }}>
+      <PlansCheckout
+        plans={plans}
+        bestIndex={bestIndex}
+        plategaEnabled={plategaConfigured()}
+        supportUrl={supportUrl}
+      />
+      <p className="hint" style={{ margin: "0 0 30px" }}>
         Максимальная сумма одного платежа — 10 000 ₽.
       </p>
 
@@ -166,7 +151,7 @@ export default async function Home() {
             <li>Продление в боте, без переустановки</li>
           </ul>
           <p className="price">
-            от {plans[0].price} ₽ <span>/ {plans[0].days} дней</span>
+            {plans[0].price.toLocaleString("ru-RU")} ₽ <span>/ {plans[0].days} дней</span>
           </p>
         </section>
 

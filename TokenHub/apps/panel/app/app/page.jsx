@@ -262,14 +262,39 @@ export default function AppPage() {
   const refresh = () => setRefreshKey((value) => value + 1);
 
   const buy = async (days, paymentMethod) => {
-    if (!data) {
-      openBot(`buy_${days}`);
-      return;
-    }
     setBuying(true);
     setBuyError("");
     setNotice("");
     try {
+      // Без подключённой Platega (и вне Telegram) — публичный checkout с заглушкой:
+      // заказ не создаётся, показывается сообщение о недоступности оплаты.
+      if (!data || !data.platega_enabled) {
+        const response = await fetch("/api/pay/order", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ days, method: paymentMethod }),
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || !result.ok) {
+          setBuyError(
+            result.message ||
+              "Не удалось оформить заказ. Попробуйте ещё раз или напишите в поддержку.",
+          );
+          return;
+        }
+        if (result.mode === "redirect" && result.redirect) {
+          setNotice(
+            "Открыли страницу оплаты. После оплаты вернитесь в кабинет — статус обновится автоматически.",
+          );
+          openLink(result.redirect);
+          return;
+        }
+        setNotice(
+          result.message ||
+            "Оплата пока недоступна: платёжная система ещё не подключена. Попробуйте позже или напишите в поддержку.",
+        );
+        return;
+      }
       const initData = window.Telegram?.WebApp?.initData || readInitData();
       const response = await fetch("/api/telegram/webapp", {
         method: "POST",
@@ -441,12 +466,12 @@ function HomeTab({
             переходит на следующий. Плюс готовые скиллы и память ассистента.
           </p>
           <div className="tg-actions">
-            <button type="button" className="tg-btn tg-btn-primary" onClick={() => openBot()}>
-              Открыть бота
+            <button type="button" className="tg-btn tg-btn-primary" onClick={chooseDefault}>
+              Выбрать тариф
               <Icon name="arrow" size={17} />
             </button>
-            <button type="button" className="tg-btn tg-btn-secondary" onClick={chooseDefault}>
-              Тарифы
+            <button type="button" className="tg-btn tg-btn-secondary" onClick={() => openBot()}>
+              Открыть бота
             </button>
           </div>
         </section>
@@ -789,35 +814,29 @@ function PlansTab({
           </div>
         )}
 
-        {!data ? (
-          <button
-            type="button"
-            className="tg-btn tg-btn-primary tg-btn-block"
-            onClick={() => openBot(`buy_${activePlan.days}`)}
-          >
-            Открыть бота для оплаты
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="tg-btn tg-btn-primary tg-btn-block"
-            disabled={buying}
-            onClick={() => buy(activePlan.days, method)}
-          >
-            {buying
-              ? "Создаём платёж…"
-              : data.platega_enabled
-                ? `Оплатить ${activePlan.price} ₽`
-                : `Купить доступ — ${activePlan.price} ₽`}
-          </button>
-        )}
+        <button
+          type="button"
+          className="tg-btn tg-btn-primary tg-btn-block"
+          disabled={buying}
+          onClick={() => buy(activePlan.days, method)}
+        >
+          {buying
+            ? "Создаём заказ…"
+            : data?.platega_enabled
+              ? `Оплатить ${activePlan.price} ₽`
+              : `Купить доступ — ${activePlan.price} ₽`}
+        </button>
 
         {buyError && (
           <div className="tg-alert danger">
             <div>{buyError}</div>
           </div>
         )}
-        {notice && <p className="tg-note">{notice}</p>}
+        {notice && (
+          <div className="tg-alert" role="status">
+            <div>{notice}</div>
+          </div>
+        )}
 
         <div className="tg-activation">
           <span className="tg-activation-icon">
