@@ -463,6 +463,21 @@ function orderScene(payment, label, manualLink = "") {
     };
   }
 
+  if (!plategaConfigured()) {
+    return {
+      text:
+        head +
+        `<b>Оплата временно недоступна</b>\n` +
+        `Платёжная система ещё не подключена. Попробуйте позже или напишите в поддержку.\n\n` +
+        waitBlock +
+        `Есть промокод? Отправьте <code>/promo КОД</code>.`,
+      kb: [
+        [{ text: "Мой доступ", callback_data: "c:home" }],
+        [{ text: "Отменить заказ", callback_data: `c:cancel:${payment.id}` }],
+      ],
+    };
+  }
+
   const kb = [];
   if (manualLink) {
     kb.push([{ text: `Оплатить ${total} →`, url: manualLink }]);
@@ -1341,6 +1356,18 @@ async function clientBuy(chatId, from, daysWanted, messageId = null) {
   const amount = exact?.price ?? Math.max(1, Math.round((base.price * days) / base.days));
   const label = account?.label || clientLabel(from);
   const link = await paymentLink();
+  if (!plategaConfigured()) {
+    const rows = await supportBotRows([[{ text: "« Мой доступ", callback_data: "c:home" }]]);
+    return answer(
+      chatId,
+      messageId,
+      `<b>Оплата временно недоступна</b>\n\n` +
+        `<blockquote>📦 Доступ: <b>${days} дней</b>\n` +
+        `💳 Стоимость: <b>${amount} ₽</b></blockquote>\n\n` +
+        `Платёжная система ещё не подключена. Попробуйте позже или напишите в поддержку — сообщим, когда оплата станет доступна.`,
+      rows,
+    );
+  }
   if (amount > MAX_PAYMENT_RUB) {
     return reply(
       chatId,
