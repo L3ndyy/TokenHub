@@ -5,6 +5,8 @@
 !/.gitignore
 !/.github/
 !/TokenHub/
+!/README.md
+!/LICENSE
 
 # Build output
 **/bin/
