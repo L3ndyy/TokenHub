@@ -385,6 +385,26 @@ fn authorized(app: &SharedApp, headers: &HeaderMap, method: &str, path: &str) ->
     settings.keys.iter().any(|k| !k.key.is_empty() && constant_time_eq(value, &k.key))
 }
 
+/// Human wait for the exhausted message: minutes matter here, a 40-minute pause must not
+/// read as "через 1 дн.".
+fn wait_text(mut wait: chrono::Duration) -> String {
+    if wait < chrono::Duration::zero() {
+        wait = chrono::Duration::zero();
+    }
+    let mins = wait.num_minutes().max(1);
+    if mins < 60 {
+        format!("через {mins} мин.")
+    } else if mins < 24 * 60 {
+        if mins % 60 == 0 {
+            format!("через {} ч.", mins / 60)
+        } else {
+            format!("через {} ч. {} мин.", mins / 60, mins % 60)
+        }
+    } else {
+        format!("через {} дн.", wait.num_days().max(1))
+    }
+}
+
 /// Message for the client when every key is blocked: say when the first one comes back.
 fn exhausted_message(settings: &AppSettings) -> String {
     let soonest = settings
@@ -396,11 +416,11 @@ fn exhausted_message(settings: &AppSettings) -> String {
         .min();
     match soonest {
         Some(moment) => {
-            let days = (moment - chrono::Utc::now()).num_days().max(1);
+            let wait = moment - chrono::Utc::now();
             format!(
-                "Все ключи исчерпаны. Ближайшее восстановление: {} (через {} дн.). Добавьте рабочий ключ в TokenHub.",
+                "Все ключи исчерпаны. Ближайшее восстановление: {} ({}). Добавьте рабочий ключ в TokenHub.",
                 moment.format("%d.%m.%Y %H:%M"),
-                days
+                wait_text(wait)
             )
         }
         None => "Все ключи исчерпаны или недействительны. Добавьте рабочий ключ в TokenHub.".to_string(),
@@ -598,6 +618,17 @@ async fn handle(State(app): State<SharedApp>, request: Request) -> Response {
         };
 
         let status = response.status();
+        let retry_after = response
+            .headers()
+            .get("retry-after")
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string);
+        let rate_reset = response
+            .headers()
+            .get("x-ratelimit-reset")
+            .or_else(|| response.headers().get("x-ratelimit-reset-requests"))
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string);
         let content_type = response
             .headers()
             .get("content-type")
@@ -613,14 +644,21 @@ async fn handle(State(app): State<SharedApp>, request: Request) -> Response {
             if let Some(key) = &key {
                 let fault = pool::classify(status.as_u16(), &body_text);
                 if settings.auto_failover && fault != Fault::None && tried.len() < total_keys {
+                    let reset = probes::reset_from_parts(
+                        retry_after.as_deref(),
+                        rate_reset.as_deref(),
+                        &body_text,
+                        chrono::Utc::now(),
+                    );
                     let mut guard = app.settings.write().unwrap_or_else(|e| e.into_inner());
-                    let notice = pool::mark_key(
+                    let notice = pool::mark_key_at(
                         &mut guard,
                         &key.id,
                         fault,
                         &model,
                         status.as_u16(),
                         &body_text,
+                        reset,
                     );
                     {
                         let mut pool = app.pool.write().unwrap_or_else(|e| e.into_inner());
@@ -740,5 +778,30 @@ fn record(app: &SharedApp, key: Option<&ApiKeyEntry>, failure: bool, elapsed: Du
     pool.stats_dirty = true;
     if pool.requests % 25 == 0 {
         pool.save_stats(&app.dir);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wait_text_counts_minutes_and_hours() {
+        assert_eq!(wait_text(chrono::Duration::seconds(-5)), "через 1 мин.");
+        assert_eq!(wait_text(chrono::Duration::minutes(50)), "через 50 мин.");
+        assert_eq!(wait_text(chrono::Duration::minutes(90)), "через 1 ч. 30 мин.");
+        assert_eq!(wait_text(chrono::Duration::hours(2)), "через 2 ч.");
+        assert_eq!(wait_text(chrono::Duration::days(3)), "через 3 дн.");
+    }
+
+    #[test]
+    fn exhausted_message_says_minutes_for_a_short_pause() {
+        let mut settings = AppSettings::default();
+        let mut entry = ApiKeyEntry { enabled: true, ..Default::default() };
+        entry.exhausted_until_utc = Some((chrono::Utc::now() + chrono::Duration::minutes(40)).to_rfc3339());
+        settings.keys.push(entry);
+        let message = exhausted_message(&settings);
+        assert!(message.contains("мин."), "{message}");
+        assert!(!message.contains("дн."), "{message}");
     }
 }
