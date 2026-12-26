@@ -1,9 +1,8 @@
 'use client';
 
-import { clsx } from 'clsx';
 import { cn } from '@/lib/utils';
 import * as SelectPrimitive from '@radix-ui/react-select';
-import { Check, ChevronDown, ChevronUp } from 'lucide-react';
+import { Check, ChevronDown } from 'lucide-react';
 import { forwardRef } from 'react';
 
 export const Select = SelectPrimitive.Root;

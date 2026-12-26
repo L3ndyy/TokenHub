@@ -72,7 +72,13 @@ Remove-Item $legacy -Recurse -Force
 fn run_script(encoded: &str, elevated: bool) -> Result<(), String> {
     if !elevated {
         hidden(Command::new("powershell.exe"))
-            .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded])
+            .args([
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-EncodedCommand",
+                encoded,
+            ])
             .output()
             .map_err(|err| err.to_string())?;
         return Ok(());

@@ -86,7 +86,7 @@ export function MemoryView() {
     return () => document.removeEventListener('mousedown', onDown);
   }, [menuOpen]);
 
-  const list = notes ?? [];
+  const list = useMemo(() => notes ?? [], [notes]);
   const stats = statsState.data;
 
   const scopes = useMemo(() => {

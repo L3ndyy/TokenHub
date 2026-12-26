@@ -342,7 +342,7 @@ export function KeysView() {
     }
   };
 
-  const renderRow = (key: KeyStatus, i: number) => {
+  const renderRow = (key: KeyStatus) => {
     const state = keyState(key);
     const config = STATUS_CONFIG[state];
     const until = state === 'paused' ? formatUntil(key.limitResetAtUtc ?? key.exhaustedUntilUtc) : null;
@@ -683,25 +683,25 @@ export function KeysView() {
             onReorder={handleReorder}
             className="divide-y divide-[var(--hairline)]"
           >
-            {filteredKeys.map((key, i) => (
+            {filteredKeys.map((key) => (
               <Reorder.Item
                 as="div"
                 key={key.id}
                 value={key}
                 className="flex cursor-grab items-center gap-4 bg-[var(--card)] p-4 transition-colors duration-[120ms] ease-out hover:bg-[var(--card-hover)] active:cursor-grabbing"
               >
-                {renderRow(key, i)}
+                {renderRow(key)}
               </Reorder.Item>
             ))}
           </Reorder.Group>
         ) : (
           <div className="divide-y divide-[var(--hairline)]">
-            {filteredKeys.map((key, i) => (
+            {filteredKeys.map((key) => (
               <div
                 key={key.id}
                 className="flex items-center gap-4 p-4 transition-colors duration-[120ms] ease-out hover:bg-[var(--card-hover)]"
               >
-                {renderRow(key, i)}
+                {renderRow(key)}
               </div>
             ))}
 

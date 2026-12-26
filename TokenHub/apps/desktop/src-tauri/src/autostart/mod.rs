@@ -17,7 +17,9 @@ pub fn apply(enabled: bool, minimized: bool, exe: &Path) -> Result<(), String> {
             format!("\"{}\"", exe.display())
         };
         let output = hidden(Command::new("reg"))
-            .args(["add", RUN_KEY, "/v", VALUE_NAME, "/t", "REG_SZ", "/d", &value, "/f"])
+            .args([
+                "add", RUN_KEY, "/v", VALUE_NAME, "/t", "REG_SZ", "/d", &value, "/f",
+            ])
             .output()
             .map_err(|e| e.to_string())?;
         if !output.status.success() {

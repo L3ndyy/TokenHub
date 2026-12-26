@@ -75,7 +75,10 @@ pub fn fingerprint(key: &str) -> String {
 }
 
 pub fn base_url(settings: &AppSettings) -> String {
-    base_urls(settings).into_iter().next().unwrap_or_else(|| DEFAULT_BASE_URL.to_string())
+    base_urls(settings)
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| DEFAULT_BASE_URL.to_string())
 }
 
 /// Panel gateways in order of preference: the configured route, then the public relay.
@@ -107,7 +110,12 @@ async fn post(app: &SharedApp, access_key: &str, payload: Value) -> Result<Panel
         base_urls(&settings)
     };
     // Remember the gateway that worked, so the failed one is not retried every time.
-    if let Some(cached) = app.panel_base.lock().unwrap_or_else(|e| e.into_inner()).clone() {
+    if let Some(cached) = app
+        .panel_base
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+    {
         bases.retain(|base| base != &cached);
         bases.insert(0, cached);
     }
@@ -137,7 +145,17 @@ async fn post(app: &SharedApp, access_key: &str, payload: Value) -> Result<Panel
     Err(last_error)
 }
 
-fn parse_snapshot(body: &Value) -> (String, PlanInfo, String, Vec<PanelMessage>, Vec<PanelSkill>, Vec<HandedKey>, Option<(String, String)>) {
+type SnapshotParts = (
+    String,
+    PlanInfo,
+    String,
+    Vec<PanelMessage>,
+    Vec<PanelSkill>,
+    Vec<HandedKey>,
+    Option<(String, String)>,
+);
+
+fn parse_snapshot(body: &Value) -> SnapshotParts {
     let text = |v: &Value| v.as_str().unwrap_or("").to_string();
     let label = text(&body["label"]);
     let plan = PlanInfo {
@@ -187,7 +205,11 @@ fn parse_snapshot(body: &Value) -> (String, PlanInfo, String, Vec<PanelMessage>,
                     id: text(&h["id"]),
                     provider: text(&h["provider"]),
                     key: text(&h["key"]),
-                    label: if text(&h["label"]).is_empty() { "Ключ от панели".into() } else { text(&h["label"]) },
+                    label: if text(&h["label"]).is_empty() {
+                        "Ключ от панели".into()
+                    } else {
+                        text(&h["label"])
+                    },
                     daily_limit: h["dailyLimit"].as_i64().unwrap_or(0) as i32,
                     models: text(&h["models"]),
                     expires_at: h["expiresAt"].as_str().map(str::to_string),
@@ -196,7 +218,10 @@ fn parse_snapshot(body: &Value) -> (String, PlanInfo, String, Vec<PanelMessage>,
                 .collect()
         })
         .unwrap_or_default();
-    let proxy = match (&body["proxy"]["base"].as_str(), &body["proxy"]["secret"].as_str()) {
+    let proxy = match (
+        &body["proxy"]["base"].as_str(),
+        &body["proxy"]["secret"].as_str(),
+    ) {
         (Some(base), Some(secret)) if !base.trim().is_empty() && !secret.trim().is_empty() => {
             Some((base.trim().to_string(), secret.trim().to_string()))
         }
@@ -206,7 +231,9 @@ fn parse_snapshot(body: &Value) -> (String, PlanInfo, String, Vec<PanelMessage>,
 }
 
 fn apply_states(settings: &mut AppSettings, body: &Value) {
-    let Some(states) = body["states"].as_object() else { return };
+    let Some(states) = body["states"].as_object() else {
+        return;
+    };
     for entry in &mut settings.keys {
         if entry.key.is_empty() {
             continue;
@@ -223,9 +250,12 @@ fn apply_states(settings: &mut AppSettings, body: &Value) {
 
 fn apply_handed(settings: &mut AppSettings, handed: &[HandedKey]) {
     let delivered: Vec<&HandedKey> = handed.iter().filter(|h| !h.key.trim().is_empty()).collect();
-    settings
-        .keys
-        .retain(|k| !k.managed() || delivered.iter().any(|h| h.id == k.panel_id.clone().unwrap_or_default()));
+    settings.keys.retain(|k| {
+        !k.managed()
+            || delivered
+                .iter()
+                .any(|h| h.id == k.panel_id.clone().unwrap_or_default())
+    });
     for item in delivered {
         let now = chrono::Utc::now();
         let added = item
@@ -324,10 +354,13 @@ fn write_snapshot(app: &SharedApp, snapshot: PanelSnapshot) {
 pub async fn sync(app: &SharedApp) -> PanelSnapshot {
     let (access_key, version_payload) = {
         let settings = app.settings.read().unwrap_or_else(|e| e.into_inner());
-        (settings.access_key.clone(), json!({
-            "version": APP_VERSION,
-            "keys": keys_payload(&settings),
-        }))
+        (
+            settings.access_key.clone(),
+            json!({
+                "version": APP_VERSION,
+                "keys": keys_payload(&settings),
+            }),
+        )
     };
     if access_key.trim().is_empty() {
         let snapshot = PanelSnapshot {
@@ -430,7 +463,11 @@ pub async fn activate(app: &SharedApp, access_key: &str) -> Result<String, Strin
         .await
         .map_err(|_| "Сервер панели недоступен — проверьте подключение.".to_string())?;
     match reply.status {
-        200..=299 => Ok(reply.body["label"].as_str().unwrap_or("").trim().to_string()),
+        200..=299 => Ok(reply.body["label"]
+            .as_str()
+            .unwrap_or("")
+            .trim()
+            .to_string()),
         401 => Err("Ключ не подходит. Скопируйте его заново из бота.".into()),
         403 => Err("Ключ выключен. Напишите боту, чтобы включить.".into()),
         402 => Err("Ключ не оплачен или срок истёк.".into()),
@@ -440,11 +477,21 @@ pub async fn activate(app: &SharedApp, access_key: &str) -> Result<String, Strin
 }
 
 pub async fn heartbeat(app: &SharedApp) {
-    let access_key = app.settings.read().unwrap_or_else(|e| e.into_inner()).access_key.clone();
+    let access_key = app
+        .settings
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .access_key
+        .clone();
     if access_key.trim().is_empty() {
         return;
     }
-    let _ = post(app, &access_key, json!({ "version": APP_VERSION, "heartbeat": true })).await;
+    let _ = post(
+        app,
+        &access_key,
+        json!({ "version": APP_VERSION, "heartbeat": true }),
+    )
+    .await;
 }
 
 pub fn forget(app: &SharedApp) {

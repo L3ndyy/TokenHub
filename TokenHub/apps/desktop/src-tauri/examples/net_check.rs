@@ -13,7 +13,13 @@ fn main() {
         match tokenhub::updates::check(&app).await {
             Ok(info) => println!(
                 "current={} latest={} newer={} tag={} asset={:?} size={} channel={}",
-                info.current, info.latest, info.newer, info.tag, info.asset_name, info.asset_size, info.channel
+                info.current,
+                info.latest,
+                info.newer,
+                info.tag,
+                info.asset_name,
+                info.asset_size,
+                info.channel
             ),
             Err(error) => println!("failed: {error}"),
         }

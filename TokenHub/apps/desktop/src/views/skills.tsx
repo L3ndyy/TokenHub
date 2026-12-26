@@ -237,11 +237,11 @@ export function SkillsView() {
         </p>
       </Card>
 
-      {/* By category */}
+      {/* Installed / available list */}
       <Card>
         <div className="mb-4 flex items-center justify-between gap-4">
           <div className="flex items-baseline gap-2">
-            <h3 className="engrave text-[13px] font-medium text-[var(--text-2)]">По назначению</h3>
+            <h3 className="engrave text-[13px] font-medium text-[var(--text-2)]">Список скиллов</h3>
             <span className="mono text-xs text-[var(--muted)] tabular-nums">{pluralize(totalSkills, ['скилл', 'скилла', 'скиллов'])}</span>
           </div>
           <label className="flex shrink-0 cursor-pointer items-center gap-2">

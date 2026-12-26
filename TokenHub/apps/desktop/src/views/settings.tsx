@@ -6,7 +6,6 @@ import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import {
@@ -40,6 +39,7 @@ import {
   MoreHorizontal,
   PanelLeft,
   Minimize2,
+  Clock,
   Power,
   Sparkles,
   Activity,
@@ -285,7 +285,7 @@ export function SettingsView({
     const has = (parts: string[]) => parts.join(' ').toLowerCase().includes(search);
     const matchesByTab = {
       appearance: has(['Тема оформления системная тёмная светлая', 'Акцентный цвет палитра', 'Компактный режим отступы плотнее интерфейс', 'Боковая панель меню навигация сайдбар', 'Фон Главной скорость затемнение яркость видео анимация']),
-      behavior: has(['Запуск автозапуск Windows свернутым в трей', 'Только бесплатные модели', 'Порт локального прокси подключение соединение']),
+      behavior: has(['Запуск автозапуск Windows свернутым в трей', 'Только бесплатные модели', 'Пауза ключа при лимите cooldown минуты ожидания', 'Порт локального прокси подключение соединение']),
       advanced: has([
         'Приложение версия обновления обновить',
         'Диагностика отчёт проверить связь сервер поддержка копировать скопировать ошибка',
@@ -303,7 +303,7 @@ export function SettingsView({
   const theme = (settings?.theme ?? 'system') as 'light' | 'dark' | 'system';
 
   useEffect(() => {
-    applyAccent(settings?.accent);
+    applyAccent(accent);
   }, [accent]);
 
   const patch = async (updates: SettingsUpdates) => {
@@ -337,7 +337,7 @@ export function SettingsView({
     const message =
       section === 'appearance'
         ? 'Сбросить раздел «Вид»? Тема станет системной, акцент — голубым, компактный режим выключится, фон Главной вернётся к значениям по умолчанию.'
-        : 'Сбросить раздел «Поведение»? Автозапуск и «только бесплатные модели» вернутся к значениям по умолчанию.';
+        : 'Сбросить раздел «Поведение»? Автозапуск, «только бесплатные модели» и пауза ключа вернутся к значениям по умолчанию.';
     const ok = await confirm({
       title: 'Сброс раздела',
       description: message,
@@ -352,7 +352,7 @@ export function SettingsView({
       document.documentElement.dataset.compact = 'false';
       await patch({ Theme: 'system', Accent: '#8b5cf6', CompactMode: false });
     } else {
-      await patch({ Autostart: false, StartMinimized: false, FreeOnly: true, LocalPort: 8477 });
+      await patch({ Autostart: false, StartMinimized: false, FreeOnly: true, CooldownMinutes: 30, LocalPort: 8477 });
     }
   };
 
@@ -508,9 +508,8 @@ export function SettingsView({
     if (Number.isNaN(parsed) || parsed < min || parsed > max) {
       addToast({ title: `Значение должно быть от ${min} до ${max}`, type: 'warning' });
       if (settings) {
-        setCooldownInput(String(settings.cooldownMinutes));
-        // Port hidden from UI
-        // setPortInput(String(settings.localPort));
+        if (field === 'CooldownMinutes') setCooldownInput(String(settings.cooldownMinutes));
+        else setPortInput(String(settings.localPort));
       }
       return;
     }
@@ -559,6 +558,7 @@ export function SettingsView({
   const showBackdrop = matches('Фон Главной скорость затемнение яркость видео анимация');
   const showStartup = matches('Запуск автозапуск Windows свернутым в трей');
   const showFree = matches('Только бесплатные модели');
+  const showCooldown = matches('Пауза ключа при лимите cooldown минуты ожидания');
   const showPort = matches('Порт локального прокси подключение соединение') && false;
   const showApplication = matches('Приложение версия обновления обновить');
   const showDiag = matches('Диагностика отчёт проверить связь сервер поддержка копировать скопировать ошибка');
@@ -566,7 +566,7 @@ export function SettingsView({
   const showMaint = matches('Обслуживание сбросить счётчики статистики');
   const showKeys = matches('Ключи и отчёт резервная копия экспорт импорт файл');
   const anyAppearance = showTheme || showAccent || showCompact || showSidebar || showBackdrop;
-  const anyBehavior = showStartup || showFree || showPort;
+  const anyBehavior = showStartup || showFree || showCooldown || showPort;
   const anyAdvanced = showApplication || showDiag || showFiles || showMaint || showKeys;
   const appName = (appInfo as unknown as { appName?: string } | null)?.appName ?? 'TokenHub';
   const savedTime = saveAt
@@ -653,7 +653,7 @@ export function SettingsView({
                 onClick={() => onNavigate?.(section.id)}
                 className={cn(
                   'group flex items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] p-2.5 text-left',
-                  'transition-all duration-150 ease-out hover:border-[var(--border-strong)] hover:bg-[var(--card-hover)] active:translate-y-px'
+                  'transition-[border-color,background-color,transform] duration-150 ease-out hover:border-[var(--border-strong)] hover:bg-[var(--card-hover)] active:translate-y-px'
                 )}
               >
                 <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-[var(--hairline)] bg-[var(--card)] text-[var(--text-2)] transition-colors duration-150 group-hover:text-[var(--accent)]">
@@ -663,7 +663,7 @@ export function SettingsView({
                   {section.label}
                 </span>
                 <ChevronRight
-                  className="size-4 shrink-0 -translate-x-1 text-[var(--muted)] opacity-0 transition-all duration-150 group-hover:translate-x-0 group-hover:opacity-100"
+                  className="size-4 shrink-0 -translate-x-1 text-[var(--muted)] opacity-0 transition-[transform,opacity] duration-150 group-hover:translate-x-0 group-hover:opacity-100"
                   strokeWidth={1.5}
                 />
               </button>
@@ -674,7 +674,7 @@ export function SettingsView({
                 onClick={onOpenTour}
                 className={cn(
                   'group flex items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] p-2.5 text-left',
-                  'transition-all duration-150 ease-out hover:border-[var(--border-strong)] hover:bg-[var(--card-hover)] active:translate-y-px'
+                  'transition-[border-color,background-color,transform] duration-150 ease-out hover:border-[var(--border-strong)] hover:bg-[var(--card-hover)] active:translate-y-px'
                 )}
               >
                 <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-[var(--hairline)] bg-[var(--card)] text-[var(--text-2)] transition-colors duration-150 group-hover:text-[var(--accent)]">
@@ -684,7 +684,7 @@ export function SettingsView({
                   Как работает
                 </span>
                 <ChevronRight
-                  className="size-4 shrink-0 -translate-x-1 text-[var(--muted)] opacity-0 transition-all duration-150 group-hover:translate-x-0 group-hover:opacity-100"
+                  className="size-4 shrink-0 -translate-x-1 text-[var(--muted)] opacity-0 transition-[transform,opacity] duration-150 group-hover:translate-x-0 group-hover:opacity-100"
                   strokeWidth={1.5}
                 />
               </button>
@@ -736,7 +736,7 @@ export function SettingsView({
                     <label
                       key={item.value}
                       className={cn(
-                        'flex cursor-pointer items-center gap-3 rounded-xl border p-3.5 transition-all duration-150 ease-out',
+                        'flex cursor-pointer items-center gap-3 rounded-xl border p-3.5 transition-colors duration-150 ease-out',
                         'focus-within:ring-2 focus-within:ring-[var(--accent)]/40',
                         selected
                           ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
@@ -779,7 +779,7 @@ export function SettingsView({
                       aria-pressed={selected}
                       onClick={() => handleAccent(a.value)}
                       className={cn(
-                        'flex items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-[12.5px] transition-all duration-150 ease-out',
+                        'flex items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-[12.5px] transition-colors duration-150 ease-out',
                         selected
                           ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text)]'
                           : 'border-[var(--border)] bg-[var(--bg-subtle)] text-[var(--text-2)] hover:border-[var(--border-strong)] hover:bg-[var(--card-hover)]'
@@ -939,6 +939,32 @@ export function SettingsView({
                     onCheckedChange={(value) => patch({ FreeOnly: value })}
                     aria-label="Только бесплатные модели"
                   />
+                }
+              />
+            </Card>
+          )}
+
+          {/* Key cooldown */}
+          {showCooldown && (
+            <Card className="p-5">
+              <SettingRow
+                icon={Clock}
+                title="Пауза ключа при лимите"
+                description="Сколько минут ключ отдыхает после исчерпания лимита, прежде чем снова попасть в пул. От 1 до 1440 минут."
+                control={
+                  <div className="flex shrink-0 items-center gap-2">
+                    <Input
+                      type="number"
+                      min={1}
+                      max={1440}
+                      value={cooldownInput}
+                      onChange={(e) => setCooldownInput(e.target.value)}
+                      onBlur={() => applyNumber('CooldownMinutes', cooldownInput, 1, 1440)}
+                      className="w-24 text-right"
+                      aria-label="Пауза ключа при лимите, минут"
+                    />
+                    <span className="text-[12.5px] text-[var(--muted)]">мин</span>
+                  </div>
                 }
               />
             </Card>

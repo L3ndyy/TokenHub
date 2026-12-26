@@ -1,6 +1,5 @@
 'use client';
 
-import { clsx } from 'clsx';
 import { cn } from '@/lib/utils';
 import * as TabsPrimitive from '@radix-ui/react-tabs';
 import { forwardRef } from 'react';

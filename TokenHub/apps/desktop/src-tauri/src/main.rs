@@ -6,8 +6,7 @@
 use tauri::{
     menu::{Menu, MenuItem},
     tray::TrayIconBuilder,
-    Emitter,
-    Manager,
+    Emitter, Manager,
 };
 use tokenhub::{build_app, commands, start_background};
 
@@ -40,12 +39,20 @@ fn second_instance_activates_first() -> bool {
         fn CreateMutexW(attrs: *mut c_void, owner: i32, name: *const u16) -> *mut c_void;
         fn GetLastError() -> u32;
         fn OpenProcess(access: u32, inherit: i32, pid: u32) -> *mut c_void;
-        fn QueryFullProcessImageNameW(process: *mut c_void, flags: u32, name: *mut u16, size: *mut u32) -> i32;
+        fn QueryFullProcessImageNameW(
+            process: *mut c_void,
+            flags: u32,
+            name: *mut u16,
+            size: *mut u32,
+        ) -> i32;
         fn CloseHandle(handle: *mut c_void) -> i32;
     }
     #[link(name = "user32")]
     extern "system" {
-        fn EnumWindows(callback: unsafe extern "system" fn(*mut c_void, isize) -> i32, lparam: isize) -> i32;
+        fn EnumWindows(
+            callback: unsafe extern "system" fn(*mut c_void, isize) -> i32,
+            lparam: isize,
+        ) -> i32;
         fn GetWindowThreadProcessId(hwnd: *mut c_void, pid: *mut u32) -> u32;
         fn GetWindowTextLengthW(hwnd: *mut c_void) -> i32;
         fn ShowWindow(hwnd: *mut c_void, cmd: i32) -> i32;
@@ -92,19 +99,37 @@ fn second_instance_activates_first() -> bool {
     }
 
     // Held until the process exits: Windows releases the mutex then.
-    let _mutex = unsafe { CreateMutexW(std::ptr::null_mut(), 0, wide("Local\\TokenHub.SingleInstance").as_ptr()) };
+    let _mutex = unsafe {
+        CreateMutexW(
+            std::ptr::null_mut(),
+            0,
+            wide("Local\\TokenHub.SingleInstance").as_ptr(),
+        )
+    };
     if unsafe { GetLastError() } != ERROR_ALREADY_EXISTS {
         return false;
     }
-    let exe = std::env::current_exe().ok().map(|path| path.to_string_lossy().to_lowercase());
+    let exe = std::env::current_exe()
+        .ok()
+        .map(|path| path.to_string_lossy().to_lowercase());
     for _ in 0..40 {
-        let mut search = Search { exe: exe.clone(), hwnd: std::ptr::null_mut() };
+        let mut search = Search {
+            exe: exe.clone(),
+            hwnd: std::ptr::null_mut(),
+        };
         unsafe {
             EnumWindows(find_window, &mut search as *mut Search as isize);
         }
         if !search.hwnd.is_null() {
             unsafe {
-                ShowWindow(search.hwnd, if IsIconic(search.hwnd) != 0 { SW_RESTORE } else { SW_SHOW });
+                ShowWindow(
+                    search.hwnd,
+                    if IsIconic(search.hwnd) != 0 {
+                        SW_RESTORE
+                    } else {
+                        SW_SHOW
+                    },
+                );
                 SetForegroundWindow(search.hwnd);
             }
             return true;
@@ -158,10 +183,13 @@ fn main() {
             // Item ids are explicit: `MenuItem::new` uses the label as the id, so the handler
             // below could never match "show" or "quit" and every tray action did nothing.
             let show_item = MenuItem::with_id(app, "show", "Показать", true, None::<&str>)?;
-            let opencode_item = MenuItem::with_id(app, "opencode", "Открыть OpenCode", true, None::<&str>)?;
+            let opencode_item =
+                MenuItem::with_id(app, "opencode", "Открыть OpenCode", true, None::<&str>)?;
             let keys_item = MenuItem::with_id(app, "keys", "Резервные ключи", true, None::<&str>)?;
-            let quit_item = MenuItem::with_id(app, "quit", "Выйти из приложения", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&show_item, &opencode_item, &keys_item, &quit_item])?;
+            let quit_item =
+                MenuItem::with_id(app, "quit", "Выйти из приложения", true, None::<&str>)?;
+            let menu =
+                Menu::with_items(app, &[&show_item, &opencode_item, &keys_item, &quit_item])?;
 
             let mut tray = TrayIconBuilder::new();
             if let Some(icon) = app.default_window_icon() {
@@ -194,7 +222,9 @@ fn main() {
                         if let Some(window) = tray.app_handle().get_webview_window("main") {
                             // A minimized window still counts as visible: restore it instead of
                             // hiding it on the first tray click.
-                            if window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false) {
+                            if window.is_visible().unwrap_or(false)
+                                && !window.is_minimized().unwrap_or(false)
+                            {
                                 window.hide().ok();
                             } else {
                                 show_main(tray.app_handle());

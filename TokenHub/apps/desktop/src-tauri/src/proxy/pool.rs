@@ -13,20 +13,27 @@ pub enum Fault {
 
 pub fn parse_utc(value: &Option<String>) -> Option<DateTime<Utc>> {
     let raw = value.as_ref()?;
-    DateTime::parse_from_rfc3339(raw).ok().map(|d| d.with_timezone(&Utc))
+    DateTime::parse_from_rfc3339(raw)
+        .ok()
+        .map(|d| d.with_timezone(&Utc))
 }
 
 pub fn available(entry: &ApiKeyEntry) -> bool {
     entry.enabled
         && !entry.invalid
-        && parse_utc(&entry.exhausted_until_utc).map(|t| t <= Utc::now()).unwrap_or(true)
+        && parse_utc(&entry.exhausted_until_utc)
+            .map(|t| t <= Utc::now())
+            .unwrap_or(true)
 }
 
 pub fn allows(entry: &ApiKeyEntry, model: &str) -> bool {
     if model.is_empty() {
         return true;
     }
-    !entry.blocked_models.iter().any(|m| m.eq_ignore_ascii_case(model))
+    !entry
+        .blocked_models
+        .iter()
+        .any(|m| m.eq_ignore_ascii_case(model))
 }
 
 /// Which fault a failed upstream response means for the key that produced it.
@@ -162,7 +169,10 @@ pub fn is_generation(method: &str, path: &str) -> bool {
 }
 
 pub fn format_reset(moment: DateTime<Utc>) -> String {
-    moment.with_timezone(&chrono::Local).format("%d.%m.%Y %H:%M").to_string()
+    moment
+        .with_timezone(&chrono::Local)
+        .format("%d.%m.%Y %H:%M")
+        .to_string()
 }
 
 /// Human reason from an upstream error body (`error.code` / `error.type`).
@@ -170,7 +180,10 @@ pub fn short_reason(body: &str) -> String {
     let Ok(value) = serde_json::from_str::<serde_json::Value>(body) else {
         return String::new();
     };
-    let code = value["error"]["code"].as_str().or_else(|| value["error"]["type"].as_str()).unwrap_or("");
+    let code = value["error"]["code"]
+        .as_str()
+        .or_else(|| value["error"]["type"].as_str())
+        .unwrap_or("");
     match code {
         "free_tier_limit_reached" => "лимит бесплатного тарифа".into(),
         "insufficient_quota" => "закончилась квота".into(),
@@ -217,7 +230,11 @@ pub fn mark_key_at(
     let Some(entry) = settings.keys.iter_mut().find(|k| k.id == id) else {
         return String::new();
     };
-    let label = if entry.label.is_empty() { "Ключ".to_string() } else { entry.label.clone() };
+    let label = if entry.label.is_empty() {
+        "Ключ".to_string()
+    } else {
+        entry.label.clone()
+    };
     let notice = match fault {
         Fault::Invalid => {
             entry.invalid = true;
@@ -225,7 +242,12 @@ pub fn mark_key_at(
             format!("Ключ «{label}» недействителен — переключаюсь на следующий")
         }
         Fault::ModelBlocked => {
-            if !model.is_empty() && !entry.blocked_models.iter().any(|m| m.eq_ignore_ascii_case(model)) {
+            if !model.is_empty()
+                && !entry
+                    .blocked_models
+                    .iter()
+                    .any(|m| m.eq_ignore_ascii_case(model))
+            {
                 entry.blocked_models.push(model.to_string());
             }
             entry.last_status = if model.is_empty() {
@@ -253,7 +275,8 @@ pub fn mark_key_at(
                     until
                 }
             };
-            entry.last_status = with_suffix(&format!("лимит исчерпан до {}", format_reset(until)), body);
+            entry.last_status =
+                with_suffix(&format!("лимит исчерпан до {}", format_reset(until)), body);
             format!("Ключ «{label}» исчерпан — переключаюсь на следующий")
         }
     };
@@ -283,7 +306,7 @@ pub fn mark_healthy(settings: &mut AppSettings, id: &str) {
                     // The prediction held: keep its phase and advance to the next week.
                     let mut next = moment;
                     while next <= now {
-                        next = next + step;
+                        next += step;
                     }
                     next
                 };
@@ -307,6 +330,7 @@ pub fn reset_cooldowns(settings: &mut AppSettings) {
 }
 
 /// Picks the next key to try: enabled, allowed for the model, not tried yet, ranked by strategy.
+#[allow(clippy::too_many_arguments)]
 pub fn next_candidate(
     settings: &AppSettings,
     active_key_id: Option<&str>,
@@ -383,16 +407,34 @@ mod tests {
     fn classify_handles_quota_and_model_errors() {
         assert_eq!(classify(402, "{}"), Fault::Exhausted);
         assert_eq!(classify(429, "{}"), Fault::Exhausted);
-        assert_eq!(classify(403, r#"{"error":{"code":"quota"}}"#), Fault::Exhausted);
-        assert_eq!(classify(403, r#"{"error":{"message":"credit balance"}}"#), Fault::Exhausted);
-        assert_eq!(classify(401, "{}"), Fault::Invalid);
-        assert_eq!(classify(400, r#"{"error":{"code":"free_tier_limit_reached"}}"#), Fault::None);
-        assert_eq!(classify(402, r#"{"error":{"code":"free_tier_limit_reached"}}"#), Fault::Exhausted);
         assert_eq!(
-            classify(402, r#"{"error":{"message":"Your plan does not cover this model"}}"#),
+            classify(403, r#"{"error":{"code":"quota"}}"#),
+            Fault::Exhausted
+        );
+        assert_eq!(
+            classify(403, r#"{"error":{"message":"credit balance"}}"#),
+            Fault::Exhausted
+        );
+        assert_eq!(classify(401, "{}"), Fault::Invalid);
+        assert_eq!(
+            classify(400, r#"{"error":{"code":"free_tier_limit_reached"}}"#),
+            Fault::None
+        );
+        assert_eq!(
+            classify(402, r#"{"error":{"code":"free_tier_limit_reached"}}"#),
+            Fault::Exhausted
+        );
+        assert_eq!(
+            classify(
+                402,
+                r#"{"error":{"message":"Your plan does not cover this model"}}"#
+            ),
             Fault::ModelBlocked
         );
-        assert_eq!(classify(403, r#"{"error":{"code":"region_blocked"}}"#), Fault::None);
+        assert_eq!(
+            classify(403, r#"{"error":{"code":"region_blocked"}}"#),
+            Fault::None
+        );
     }
 
     #[test]
@@ -409,7 +451,15 @@ mod tests {
         let mut settings = AppSettings::default();
         settings.keys.push(key("Основной"));
         let reset = Utc::now() + Duration::hours(3);
-        mark_key_at(&mut settings, "k1", Fault::Exhausted, "", 429, r#"{"error":{"code":"free_tier_limit_reached"}}"#, Some(reset));
+        mark_key_at(
+            &mut settings,
+            "k1",
+            Fault::Exhausted,
+            "",
+            429,
+            r#"{"error":{"code":"free_tier_limit_reached"}}"#,
+            Some(reset),
+        );
         let entry = &settings.keys[0];
         assert_eq!(entry.exhausted_until_utc, Some(reset.to_rfc3339()));
         assert_eq!(entry.limit_reset_at_utc, Some(reset.to_rfc3339()));

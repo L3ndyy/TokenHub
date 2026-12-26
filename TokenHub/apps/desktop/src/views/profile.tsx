@@ -311,7 +311,7 @@ export function ProfileView() {
             <span className="text-[var(--text-2)]"> ₽</span>
           </p>
           <p className="mt-2 text-[12px] text-[var(--muted)]">
-            сэкономлено за неделю
+            сэкономлено за неделю · ориентировочно
             {weekDelta !== null && (
               <span
                 className={cn(

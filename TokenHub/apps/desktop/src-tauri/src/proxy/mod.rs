@@ -5,7 +5,7 @@ pub mod pool;
 pub mod probes;
 pub mod stats;
 
-use crate::settings::{AppSettings, ApiKeyEntry};
+use crate::settings::{ApiKeyEntry, AppSettings};
 use crate::SharedApp;
 use axum::body::Body;
 use axum::extract::{Request, State};
@@ -243,8 +243,16 @@ pub async fn start(app: SharedApp, fixed_port: Option<i32>) -> Result<u16, Strin
         }
     }
     let preferred = fixed_port.filter(|p| *p > 0).unwrap_or_else(|| {
-        let port = app.settings.read().unwrap_or_else(|e| e.into_inner()).local_port;
-        if (1024..65000).contains(&port) { port } else { DEFAULT_PORT }
+        let port = app
+            .settings
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .local_port;
+        if (1024..65000).contains(&port) {
+            port
+        } else {
+            DEFAULT_PORT
+        }
     });
     let attempts = if fixed_port.is_some() { 1 } else { 10 };
     let router = Router::new().fallback(handle).with_state(app.clone());
@@ -264,7 +272,13 @@ pub async fn start(app: SharedApp, fixed_port: Option<i32>) -> Result<u16, Strin
                 })
                 .await;
         });
-        app.server.lock().unwrap_or_else(|e| e.into_inner()).replace(ServerHandle { port, shutdown: Some(tx) });
+        app.server
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .replace(ServerHandle {
+                port,
+                shutdown: Some(tx),
+            });
         {
             let mut pool = app.pool.write().unwrap_or_else(|e| e.into_inner());
             pool.running = true;
@@ -282,16 +296,33 @@ pub async fn start(app: SharedApp, fixed_port: Option<i32>) -> Result<u16, Strin
         }
         // OpenCode must follow the port that actually answered: both when the pool moved to a
         // neighbour and when a retry gave the preferred port back.
-        if app.settings.read().unwrap_or_else(|e| e.into_inner()).use_pool {
+        if app
+            .settings
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .use_pool
+        {
             match crate::sync_opencode(&app) {
-                Ok(path) => crate::logs::info(&app.dir, "proxy::start", &format!("opencode.json обновлён: {path}")),
-                Err(err) => crate::logs::error(&app.dir, "proxy::start", &format!("opencode.json не обновлён: {err}")),
+                Ok(path) => crate::logs::info(
+                    &app.dir,
+                    "proxy::start",
+                    &format!("opencode.json обновлён: {path}"),
+                ),
+                Err(err) => crate::logs::error(
+                    &app.dir,
+                    "proxy::start",
+                    &format!("opencode.json не обновлён: {err}"),
+                ),
             }
         }
         if fixed_port.is_none() {
             // The port is only pinned when the preference was invalid; a busy port falls back
             // to the next free one without rewriting the user's setting.
-            let current = app.settings.read().unwrap_or_else(|e| e.into_inner()).local_port;
+            let current = app
+                .settings
+                .read()
+                .unwrap_or_else(|e| e.into_inner())
+                .local_port;
             if !(1024..65000).contains(&current) {
                 let snapshot = {
                     let mut settings = app.settings.write().unwrap_or_else(|e| e.into_inner());
@@ -303,7 +334,10 @@ pub async fn start(app: SharedApp, fixed_port: Option<i32>) -> Result<u16, Strin
         }
         return Ok(port);
     }
-    let message = format!("Не удалось занять порт {preferred}…{}", preferred + attempts - 1);
+    let message = format!(
+        "Не удалось занять порт {preferred}…{}",
+        preferred + attempts - 1
+    );
     crate::logs::error(&app.dir, "proxy::start", &message);
     Err(message)
 }
@@ -318,7 +352,10 @@ pub async fn stop(app: &SharedApp) {
         // Wait until the old listener lets go of the port: a toggle off/on restarts the pool
         // immediately and must not mistake its own closing socket for a busy port.
         for _ in 0..50 {
-            if tokio::net::TcpStream::connect(("127.0.0.1", port)).await.is_err() {
+            if tokio::net::TcpStream::connect(("127.0.0.1", port))
+                .await
+                .is_err()
+            {
                 break;
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
@@ -332,8 +369,15 @@ pub async fn stop(app: &SharedApp) {
 }
 
 fn is_local(headers: &HeaderMap) -> bool {
-    let host = headers.get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_lowercase();
-    let host_only = host.rsplit_once(':').map(|(h, _)| h.to_string()).unwrap_or(host);
+    let host = headers
+        .get("host")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_lowercase();
+    let host_only = host
+        .rsplit_once(':')
+        .map(|(h, _)| h.to_string())
+        .unwrap_or(host);
     let host_only = host_only.trim_start_matches('[').trim_end_matches(']');
     if !matches!(host_only, "127.0.0.1" | "localhost" | "::1") {
         return false;
@@ -382,7 +426,10 @@ fn authorized(app: &SharedApp, headers: &HeaderMap, method: &str, path: &str) ->
     if !settings.proxy_token.is_empty() && constant_time_eq(value, &settings.proxy_token) {
         return true;
     }
-    settings.keys.iter().any(|k| !k.key.is_empty() && constant_time_eq(value, &k.key))
+    settings
+        .keys
+        .iter()
+        .any(|k| !k.key.is_empty() && constant_time_eq(value, &k.key))
 }
 
 /// Human wait for the exhausted message: minutes matter here, a 40-minute pause must not
@@ -423,7 +470,9 @@ fn exhausted_message(settings: &AppSettings) -> String {
                 wait_text(wait)
             )
         }
-        None => "Все ключи исчерпаны или недействительны. Добавьте рабочий ключ в TokenHub.".to_string(),
+        None => {
+            "Все ключи исчерпаны или недействительны. Добавьте рабочий ключ в TokenHub.".to_string()
+        }
     }
 }
 
@@ -442,24 +491,59 @@ async fn choose_relay(app: &SharedApp, configured: &str) -> Option<String> {
     if configured.is_empty() {
         return None;
     }
-    if let Some(base) = app.pool.read().unwrap_or_else(|e| e.into_inner()).relay_base.clone() {
+    if let Some(base) = app
+        .pool
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .relay_base
+        .clone()
+    {
         return Some(base);
     }
     let candidates = [configured.clone(), RELAY_ALT.to_string()];
-    for base in candidates.iter().filter(|b| b.to_lowercase() != configured.to_lowercase() || **b == configured) {
+    for base in candidates
+        .iter()
+        .filter(|b| b.to_lowercase() != configured.to_lowercase() || **b == configured)
+    {
         let url = format!("{base}/status");
-        if app.http.get(&url).timeout(Duration::from_secs(4)).send().await.map(|r| r.status().is_success()).unwrap_or(false) {
-            app.pool.write().unwrap_or_else(|e| e.into_inner()).relay_base = Some(base.clone());
-            app.pool.write().unwrap_or_else(|e| e.into_inner()).relay_checked = Some(Instant::now());
+        if app
+            .http
+            .get(&url)
+            .timeout(Duration::from_secs(4))
+            .send()
+            .await
+            .map(|r| r.status().is_success())
+            .unwrap_or(false)
+        {
+            app.pool
+                .write()
+                .unwrap_or_else(|e| e.into_inner())
+                .relay_base = Some(base.clone());
+            app.pool
+                .write()
+                .unwrap_or_else(|e| e.into_inner())
+                .relay_checked = Some(Instant::now());
             return Some(base.clone());
         }
     }
-    app.pool.write().unwrap_or_else(|e| e.into_inner()).relay_base = None;
-    app.pool.write().unwrap_or_else(|e| e.into_inner()).relay_checked = Some(Instant::now());
+    app.pool
+        .write()
+        .unwrap_or_else(|e| e.into_inner())
+        .relay_base = None;
+    app.pool
+        .write()
+        .unwrap_or_else(|e| e.into_inner())
+        .relay_checked = Some(Instant::now());
     None
 }
 
-fn upstream_url(settings: &AppSettings, relay: Option<&str>, provider: &str, path: &str, query: &str) -> String {
+fn upstream_url(
+    settings: &AppSettings,
+    relay: Option<&str>,
+    provider: &str,
+    path: &str,
+    query: &str,
+) -> String {
     match (provider, relay) {
         ("nvidia", Some(base)) => format!("{base}/{}/nvidia{path}{query}", settings.proxy_secret),
         ("nvidia", None) => format!("https://integrate.api.nvidia.com{path}{query}"),
@@ -479,7 +563,11 @@ async fn handle(State(app): State<SharedApp>, request: Request) -> Response {
     let (parts, body) = request.into_parts();
     let method = parts.method.as_str().to_string();
     let path = parts.uri.path().to_string();
-    let query = parts.uri.query().map(|q| format!("?{q}")).unwrap_or_default();
+    let query = parts
+        .uri
+        .query()
+        .map(|q| format!("?{q}"))
+        .unwrap_or_default();
     let headers = parts.headers.clone();
 
     if !is_local(&headers) {
@@ -528,14 +616,24 @@ async fn handle(State(app): State<SharedApp>, request: Request) -> Response {
     } else {
         ("tokenharbor", path.clone())
     };
-    let free_only = app.settings.read().unwrap_or_else(|e| e.into_inner()).free_only;
+    let free_only = app
+        .settings
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .free_only;
     if clean_path.ends_with("/models") && provider == "tokenharbor" && free_only {
         return axum::Json(models_json()).into_response();
     }
 
     let body = match axum::body::to_bytes(body, 64 * 1024 * 1024).await {
         Ok(bytes) => bytes,
-        Err(_) => return error_json(StatusCode::BAD_REQUEST, "bad_request", "Тело запроса не прочитано."),
+        Err(_) => {
+            return error_json(
+                StatusCode::BAD_REQUEST,
+                "bad_request",
+                "Тело запроса не прочитано.",
+            )
+        }
     };
     let model = model_of(&body);
     if provider == "tokenharbor" && free_only && !model.is_empty() && !model.ends_with(":free") {
@@ -546,17 +644,28 @@ async fn handle(State(app): State<SharedApp>, request: Request) -> Response {
         );
     }
 
-    let settings = app.settings.read().unwrap_or_else(|e| e.into_inner()).clone();
+    let settings = app
+        .settings
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
     let relay = choose_relay(&app, &settings.proxy_base).await;
     if !settings.proxy_base.trim().is_empty() && relay.is_none() {
-        app.pool.write().unwrap_or_else(|e| e.into_inner()).last_error = "Защищённый маршрут не отвечает".into();
+        app.pool
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .last_error = "Защищённый маршрут не отвечает".into();
         return error_json(
             StatusCode::SERVICE_UNAVAILABLE,
             "relay_unavailable",
             "Защищённый маршрут TokenHub не отвечает. Проверьте подключение.",
         );
     }
-    app.pool.write().unwrap_or_else(|e| e.into_inner()).last_error.clear();
+    app.pool
+        .write()
+        .unwrap_or_else(|e| e.into_inner())
+        .last_error
+        .clear();
 
     let mut tried: Vec<String> = Vec::new();
     let total_keys = settings.keys.len();
@@ -564,7 +673,11 @@ async fn handle(State(app): State<SharedApp>, request: Request) -> Response {
         let allow_probe = settings.auto_failover && attempt > 0;
         let candidate = pool::next_candidate(
             &settings,
-            app.pool.read().unwrap_or_else(|e| e.into_inner()).active_key_id.as_deref(),
+            app.pool
+                .read()
+                .unwrap_or_else(|e| e.into_inner())
+                .active_key_id
+                .as_deref(),
             app.pool.read().unwrap_or_else(|e| e.into_inner()).cursor,
             &tried,
             provider,
@@ -575,10 +688,17 @@ async fn handle(State(app): State<SharedApp>, request: Request) -> Response {
         if attempt == 0 && settings.key_strategy == "roundRobin" {
             app.pool.write().unwrap_or_else(|e| e.into_inner()).cursor += 1;
         }
-        let key = candidate.as_deref().and_then(|id| settings.pool_key(id)).cloned();
+        let key = candidate
+            .as_deref()
+            .and_then(|id| settings.pool_key(id))
+            .cloned();
         if key.is_none() && attempt == 0 {
             let message = exhausted_message(&settings);
-            return error_json(StatusCode::TOO_MANY_REQUESTS, "all_keys_exhausted", &message);
+            return error_json(
+                StatusCode::TOO_MANY_REQUESTS,
+                "all_keys_exhausted",
+                &message,
+            );
         }
         let url = upstream_url(&settings, relay.as_deref(), provider, &clean_path, &query);
         let started = Instant::now();
@@ -590,7 +710,14 @@ async fn handle(State(app): State<SharedApp>, request: Request) -> Response {
             let name_lower = name.as_str().to_lowercase();
             if matches!(
                 name_lower.as_str(),
-                "host" | "connection" | "keep-alive" | "transfer-encoding" | "content-length" | "accept-encoding" | "expect" | "authorization"
+                "host"
+                    | "connection"
+                    | "keep-alive"
+                    | "transfer-encoding"
+                    | "content-length"
+                    | "accept-encoding"
+                    | "expect"
+                    | "authorization"
             ) {
                 continue;
             }
@@ -608,11 +735,19 @@ async fn handle(State(app): State<SharedApp>, request: Request) -> Response {
         let response = match tokio::time::timeout(FIRST_BYTE_TIMEOUT, builder.send()).await {
             Err(_) => {
                 record(&app, key.as_ref(), true, started.elapsed());
-                return error_json(StatusCode::GATEWAY_TIMEOUT, "proxy_timeout", "Сервер не ответил за 2 минуты.");
+                return error_json(
+                    StatusCode::GATEWAY_TIMEOUT,
+                    "proxy_timeout",
+                    "Сервер не ответил за 2 минуты.",
+                );
             }
             Ok(Err(err)) => {
                 record(&app, key.as_ref(), true, started.elapsed());
-                return error_json(StatusCode::BAD_GATEWAY, "proxy_network_error", &err.to_string());
+                return error_json(
+                    StatusCode::BAD_GATEWAY,
+                    "proxy_network_error",
+                    &err.to_string(),
+                );
             }
             Ok(Ok(response)) => response,
         };
@@ -664,7 +799,16 @@ async fn handle(State(app): State<SharedApp>, request: Request) -> Response {
                         let mut pool = app.pool.write().unwrap_or_else(|e| e.into_inner());
                         pool.active_key_id = None;
                         pool.failovers += 1;
-                        pool.last_error = format!("{}: {}", key.label, guard.keys.iter().find(|k| k.id == key.id).map(|k| k.last_status.clone()).unwrap_or_default());
+                        pool.last_error = format!(
+                            "{}: {}",
+                            key.label,
+                            guard
+                                .keys
+                                .iter()
+                                .find(|k| k.id == key.id)
+                                .map(|k| k.last_status.clone())
+                                .unwrap_or_default()
+                        );
                         pool.notices.push(notice);
                         if pool.notices.len() > 50 {
                             pool.notices.remove(0);
@@ -676,7 +820,10 @@ async fn handle(State(app): State<SharedApp>, request: Request) -> Response {
                     tried.push(key.id.clone());
                     continue;
                 }
-                app.pool.write().unwrap_or_else(|e| e.into_inner()).last_error = body_text.chars().take(160).collect();
+                app.pool
+                    .write()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .last_error = body_text.chars().take(160).collect();
             }
             return (
                 status,
@@ -696,7 +843,10 @@ async fn handle(State(app): State<SharedApp>, request: Request) -> Response {
                 drop(guard);
                 let _ = app.save_settings(&snapshot);
             }
-            app.pool.write().unwrap_or_else(|e| e.into_inner()).active_key_id = Some(key.id.clone());
+            app.pool
+                .write()
+                .unwrap_or_else(|e| e.into_inner())
+                .active_key_id = Some(key.id.clone());
         }
         record(&app, key.as_ref(), false, started.elapsed());
 
@@ -732,7 +882,11 @@ async fn handle(State(app): State<SharedApp>, request: Request) -> Response {
                 builder = builder.header(name, value);
             }
             return builder.body(Body::from(text)).unwrap_or_else(|_| {
-                error_json(StatusCode::BAD_GATEWAY, "proxy_network_error", "Ответ не собран.")
+                error_json(
+                    StatusCode::BAD_GATEWAY,
+                    "proxy_network_error",
+                    "Ответ не собран.",
+                )
             });
         }
 
@@ -744,7 +898,10 @@ async fn handle(State(app): State<SharedApp>, request: Request) -> Response {
                 if text.contains("usage") {
                     let (prompt, completion) = stats::scan_usage(&text);
                     if prompt > 0 || completion > 0 {
-                        let mut pool = app_for_stream.pool.write().unwrap_or_else(|e| e.into_inner());
+                        let mut pool = app_for_stream
+                            .pool
+                            .write()
+                            .unwrap_or_else(|e| e.into_inner());
                         pool.usage.add(prompt, completion);
                         pool.usage_dirty = true;
                     }
@@ -758,12 +915,20 @@ async fn handle(State(app): State<SharedApp>, request: Request) -> Response {
             builder = builder.header(name, value);
         }
         return builder.body(Body::from_stream(stream)).unwrap_or_else(|_| {
-            error_json(StatusCode::BAD_GATEWAY, "proxy_network_error", "Поток не открыт.")
+            error_json(
+                StatusCode::BAD_GATEWAY,
+                "proxy_network_error",
+                "Поток не открыт.",
+            )
         });
     }
 
     let message = exhausted_message(&settings);
-    error_json(StatusCode::TOO_MANY_REQUESTS, "all_keys_exhausted", &message)
+    error_json(
+        StatusCode::TOO_MANY_REQUESTS,
+        "all_keys_exhausted",
+        &message,
+    )
 }
 
 fn record(app: &SharedApp, key: Option<&ApiKeyEntry>, failure: bool, elapsed: Duration) {
@@ -776,7 +941,7 @@ fn record(app: &SharedApp, key: Option<&ApiKeyEntry>, failure: bool, elapsed: Du
         pool.stats.row(&id).record(failure, millis);
     }
     pool.stats_dirty = true;
-    if pool.requests % 25 == 0 {
+    if pool.requests.is_multiple_of(25) {
         pool.save_stats(&app.dir);
     }
 }
@@ -789,7 +954,10 @@ mod tests {
     fn wait_text_counts_minutes_and_hours() {
         assert_eq!(wait_text(chrono::Duration::seconds(-5)), "через 1 мин.");
         assert_eq!(wait_text(chrono::Duration::minutes(50)), "через 50 мин.");
-        assert_eq!(wait_text(chrono::Duration::minutes(90)), "через 1 ч. 30 мин.");
+        assert_eq!(
+            wait_text(chrono::Duration::minutes(90)),
+            "через 1 ч. 30 мин."
+        );
         assert_eq!(wait_text(chrono::Duration::hours(2)), "через 2 ч.");
         assert_eq!(wait_text(chrono::Duration::days(3)), "через 3 дн.");
     }
@@ -797,8 +965,12 @@ mod tests {
     #[test]
     fn exhausted_message_says_minutes_for_a_short_pause() {
         let mut settings = AppSettings::default();
-        let mut entry = ApiKeyEntry { enabled: true, ..Default::default() };
-        entry.exhausted_until_utc = Some((chrono::Utc::now() + chrono::Duration::minutes(40)).to_rfc3339());
+        let mut entry = ApiKeyEntry {
+            enabled: true,
+            ..Default::default()
+        };
+        entry.exhausted_until_utc =
+            Some((chrono::Utc::now() + chrono::Duration::minutes(40)).to_rfc3339());
         settings.keys.push(entry);
         let message = exhausted_message(&settings);
         assert!(message.contains("мин."), "{message}");

@@ -25,11 +25,7 @@ impl StatRow {
     }
     pub fn avg_ms(&self) -> u64 {
         let calls = self.calls();
-        if calls == 0 {
-            0
-        } else {
-            self.total_ms / calls
-        }
+        self.total_ms.checked_div(calls).unwrap_or(0)
     }
     pub fn record(&mut self, failure: bool, elapsed_ms: u64) {
         if failure {
@@ -191,7 +187,9 @@ pub fn scan_usage(body: &str) -> (i64, i64) {
         let mut prompt = 0;
         let mut completion = 0;
         for line in body.lines() {
-            let Some(payload) = line.trim_start().strip_prefix("data:") else { continue };
+            let Some(payload) = line.trim_start().strip_prefix("data:") else {
+                continue;
+            };
             let payload = payload.trim();
             if !payload.contains("usage") {
                 continue;
@@ -212,8 +210,14 @@ pub fn scan_usage(body: &str) -> (i64, i64) {
 
 fn usage_of(value: &serde_json::Value) -> (i64, i64) {
     let usage = &value["usage"];
-    let prompt = usage["prompt_tokens"].as_i64().or_else(|| usage["input_tokens"].as_i64()).unwrap_or(0);
-    let completion = usage["completion_tokens"].as_i64().or_else(|| usage["output_tokens"].as_i64()).unwrap_or(0);
+    let prompt = usage["prompt_tokens"]
+        .as_i64()
+        .or_else(|| usage["input_tokens"].as_i64())
+        .unwrap_or(0);
+    let completion = usage["completion_tokens"]
+        .as_i64()
+        .or_else(|| usage["output_tokens"].as_i64())
+        .unwrap_or(0);
     (prompt, completion)
 }
 
@@ -239,8 +243,18 @@ mod tests {
             completion_tokens: 20,
             responses: 2,
             history: vec![
-                UsageDay { date: "2000-01-01".into(), prompt_tokens: 100, completion_tokens: 50, responses: 5 },
-                UsageDay { date: today, prompt_tokens: 30, completion_tokens: 20, responses: 2 },
+                UsageDay {
+                    date: "2000-01-01".into(),
+                    prompt_tokens: 100,
+                    completion_tokens: 50,
+                    responses: 5,
+                },
+                UsageDay {
+                    date: today,
+                    prompt_tokens: 30,
+                    completion_tokens: 20,
+                    responses: 2,
+                },
             ],
         };
         assert_eq!(usage.totals(), (130, 70));
@@ -253,7 +267,12 @@ mod tests {
             prompt_tokens: 10,
             completion_tokens: 5,
             responses: 1,
-            history: vec![UsageDay { date: "2000-01-01".into(), prompt_tokens: 7, completion_tokens: 3, responses: 1 }],
+            history: vec![UsageDay {
+                date: "2000-01-01".into(),
+                prompt_tokens: 7,
+                completion_tokens: 3,
+                responses: 1,
+            }],
         };
         assert_eq!(usage.totals(), (17, 8));
     }

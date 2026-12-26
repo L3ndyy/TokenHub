@@ -43,7 +43,10 @@ extern "system" {
 }
 
 fn description() -> Vec<u16> {
-    "TokenHub".encode_utf16().chain(std::iter::once(0)).collect()
+    "TokenHub"
+        .encode_utf16()
+        .chain(std::iter::once(0))
+        .collect()
 }
 
 /// Encrypts a secret for settings.json. Plain text and already-encrypted values pass through.
@@ -52,8 +55,14 @@ pub fn protect(plain: &str) -> String {
         return plain.to_string();
     }
     let mut bytes = plain.as_bytes().to_vec();
-    let mut blob_in = DataBlob { cb_data: bytes.len() as u32, pb_data: bytes.as_mut_ptr() };
-    let mut blob_out = DataBlob { cb_data: 0, pb_data: std::ptr::null_mut() };
+    let mut blob_in = DataBlob {
+        cb_data: bytes.len() as u32,
+        pb_data: bytes.as_mut_ptr(),
+    };
+    let mut blob_out = DataBlob {
+        cb_data: 0,
+        pb_data: std::ptr::null_mut(),
+    };
     let desc = description();
     let ok = unsafe {
         CryptProtectData(
@@ -79,8 +88,14 @@ pub fn protect(plain: &str) -> String {
 }
 
 fn decrypt(bytes: &mut [u8], flags: u32) -> Option<String> {
-    let mut blob_in = DataBlob { cb_data: bytes.len() as u32, pb_data: bytes.as_mut_ptr() };
-    let mut blob_out = DataBlob { cb_data: 0, pb_data: std::ptr::null_mut() };
+    let mut blob_in = DataBlob {
+        cb_data: bytes.len() as u32,
+        pb_data: bytes.as_mut_ptr(),
+    };
+    let mut blob_out = DataBlob {
+        cb_data: 0,
+        pb_data: std::ptr::null_mut(),
+    };
     let ok = unsafe {
         CryptUnprotectData(
             &mut blob_in,
@@ -116,12 +131,18 @@ pub fn unprotect(stored: &str) -> Option<String> {
     } else {
         return Some(stored.to_string());
     };
-    let mut bytes = base64::engine::general_purpose::STANDARD.decode(cipher).ok()?;
+    let mut bytes = base64::engine::general_purpose::STANDARD
+        .decode(cipher)
+        .ok()?;
     if !legacy {
         return decrypt(&mut bytes, CRYPTPROTECT_UI_FORBIDDEN);
     }
-    decrypt(&mut bytes, CRYPTPROTECT_UI_FORBIDDEN)
-        .or_else(|| decrypt(&mut bytes, CRYPTPROTECT_LOCAL_MACHINE | CRYPTPROTECT_UI_FORBIDDEN))
+    decrypt(&mut bytes, CRYPTPROTECT_UI_FORBIDDEN).or_else(|| {
+        decrypt(
+            &mut bytes,
+            CRYPTPROTECT_LOCAL_MACHINE | CRYPTPROTECT_UI_FORBIDDEN,
+        )
+    })
 }
 
 /// True when the stored value is DPAPI ciphertext (current or legacy format).

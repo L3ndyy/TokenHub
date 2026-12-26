@@ -1,7 +1,6 @@
 'use client';
 
 import { clsx } from 'clsx';
-import { cn } from '@/lib/utils';
 import { ReactNode } from 'react';
 
 interface CardProps {

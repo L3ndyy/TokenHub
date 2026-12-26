@@ -21,7 +21,9 @@ fn rotated_path(app_dir: &Path, index: usize) -> PathBuf {
 }
 
 fn rotate_if_needed(app_dir: &Path, path: &Path) {
-    let too_big = std::fs::metadata(path).map(|meta| meta.len() >= MAX_LOG_BYTES).unwrap_or(false);
+    let too_big = std::fs::metadata(path)
+        .map(|meta| meta.len() >= MAX_LOG_BYTES)
+        .unwrap_or(false);
     if !too_big {
         return;
     }
@@ -51,7 +53,11 @@ pub fn write_line(app_dir: &Path, level: &str, context: &str, message: &str) {
         context,
         message.replace(['\r', '\n'], " ")
     );
-    if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+    {
         let _ = file.write_all(line.as_bytes());
     }
 }

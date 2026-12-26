@@ -1,96 +1,89 @@
-# Token Harbor proxy для OpenCode
+# Релей TokenHub
 
-Маленький бесплатный прокси на Vercel, который передаёт запросы OpenCode к
-`tokenharbor.ai` через сервер во Франкфурте. Так у OpenCode один стабильный
-адрес для работы с провайдером: зарубежный IP принимает запросы и проверяет
-API-ключ.
+Публичный прокси перед Token Harbor и NVIDIA для OpenCode. Прячется за `relay.postroenie.online`
+и `th.postroenie.online`: клиент ходит на релей, а тот передаёт запрос в `tokenharbor.ai` или
+`integrate.api.nvidia.com`. Сам релей не хранит API-ключи — OpenCode отправляет ключ в
+`Authorization` на каждый запрос, релей передаёт его дальше. Заголовки с реальным IP клиента и
+геолокацией наверх не уходят.
 
-Прокси меняет **только** `baseURL` провайдера `tokenharbor`. Остальные
-провайдеры (`tokenlavka`, `refuseless`) и весь остальной трафик идут напрямую.
+Общее ядро — `shared/relay.mjs`: маршрутизация, проверка секрета, фильтрация заголовков,
+форвардинг и формат ошибок. Два деплоя используют его с разными опциями:
 
-## Схема
+| | Vercel (`api/proxy.mjs`) | Cloudflare Worker (`cloudflare/worker.mjs`) |
+| --- | --- | --- |
+| Сервис в `/status` | `tokenhub-relay` | `tokenhub-relay-cf` |
+| Домен | `th.postroenie.online` | `relay.postroenie.online` |
+| Путь запроса | `/api/proxy/<SECRET>/...` (rewrite → `?__p=`) | `/<SECRET>/...` и старый `/api/proxy/<SECRET>/...` |
+| Тело запроса | буферизуется (`arrayBuffer`) | потоковое |
+| Таймаут | 290 с (лимит функции 300 с) | нет, Workers держат поток |
+| Сжатие ответа | `accept-encoding: identity`, чтобы SSE шёл сразу | как отдал upstream |
+| Debug ошибок 502 | `cause` и `target` в ответе | только `error` и `message` |
+| Публичные пути панели | `/app`, `/_next`, `/api/telegram/webapp` | те же |
+| `/status` и `/health` | без секрета | без секрета |
+| Cron-задачи | Vercel Cron | Cloudflare Cron Triggers (`scheduled`) |
 
-```
-OpenCode
-  └─ https://th.postroenie.online/api/proxy/<PROXY_SECRET>/v1/chat/completions
-       └─ Vercel Function (fra1, Frankfurt)
-            └─ https://tokenharbor.ai/v1/chat/completions
-```
+## Переменные окружения
 
-API-ключ нигде не хранится: OpenCode присылает его в `Authorization`, прокси
-передаёт заголовок дальше.
+| Переменная | Назначение | По умолчанию |
+| --- | --- | --- |
+| `PROXY_SECRET` | секрет в пути; без него релей открыт (так было и раньше) | — |
+| `PROXY_SECRET_PREVIOUS` | старые секреты для ротации (`запятая/пробел/точка с запятой`) | — |
+| `UPSTREAM_ORIGIN` | Token Harbor | `https://tokenharbor.ai` |
+| `NVIDIA_ORIGIN` | NVIDIA API | `https://integrate.api.nvidia.com` |
+| `PANEL_ORIGIN` | панель для `/app`, `/panel/...` и cron | `https://tokenhub-panel.vercel.app` |
+| `CRON_SECRET` | только Cloudflare Worker: Bearer для `/api/cron/*` | — |
 
-## Почему нужен свой домен
+## Vercel: `th.postroenie.online`
 
-Для стабильной работы прокси использует собственный домен, а не `*.vercel.app` —
-сейчас это `th.postroenie.online`:
+Vercel сопоставляет функцию с точным путём, поэтому вложенный путь приходит через rewrite в
+`vercel.json` (`/api/proxy/(.*)` → `/api/proxy?__p=$1`). Остальные rewrite-пути (`/app`, `/_next`,
+`/status`, `/api/telegram/webapp`) тоже идут через `api/proxy.mjs`. Прямой вызов
+`/api/proxy/<SECRET>/...` работает для ручных тестов.
 
-1. В проекте на Vercel добавь домен (Settings → Domains → Add).
-2. У регистратора создай запись:
-
-   | Тип | Имя | Значение |
-   | --- | --- | --- |
-   | CNAME | `th` | `<vercel-dns-...>.vercel-dns-017.com.` |
-
-3. Дождись статуса `Valid Configuration` в Vercel.
-
-Без своего домена OpenCode может получать `302` (Vercel Deployment Protection) —
-это не ошибка прокси.
-
-### Зачем `vercel.json`
-
-Vercel отдаёт файл функции только по его точному пути, поэтому вложенные пути
-(`/api/proxy/<SECRET>/v1/...`) не доходят до функции. В `vercel.json` стоит
-rewrite, который заворачивает хвост в параметр `__p`:
-
-```json
-{ "rewrites": [ { "source": "/api/proxy/(.*)", "destination": "/api/proxy?__p=$1" } ] }
-```
-
-`api/proxy.mjs` сам понимает оба вида: и rewrite (`?__p=...`), и прямой путь
-`/api/proxy/<...>`. Остальные query-параметры сохраняются, `__p` вырезается.
-
-## Деплой
-
-Из этой папки:
+Деплой и секреты:
 
 ```powershell
 vercel deploy --prod --yes --project tokenharbor-proxy
-```
-
-Первый деплой создаст проект. Затем добавь секрет (придумай длинную строку,
-например 24–32 случайных символа):
-
-```powershell
-vercel env add PROXY_SECRET production --value "<СЕКРЕТ>" --project tokenharbor-proxy --yes --sensitive
-```
-
-И передеплой, чтобы функция увидела переменную:
-
-```powershell
-vercel deploy --prod --yes --project tokenharbor-proxy
-```
-
-Опционально можно поменять upstream:
-
-```powershell
+vercel env add PROXY_SECRET production --value "<секрет>" --project tokenharbor-proxy --yes --sensitive
 vercel env add UPSTREAM_ORIGIN production --value "https://tokenharbor.ai" --project tokenharbor-proxy --yes
 ```
 
-По умолчанию в коде уже стоит `https://tokenharbor.ai`.
+`*.vercel.app` закрыт Deployment Protection (302 на SSO), поэтому в OpenCode используется только
+свой домен `th.postroenie.online`.
 
-## Настройка OpenCode
+## Cloudflare Worker: `relay.postroenie.online`
 
-В `~/.config/opencode/opencode.json` у провайдера `tokenharbor` замени
-`options.baseURL`:
+Модульный формат (`main = "worker.mjs"`), конфиг — `cloudflare/wrangler.toml`: домен
+`relay.postroenie.online`, `workers_dev = true`, `global_fetch_strictly_public`, переменные
+`UPSTREAM_ORIGIN`, `NVIDIA_ORIGIN`, `PANEL_ORIGIN` и cron-триггеры `0 7 * * *` (health) и
+`0 9 * * *` (напоминания). Cron вызывает `/api/cron/health` или `/api/cron/reminders` панели с
+`Authorization: Bearer $CRON_SECRET`; без `CRON_SECRET` задача молча пропускается.
+
+```powershell
+cd services\relay
+wrangler secret put PROXY_SECRET --config cloudflare\wrangler.toml
+wrangler secret put PROXY_SECRET_PREVIOUS --config cloudflare\wrangler.toml
+wrangler secret put CRON_SECRET --config cloudflare\wrangler.toml
+wrangler deploy --config cloudflare\wrangler.toml
+```
+
+### Ротация секрета
+
+1. Записать новый секрет в `PROXY_SECRET`, старый — в `PROXY_SECRET_PREVIOUS` (можно несколько
+   значений через запятую, пробел или `;`).
+2. Задеплоить Worker (Vercel пересоберётся сам после обновления env).
+3. Обновить `baseURL` в OpenCode (`~/.config/opencode/opencode.json`) или в TokenHub.
+4. Убрать старый секрет из `PROXY_SECRET_PREVIOUS` и задеплоить снова.
+
+## Подключение OpenCode
 
 ```json
 "tokenharbor": {
   "npm": "@ai-sdk/openai-compatible",
   "name": "Token Harbor",
   "options": {
-    "baseURL": "https://th.postroenie.online/api/proxy/<PROXY_SECRET>/v1",
-    "apiKey": "<твой ключ Token Harbor>"
+    "baseURL": "https://relay.postroenie.online/<PROXY_SECRET>/v1",
+    "apiKey": "<ваш ключ Token Harbor>"
   },
   "models": {
     "deepseek-v4.1-flash:free": { "name": "DeepSeek V4.1 Flash (free)" },
@@ -100,68 +93,51 @@ vercel env add UPSTREAM_ORIGIN production --value "https://tokenharbor.ai" --pro
 }
 ```
 
-Больше ничего менять не нужно. Провайдеры `tokenlavka` и `refuseless` остаются
-как есть и ходят напрямую. OpenCode читает конфиг при запуске, поэтому после
-правки приложение нужно перезапустить (в TokenHub — кнопка «Перезапустить»).
-После этого выбираешь `tokenharbor/deepseek-v4.1-flash:free` и работаешь через
-прокси.
+Префикс `/nvidia` после секрета направляет запрос в NVIDIA (`/<SECRET>/nvidia/v1/...`),
+`/panel` — в панель. Без секрета работают только `/app`, `/_next`, `/api/telegram/webapp`,
+`/status` и `/health`.
+
+Для Vercel полный адрес: `https://th.postroenie.online/api/proxy/<PROXY_SECRET>/v1`.
 
 ## Проверка
 
-Здоровье прокси:
-
 ```powershell
-curl.exe "https://th.postroenie.online/api/proxy/<PROXY_SECRET>/health"
-# {"ok":true,"upstream":"https://tokenharbor.ai"}
-```
+# состояние релея (версия и время)
+curl.exe "https://relay.postroenie.online/status"
+# {"ok":true,"service":"tokenhub-relay-cf","version":"1.0.0","time":"..."}
 
-Без ключа Token Harbor должен вернуть `401`:
+# здоровье и адреса upstream
+curl.exe "https://relay.postroenie.online/<PROXY_SECRET>/health"
 
-```powershell
-curl.exe -i "https://th.postroenie.online/api/proxy/<PROXY_SECRET>/v1/models"
-```
+# без ключа Token Harbor должен ответить 401
+curl.exe -i "https://relay.postroenie.online/<PROXY_SECRET>/v1/models"
 
-С ключом:
-
-```powershell
-curl.exe -i "https://th.postroenie.online/api/proxy/<PROXY_SECRET>/v1/models" `
-  -H "Authorization: Bearer <КЛЮЧ>"
-```
-
-Стриминг:
-
-```powershell
-curl.exe -N -X POST "https://th.postroenie.online/api/proxy/<PROXY_SECRET>/v1/chat/completions" `
-  -H "Authorization: Bearer <КЛЮЧ>" `
+# потоковый ответ
+curl.exe -N -X POST "https://relay.postroenie.online/<PROXY_SECRET>/v1/chat/completions" `
+  -H "Authorization: Bearer <ключ>" `
   -H "Content-Type: application/json" `
   -d '{\"model\":\"deepseek-v4.1-flash:free\",\"messages\":[{\"role\":\"user\",\"content\":\"Say OK\"}],\"stream\":true}'
 ```
 
-## Как переиспользовать
+Панель через релей: `https://th.postroenie.online/app` (и `/api/telegram/webapp` для Telegram
+Web App). Секрет для этих путей не нужен — данные защищены проверкой `initData` на стороне панели.
 
-Прокси универсальный: он просто перенаправляет путь на `UPSTREAM_ORIGIN`.
-Если другой провайдер тоже должен ходить через релей, сделай второй Vercel-проект
-(или второй секретный путь) с другим `UPSTREAM_ORIGIN` и поменяй `baseURL`
-только у этого провайдера.
+## Тесты
+
+```powershell
+cd services\relay
+npm test
+```
+
+`node --test` без зависимостей: `test/relay.test.mjs` проверяет роутинг, секреты и ротацию,
+фильтрацию заголовков, буферизованное и потоковое тело, ошибки 502, rewrite Vercel и
+legacy-префикс Worker.
 
 ## Ограничения
 
-- Vercel Hobby: бесплатно, без карты. Лимиты — 1 млн вызовов функций и 100 ГБ
-  трафика в месяц; для текстовых запросов это очень много.
-- Максимальная длительность функции — 300 секунд, стриминг поддерживается.
-- Прокси не логирует заголовки и тело запросов. В логах Vercel видны только
-  путь (включая `PROXY_SECRET`) и статус.
-- Секрет в пути нужен только от чужих запросов. Без ключа Token Harbor прокси
-  всё равно бесполезен, но секрет не даёт гонять через него чужой трафик.
-
-## Если что-то не работает
-
-| Симптом | Причина / решение |
-| --- | --- |
-| `403` | Сервер отклонил запрос. Проверь, что прокси задеплоен в `fra1` и `UPSTREAM_ORIGIN` указывает на `https://tokenharbor.ai`. |
-| `401 Unauthorized` | Прокси работает, но OpenCode не передал ключ. Проверь `apiKey` у провайдера. |
-| `404 Not found` | Не совпал `PROXY_SECRET` в URL или путь не начинается с `/api/proxy`. |
-| `302` на `vercel.com/sso-api` | Запрос идёт на `*.vercel.app`. Нужен свой домен (`th.postroenie.online`). |
-| Соединение не устанавливается | Проверь, что запрос идёт на собственный домен `th.postroenie.online`, а не на `*.vercel.app`. |
-| Ответ приходит целиком, без стриминга | Проверь, что запрос идёт на `/v1/chat/completions` с `"stream": true`, и что в ответе `content-type: text/event-stream`. |
-| `FUNCTION_INVOCATION_TIMEOUT` | Запрос дольше 300 секунд. Для обычных ответов не должно случаться. |
+- Vercel Hobby: функций на аккаунт хватает; ответ длиннее 300 с обрежется таймаутом функции.
+- Размер тела запроса ограничен платформой (Vercel — 4,5 МБ, Cloudflare — 100 МБ на платном плане).
+- Роутинг и выравнивание форматов стрима не выполняются: релей передаёт тело ответа как есть.
+- Заголовки `content-encoding`, `content-length`, `transfer-encoding` ответа удаляются: `fetch`
+  в Node/Workers сам распаковывает gzip, и клиент не должен распаковывать повторно.
+- Без `PROXY_SECRET` релей открыт всем, у кого есть адрес. В проде секрет обязателен.
