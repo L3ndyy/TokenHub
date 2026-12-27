@@ -317,9 +317,12 @@ export function KeysView() {
   };
 
   const handleReorder = (next: KeyStatus[]) => {
-    setItems(next);
+    // The list is re-sorted by `order` on every render, so the new positions must be
+    // written into `order` — otherwise the dropped row snaps back to its old place.
+    const ordered = next.map((key, index) => ({ ...key, order: index + 1 }));
+    setItems(ordered);
     if (!canReorder) return;
-    reorderKeys(next.map((key) => key.id)).catch((err) => {
+    reorderKeys(ordered.map((key) => key.id)).catch((err) => {
       addToast({ title: 'Не удалось сохранить порядок', description: (err as Error).message, type: 'error' });
     });
   };
@@ -688,7 +691,7 @@ export function KeysView() {
                 as="div"
                 key={key.id}
                 value={key}
-                className="flex cursor-grab items-center gap-4 bg-[var(--card)] p-4 transition-colors duration-[120ms] ease-out hover:bg-[var(--card-hover)] active:cursor-grabbing"
+                className="flex cursor-grab items-center gap-4 p-4 transition-colors duration-[120ms] ease-out hover:bg-[var(--card-hover)] active:cursor-grabbing"
               >
                 {renderRow(key)}
               </Reorder.Item>
