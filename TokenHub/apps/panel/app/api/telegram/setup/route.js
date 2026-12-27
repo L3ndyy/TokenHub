@@ -15,7 +15,7 @@ const API = `https://api.telegram.org/bot${TOKEN}`;
 const BRAND_NAME = "Token Hub — доступ к OpenCode";
 const BRAND_SHORT = "Пул ключей для OpenCode";
 const BRAND_DESCRIPTION =
-  "Token Hub: доступ к OpenCode, продление в Telegram, веб-кабинет, история оплат и поддержка.";
+  "Token Hub: доступ к OpenCode, продление в Telegram, веб-кабинет, история оплат и поддержка. Кодовое слово для согласования оплаты: Platega test.";
 
 /** Sets the visible name, descriptions and the avatar; every step is best-effort. */
 async function setBrand() {

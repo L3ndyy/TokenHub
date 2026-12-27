@@ -968,7 +968,8 @@ async function clientHome(chatId, messageId, from, options = {}) {
       `• Ключи переключаются сами, когда заканчивается лимит\n` +
       `• Готовые скиллы и память ассистента\n` +
       `• Ключ приходит в этот чат после оплаты — обычно до 15 минут</blockquote>\n\n` +
-      `<blockquote><b>Тарифы</b>\n${planLines}</blockquote>`;
+      `<blockquote><b>Тарифы</b>\n${planLines}</blockquote>\n\n` +
+      `Кодовое слово сервиса для согласования оплаты: <b>Platega test</b>.`;
     const buttons = [
       [{ text: `💳 Купить доступ — ${base.price} ₽`, callback_data: `c:buy:${base.days}` }],
       [
@@ -1013,7 +1014,8 @@ async function clientHome(chatId, messageId, from, options = {}) {
     `💳 Последняя оплата: ${lastLine}</blockquote>` +
     (account.enabled
       ? ""
-      : `\n\n<blockquote>⚠️ Доступ приостановлен администратором. Оплата не включит его автоматически — напишите в поддержку.</blockquote>`);
+      : `\n\n<blockquote>⚠️ Доступ приостановлен администратором. Оплата не включит его автоматически — напишите в поддержку.</blockquote>`) +
+    `\n\nКодовое слово сервиса для согласования оплаты: <b>Platega test</b>.`;
 
   const base = plans[0];
   const buttons = [];
