@@ -115,7 +115,7 @@ export default async function PrivacyPage() {
           ) : null}
           .
         </p>
-        <p>Редакция от 26 декабря 2026 г.</p>
+        <p>Редакция от 27 декабря 2026 г.</p>
       </section>
     </>
   );
