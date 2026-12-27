@@ -2,7 +2,7 @@
 
 use crate::settings::{ApiKeyEntry, AppSettings};
 use crate::SharedApp;
-use chrono::{DateTime, Duration as ChronoDuration, Utc};
+use chrono::{DateTime, Duration as ChronoDuration, NaiveDate, NaiveTime, Utc};
 use futures_util::stream::{self, StreamExt};
 use pool::Fault;
 use serde::Serialize;
@@ -352,6 +352,126 @@ fn parse_reset_value(raw: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
     None
 }
 
+fn month_number(token: &str) -> Option<u32> {
+    let token = token
+        .trim_matches(|c: char| !c.is_ascii_alphabetic())
+        .to_ascii_lowercase();
+    match token.as_str() {
+        "jan" | "january" => Some(1),
+        "feb" | "february" => Some(2),
+        "mar" | "march" => Some(3),
+        "apr" | "april" => Some(4),
+        "may" => Some(5),
+        "jun" | "june" => Some(6),
+        "jul" | "july" => Some(7),
+        "aug" | "august" => Some(8),
+        "sep" | "sept" | "september" => Some(9),
+        "oct" | "october" => Some(10),
+        "nov" | "november" => Some(11),
+        "dec" | "december" => Some(12),
+        _ => None,
+    }
+}
+
+fn parse_digits(token: &str) -> Option<i64> {
+    let digits: String = token
+        .trim_matches(|c: char| !c.is_ascii_digit())
+        .chars()
+        .collect();
+    if digits.is_empty() {
+        None
+    } else {
+        digits.parse::<i64>().ok()
+    }
+}
+
+fn parse_clock(token: &str) -> Option<(u32, u32)> {
+    let token = token.trim_matches(|c: char| !c.is_ascii_digit() && c != ':');
+    let (hours, minutes) = token.split_once(':')?;
+    if minutes.contains(':') {
+        return None;
+    }
+    let hours = hours.parse::<u32>().ok()?;
+    let minutes = minutes.parse::<u32>().ok()?;
+    if hours < 24 && minutes < 60 {
+        Some((hours, minutes))
+    } else {
+        None
+    }
+}
+
+fn parse_year(token: &str) -> Option<i64> {
+    parse_digits(token).filter(|year| (2000..=2100).contains(year))
+}
+
+/// Token Harbor states the real reset in the error message, e.g.
+/// "Your next rolling 7-day period starts on 2 Jan 2027 at 22:31 UTC."
+/// Parse that moment so it wins over the generic `Retry-After` header.
+fn reset_from_text(message: &str) -> Option<DateTime<Utc>> {
+    let tokens: Vec<&str> = message.split_whitespace().collect();
+    for (index, token) in tokens.iter().enumerate() {
+        let Some(month) = month_number(token) else {
+            continue;
+        };
+        // "2 Jan 2027" or "Jan 2, 2027"
+        let (day, after_day) = if let Some(day) = index
+            .checked_sub(1)
+            .and_then(|i| tokens.get(i))
+            .and_then(|value| parse_digits(value))
+            .filter(|day| (1..=31).contains(day))
+        {
+            (day, index + 1)
+        } else if let Some(day) = tokens
+            .get(index + 1)
+            .and_then(|value| parse_digits(value))
+            .filter(|day| (1..=31).contains(day))
+        {
+            (day, index + 2)
+        } else {
+            continue;
+        };
+        let Some((year_index, year)) = tokens
+            .iter()
+            .enumerate()
+            .skip(after_day)
+            .take(3)
+            .find_map(|(i, value)| parse_year(value).map(|year| (i, year)))
+        else {
+            continue;
+        };
+        let Some((clock_index, (hour, minute))) = tokens
+            .iter()
+            .enumerate()
+            .skip(year_index + 1)
+            .take(4)
+            .find_map(|(i, value)| parse_clock(value).map(|clock| (i, clock)))
+        else {
+            continue;
+        };
+        if let Some(zone) = tokens.get(clock_index + 1) {
+            let zone = zone.trim_matches(|c: char| !c.is_ascii_alphabetic());
+            if !zone.is_empty()
+                && !zone.eq_ignore_ascii_case("utc")
+                && !zone.eq_ignore_ascii_case("gmt")
+            {
+                continue;
+            }
+        }
+        let date = NaiveDate::from_ymd_opt(year as i32, month, day as u32)?;
+        let time = NaiveTime::from_hms_opt(hour, minute, 0)?;
+        return Some(DateTime::from_naive_utc_and_offset(date.and_time(time), Utc));
+    }
+    None
+}
+
+fn reset_from_message(body: &str) -> Option<DateTime<Utc>> {
+    let value = serde_json::from_str::<serde_json::Value>(body).ok()?;
+    let message = value["error"]["message"]
+        .as_str()
+        .or_else(|| value["message"].as_str())?;
+    reset_from_text(message)
+}
+
 /// Exact reset moment from the response when the server provides one.
 pub fn reset_from_parts(
     retry_after: Option<&str>,
@@ -360,6 +480,9 @@ pub fn reset_from_parts(
     now: DateTime<Utc>,
 ) -> Option<DateTime<Utc>> {
     let future = |value: Option<DateTime<Utc>>| value.filter(|moment| *moment > now);
+    if let Some(moment) = future(reset_from_message(body)) {
+        return Some(moment);
+    }
     if let Some(moment) = future(retry_after.and_then(|value| parse_reset_value(value, now))) {
         return Some(moment);
     }
@@ -1007,6 +1130,21 @@ mod tests {
         let body = format!(r#"{{"error":{{"reset_at":"{}"}}}}"#, at.to_rfc3339());
         assert_eq!(reset_from_parts(None, None, &body, now), Some(at));
         assert!(reset_from_parts(Some("-5"), None, "", now).is_none());
+    }
+
+    #[test]
+    fn reset_reads_token_harbor_message_before_retry_after() {
+        let now = DateTime::parse_from_rfc3339("2026-12-27T20:59:00Z")
+            .unwrap()
+            .with_timezone(&Utc);
+        let body = r#"{"error":{"message":"You've used this period's free allowance. Your next rolling 7-day period starts on 2 Jan 2027 at 22:31 UTC. Use the paid model 'deepseek-v4.1-flash' to keep going.","type":"free_tier_limit_reached","code":"free_tier_limit_reached"}}"#;
+        let reset = reset_from_parts(Some("3600"), None, body, now).unwrap();
+        assert_eq!(reset.to_rfc3339(), "2027-01-02T22:31:00+00:00");
+        let long = r#"{"error":{"message":"Your allowance resets on January 2, 2027 at 22:31 UTC."}}"#;
+        assert_eq!(
+            reset_from_parts(None, None, long, now).unwrap().to_rfc3339(),
+            "2027-01-02T22:31:00+00:00"
+        );
     }
 
     #[test]
