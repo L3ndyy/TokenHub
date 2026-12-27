@@ -459,7 +459,10 @@ fn reset_from_text(message: &str) -> Option<DateTime<Utc>> {
         }
         let date = NaiveDate::from_ymd_opt(year as i32, month, day as u32)?;
         let time = NaiveTime::from_hms_opt(hour, minute, 0)?;
-        return Some(DateTime::from_naive_utc_and_offset(date.and_time(time), Utc));
+        return Some(DateTime::from_naive_utc_and_offset(
+            date.and_time(time),
+            Utc,
+        ));
     }
     None
 }
@@ -1140,9 +1143,12 @@ mod tests {
         let body = r#"{"error":{"message":"You've used this period's free allowance. Your next rolling 7-day period starts on 2 Jan 2027 at 22:31 UTC. Use the paid model 'deepseek-v4.1-flash' to keep going.","type":"free_tier_limit_reached","code":"free_tier_limit_reached"}}"#;
         let reset = reset_from_parts(Some("3600"), None, body, now).unwrap();
         assert_eq!(reset.to_rfc3339(), "2027-01-02T22:31:00+00:00");
-        let long = r#"{"error":{"message":"Your allowance resets on January 2, 2027 at 22:31 UTC."}}"#;
+        let long =
+            r#"{"error":{"message":"Your allowance resets on January 2, 2027 at 22:31 UTC."}}"#;
         assert_eq!(
-            reset_from_parts(None, None, long, now).unwrap().to_rfc3339(),
+            reset_from_parts(None, None, long, now)
+                .unwrap()
+                .to_rfc3339(),
             "2027-01-02T22:31:00+00:00"
         );
     }
