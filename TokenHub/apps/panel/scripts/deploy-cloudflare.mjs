@@ -10,6 +10,21 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+// Apply pending DB migrations before shipping code that may depend on new columns.
+// Skipped only when explicitly requested; fails the deploy if the database is unreachable.
+if (!process.argv.includes("--skip-migrate")) {
+  const migrate = spawnSync("node", ["scripts/migrate.mjs"], {
+    cwd: root,
+    stdio: "inherit",
+    shell: process.platform === "win32",
+  });
+  if ((migrate.status ?? 1) !== 0) {
+    console.error("Миграции не применены — деплой остановлен.");
+    process.exit(1);
+  }
+}
+
 const envFile = join(root, ".env.local");
 const hidden = join(root, ".env.local.off");
 const had = existsSync(envFile);

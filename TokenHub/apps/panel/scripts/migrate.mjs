@@ -6,7 +6,7 @@
 //
 // DATABASE_URL берётся из окружения, а если его нет — из .env.local.
 
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
@@ -14,10 +14,25 @@ import { pendingMigrations } from "../lib/migrate.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 if (!process.env.DATABASE_URL) {
+  const envFile = join(root, ".env.local");
   try {
-    process.loadEnvFile(join(root, ".env.local"));
+    process.loadEnvFile(envFile);
   } catch {
     // .env.local отсутствует — DATABASE_URL должен прийти из окружения.
+  }
+  // Some editors save .env.local with a UTF-8 BOM, which makes loadEnvFile skip
+  // every variable; fall back to a manual parse without the BOM.
+  if (!process.env.DATABASE_URL && existsSync(envFile)) {
+    try {
+      const raw = readFileSync(envFile, "utf8").replace(/^\uFEFF/, "");
+      for (const line of raw.split(/\r?\n/)) {
+        const match = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/);
+        if (!match || process.env[match[1]]) continue;
+        process.env[match[1]] = match[2].trim().replace(/^['"]|['"]$/g, "");
+      }
+    } catch {
+      // Ignore and report DATABASE_URL below.
+    }
   }
 }
 
