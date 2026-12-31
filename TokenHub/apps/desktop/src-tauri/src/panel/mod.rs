@@ -53,11 +53,24 @@ pub struct HandedKey {
     pub created_at: Option<String>,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct WeeklyInfo {
+    pub available: bool,
+    pub key_count: i32,
+    pub limit_tokens: i64,
+    pub remaining_tokens: i64,
+    pub used_pct: i32,
+    pub reset_at: Option<String>,
+    pub exhausted: bool,
+}
+
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PanelSnapshot {
     pub label: String,
     pub plan: PlanInfo,
+    pub weekly: WeeklyInfo,
     pub bot: String,
     pub messages: Vec<PanelMessage>,
     pub skills: Vec<PanelSkill>,
@@ -81,22 +94,10 @@ pub fn base_url(settings: &AppSettings) -> String {
         .unwrap_or_else(|| DEFAULT_BASE_URL.to_string())
 }
 
-/// Panel gateways in order of preference: the configured route, then the public relay.
-/// The relay serves `/{secret}/panel/...`, and the configured host may be unreachable.
-pub fn base_urls(settings: &AppSettings) -> Vec<String> {
-    let configured = settings.proxy_base.trim().trim_end_matches('/');
-    let secret = settings.proxy_secret.trim();
-    let mut list: Vec<String> = Vec::new();
-    if !configured.is_empty() && !secret.is_empty() && !configured.contains("example.invalid") {
-        list.push(format!("{configured}/{secret}/panel"));
-        let alt = format!("{}/{secret}/panel", crate::proxy::RELAY_ALT);
-        if alt.to_lowercase() != list[0].to_lowercase() {
-            list.push(alt);
-        }
-    } else {
-        list.push(DEFAULT_BASE_URL.to_string());
-    }
-    list
+/// Panel gateway. The relay no longer proxies the panel (its panel paths return 404),
+/// so the app talks to the panel domain directly.
+pub fn base_urls(_settings: &AppSettings) -> Vec<String> {
+    vec![DEFAULT_BASE_URL.to_string()]
 }
 
 struct PanelReply {
@@ -148,6 +149,7 @@ async fn post(app: &SharedApp, access_key: &str, payload: Value) -> Result<Panel
 type SnapshotParts = (
     String,
     PlanInfo,
+    WeeklyInfo,
     String,
     Vec<PanelMessage>,
     Vec<PanelSkill>,
@@ -164,6 +166,15 @@ fn parse_snapshot(body: &Value) -> SnapshotParts {
         enabled: body["plan"]["enabled"].as_bool().unwrap_or(false),
     };
     let bot = text(&body["bot"]);
+    let weekly = WeeklyInfo {
+        available: body["weekly"]["available"].as_bool().unwrap_or(false),
+        key_count: body["weekly"]["keyCount"].as_i64().unwrap_or(0) as i32,
+        limit_tokens: body["weekly"]["limitTokens"].as_i64().unwrap_or(0),
+        remaining_tokens: body["weekly"]["remainingTokens"].as_i64().unwrap_or(0),
+        used_pct: body["weekly"]["usedPct"].as_i64().unwrap_or(0) as i32,
+        reset_at: body["weekly"]["resetAt"].as_str().map(str::to_string),
+        exhausted: body["weekly"]["exhausted"].as_bool().unwrap_or(false),
+    };
     let messages = body["messages"]
         .as_array()
         .map(|items| {
@@ -227,7 +238,7 @@ fn parse_snapshot(body: &Value) -> SnapshotParts {
         }
         _ => None,
     };
-    (label, plan, bot, messages, skills, handed, proxy)
+    (label, plan, weekly, bot, messages, skills, handed, proxy)
 }
 
 fn apply_states(settings: &mut AppSettings, body: &Value) {
@@ -418,7 +429,7 @@ pub async fn sync(app: &SharedApp) -> PanelSnapshot {
         return snapshot;
     }
 
-    let (label, plan, bot, messages, skills, handed, proxy) = parse_snapshot(&reply.body);
+    let (label, plan, weekly, bot, messages, skills, handed, proxy) = parse_snapshot(&reply.body);
     {
         let mut settings = app.settings.write().unwrap_or_else(|e| e.into_inner());
         settings.panel_blocked = false;
@@ -443,6 +454,7 @@ pub async fn sync(app: &SharedApp) -> PanelSnapshot {
     let snapshot = PanelSnapshot {
         label,
         plan,
+        weekly,
         bot,
         messages,
         skills,

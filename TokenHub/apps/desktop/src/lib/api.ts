@@ -236,9 +236,20 @@ export interface PlanInfo {
   enabled: boolean;
 }
 
+export interface WeeklyInfo {
+  available: boolean;
+  keyCount: number;
+  limitTokens: number;
+  remainingTokens: number;
+  usedPct: number;
+  resetAt: string | null;
+  exhausted: boolean;
+}
+
 export interface PanelSnapshot {
   label: string;
   plan: PlanInfo;
+  weekly?: WeeklyInfo;
   bot: string;
   messages: PanelMessage[];
   skills: PanelSkill[];

@@ -20,6 +20,8 @@ import {
   getPlategaTransaction,
   plategaConfigured,
 } from "../../../lib/platega";
+import { extraKeyState } from "../../../lib/extra-key";
+import { getWeeklyAllowance } from "../../../lib/allowance";
 
 // Telegram admin bot for the panel. Telegram calls this webhook; every update is checked
 // against the shared secret header and the single admin user id, so a stranger who finds
@@ -311,13 +313,13 @@ async function sendVersions(chatId, messageId) {
 
 async function sendPayments(chatId, messageId) {
   const rows = await query(
-    `select id, label, amount, kopecks, days, renew_access_key_id from payments
+    `select id, label, amount, kopecks, days, renew_access_key_id, extra_key from payments
       where status = 'pending' order by created_at desc limit 20`,
   );
 
   const buttons = rows.map((row) => [
     {
-      text: `${row.renew_access_key_id ? "↻" : "＋"} ✅ ${row.label} · ${money(row)}`,
+      text: `${row.renew_access_key_id ? "↻" : "＋"} ✅ ${row.label}${row.extra_key ? " (доп. ключ)" : ""} · ${money(row)}`,
       callback_data: `pay:ok:${row.id}`,
     },
     { text: "✖", callback_data: `pay:no:${row.id}` },
@@ -417,7 +419,7 @@ function orderScene(payment, label, manualLink = "") {
   const total = orderTotal(payment);
   const head =
     `<b>Счёт на оплату</b> · заказ #${payment.id}\n\n` +
-    `<blockquote>📦 Доступ: <b>${payment.days} дней</b>${payment.renew_access_key_id ? " (продление)" : ""}\n` +
+    `<blockquote>📦 ${payment.extra_key ? "Доп. ключ" : "Доступ"}: <b>${payment.days} дней</b>${payment.extra_key ? "" : payment.renew_access_key_id ? " (продление)" : ""}\n` +
     (payment.renew_access_key_id ? `🔑 Аккаунт: <b>${esc(label)}</b>\n` : "") +
     `💳 К оплате: <b>${total}</b>` +
     (payment.promo_code
@@ -427,7 +429,7 @@ function orderScene(payment, label, manualLink = "") {
 
   const waitBlock =
     `<blockquote>⏱ <b>Активация ключа</b>\n` +
-    `Ключ активируется в течение часа — чаще всего это занимает до 15 минут.</blockquote>\n\n`;
+    `${ACTIVATION_PROMISE}</blockquote>\n\n`;
 
   if (payment.platega_url && payment.platega_id) {
     const method = METHOD_LABELS[payment.payment_method] ?? "онлайн";
@@ -514,7 +516,7 @@ async function applyPromo(chatId, code) {
       `select id, label, amount, kopecks, days, status, renew_access_key_id, promo_code,
               discount_pct, chat_message_id, platega_id, platega_url, payment_method
          from payments
-        where telegram_id = $1 and status = 'pending'
+        where telegram_id = $1 and status = 'pending' and extra_key = false
         order by created_at desc limit 1`,
       [chatId],
     )
@@ -914,6 +916,20 @@ async function adminPlans(chatId, rest) {
   return reply(chatId, `Тарифы сохранены: <code>${value}</code>`);
 }
 
+function weeklyLine(weekly) {
+  if (!weekly?.available || !weekly.keyCount) return "";
+  const total = Math.round(weekly.limitTokens / 1_000_000);
+  const left = (weekly.remainingTokens / 1_000_000).toFixed(1).replace(".", ",");
+  const reset = weekly.resetAt ? `, сброс ${dateText(weekly.resetAt)}` : "";
+  return (
+    `📊 Недельный лимит: осталось ≈ <b>${left} из ${total} млн</b> токенов ` +
+    `(${100 - weekly.usedPct}%)${reset}\n`
+  );
+}
+
+const ACTIVATION_PROMISE =
+  "Ключ приходит в чат сразу после подтверждения, обычно 1–2 минуты; при ручной проверке — до часа.";
+
 /** The account this Telegram chat owns, if any. */
 async function clientAccount(chatId) {
   const rows = await query(
@@ -964,11 +980,12 @@ async function clientHome(chatId, messageId, from, options = {}) {
     const text =
       `<b>Token Hub</b> — доступ к OpenCode\n\n` +
       `Здравствуйте, ${esc(clientName(from))}! Здесь можно купить доступ и продлить его. ` +
-      `Ключ активируется в течение часа — чаще всего это занимает до 15 минут.\n\n` +
+      `${ACTIVATION_PROMISE}\n\n` +
       `<blockquote><b>Почему выбирают Token Hub</b>\n` +
       `• Ключи переключаются сами, когда заканчивается лимит\n` +
+      `• Недельный лимит 75 млн токенов на ключ и обновление ключа раз в неделю\n` +
       `• Готовые скиллы и память ассистента\n` +
-      `• Ключ приходит в этот чат после оплаты — обычно до 15 минут</blockquote>\n\n` +
+      `• ${ACTIVATION_PROMISE}</blockquote>\n\n` +
       `<blockquote><b>Тарифы</b>\n${planLines}</blockquote>\n\n` +
       `Кодовое слово сервиса для согласования оплаты: <b>Platega test</b>.`;
     const buttons = [
@@ -995,6 +1012,8 @@ async function clientHome(chatId, messageId, from, options = {}) {
       : left < 0
         ? `закончился ${Math.abs(left)} дн. назад`
         : `осталось ${left} дн.`;
+  const weekly = await getWeeklyAllowance(account.id);
+  const extra = await extraKeyState(account.id);
 
   const history = await query(
     `select amount, kopecks, days, status, paid_at, created_at
@@ -1012,6 +1031,10 @@ async function clientHome(chatId, messageId, from, options = {}) {
     `<blockquote>👤 <b>${esc(clientName(from))}</b>\n` +
     `🔑 Аккаунт: <b>${esc(account.label)}</b>\n` +
     `⏳ Срок: <b>${state}</b>${account.valid_until ? ` до ${dateText(account.valid_until)}` : ""}\n` +
+    (weeklyLine(weekly) || "") +
+    (extra.expiresAt
+      ? `➕ Доп. ключ: <b>до ${dateText(extra.expiresAt)}</b>\n`
+      : "") +
     `💳 Последняя оплата: ${lastLine}</blockquote>` +
     (account.enabled
       ? ""
@@ -1024,6 +1047,16 @@ async function clientHome(chatId, messageId, from, options = {}) {
     buttons.push([
       { text: `💳 Продлить доступ — ${base.price} ₽`, callback_data: `c:buy:${base.days}` },
     ]);
+    if (extra.available && (left === null || left >= 0)) {
+      buttons.push([
+        {
+          text: extra.renewal
+            ? `➕ Продлить доп. ключ — ${extra.price} ₽/мес`
+            : `➕ Доп. ключ — ${extra.price} ₽ первый месяц`,
+          callback_data: "c:extra",
+        },
+      ]);
+    }
   }
   buttons.push([
     { text: "📋 Тарифы", callback_data: "c:plans" },
@@ -1071,7 +1104,8 @@ async function clientPlans(chatId, messageId) {
       (plategaConfigured()
         ? `Выберите срок — заказ создастся сразу.\n`
         : `Выберите тариф — при нажатии на кнопку оплаты появится сообщение о недоступности оплаты.\n`) +
-      `<blockquote>⏱ Ключ активируется в течение часа — чаще всего это занимает до 15 минут.</blockquote>`,
+      `<blockquote>⏱ ${ACTIVATION_PROMISE}\n` +
+      `➕ Дополнительный ключ к аккаунту: 200 ₽ первый месяц, далее 100 ₽/мес — ещё один ключ и +75 млн токенов в неделю.</blockquote>`,
     buttons,
   );
 }
@@ -1119,7 +1153,7 @@ async function clientHelp(chatId, messageId) {
       "«Мой доступ» → «Продлить» → выберите тариф и способ оплаты (СБП или криптовалюта). " +
       "Доступ активируется автоматически.</blockquote>\n" +
       "<blockquote><b>Когда придёт ключ?</b>\n" +
-      "Ключ активируется в течение часа — чаще всего это занимает до 15 минут. Он придёт в этот чат.</blockquote>\n" +
+      `${ACTIVATION_PROMISE} Он придёт в этот чат.</blockquote>\n` +
       "<blockquote><b>Ключ не подходит?</b>\n" +
       "Проверьте, что скопирован целиком; если не помогло — напишите в поддержку.</blockquote>",
     [
@@ -1167,7 +1201,9 @@ async function clientAbout(chatId, messageId) {
       "• Автопереключение ключей без вашего участия\n" +
       "• Готовые скиллы для OpenCode\n" +
       "• Память ассистента между сессиями\n" +
-      "• Продление в Telegram — ключ приходит в чат после оплаты, обычно до 15 минут</blockquote>\n" +
+      "• Недельный лимит 75 млн токенов на ключ и обновление ключа раз в неделю\n" +
+      "• Дополнительный ключ к аккаунту — 200 ₽ первый месяц, далее 100 ₽/мес\n" +
+      `• ${ACTIVATION_PROMISE}</blockquote>\n` +
       "<blockquote><b>Полезные ссылки</b>\n" +
       "• Веб-кабинет — профиль, срок, тарифы и история оплат\n" +
       "• Документы — политика и пользовательское соглашение</blockquote>",
@@ -1187,7 +1223,8 @@ const FAQ = {
   ],
   pay: [
     "Как продлить?",
-    "«Мой доступ» → выберите тариф → выберите способ оплаты (СБП или криптовалюта) и оплатите. Доступ активируется автоматически после подтверждения платежа. Ключ активируется в течение часа — чаще всего это занимает до 15 минут.",
+    "«Мой доступ» → выберите тариф → выберите способ оплаты (СБП или криптовалюта) и оплатите. Доступ активируется автоматически после подтверждения платежа. " +
+      "Ключ приходит в чат сразу после подтверждения, обычно 1–2 минуты; при ручной проверке — до часа.",
     "c:faq",
   ],
   howto: [
@@ -1350,6 +1387,119 @@ async function sendClientOrder(chatId, payment, label, link, messageId = null) {
   return targetId;
 }
 
+/** Additional key attached to the current account: 200 ₽ first month, 100 ₽/month after. */
+async function clientBuyExtra(chatId, from, messageId = null) {
+  const account = await clientAccount(chatId);
+  if (!account) {
+    return answer(
+      chatId,
+      messageId,
+      "<b>Дополнительный ключ</b>\n\nОн подключается к активному аккаунту. Сначала оформите доступ, затем вернитесь сюда.",
+      [[{ text: "« Мой доступ", callback_data: "c:home" }]],
+    );
+  }
+  if (!account.enabled) {
+    const supportRows = await supportBotRows();
+    return answer(
+      chatId,
+      messageId,
+      "Доступ приостановлен администратором — дополнительный ключ не подключить. Сначала напишите в поддержку.",
+      supportRows.length ? supportRows : [[{ text: "« Мой доступ", callback_data: "c:home" }]],
+    );
+  }
+  if (account.valid_until && new Date(account.valid_until) < new Date()) {
+    return answer(
+      chatId,
+      messageId,
+      "<b>Дополнительный ключ</b>\n\nСрок доступа закончился — сначала продлите доступ, потом подключайте дополнительный ключ.",
+      [[{ text: "« Мой доступ", callback_data: "c:home" }]],
+    );
+  }
+
+  const state = await extraKeyState(account.id);
+  if (!state.available) {
+    const supportRows = await supportBotRows([[{ text: "« Мой доступ", callback_data: "c:home" }]]);
+    return answer(
+      chatId,
+      messageId,
+      "<b>Дополнительный ключ</b>\n\nСвободных дополнительных ключей сейчас нет. Напишите в поддержку — сообщим, когда появятся.",
+      supportRows,
+    );
+  }
+
+  if (!plategaConfigured()) {
+    const supportRows = await supportBotRows([[{ text: "« Мой доступ", callback_data: "c:home" }]]);
+    return answer(
+      chatId,
+      messageId,
+      `<b>Оплата пока недоступна</b>\n\n` +
+        `<blockquote>➕ Дополнительный ключ к аккаунту «${esc(account.label)}»\n` +
+        `💳 Стоимость: <b>${state.price} ₽</b> за ${state.days} дней</blockquote>\n\n` +
+        `Платёжная система ещё не подключена. Попробуйте позже или напишите в поддержку.`,
+      supportRows,
+    );
+  }
+
+  const pending = (
+    await query(
+      `select id, label, amount, kopecks, days, renew_access_key_id, promo_code, discount_pct,
+              chat_message_id, platega_id, platega_url, platega_status, payment_method, extra_key
+         from payments
+        where telegram_id = $1 and status = 'pending' and extra_key = true
+        order by created_at desc limit 1`,
+      [chatId],
+    )
+  )[0];
+
+  let payment;
+  let createdNew = false;
+  if (pending && Number(pending.amount) === state.price && Number(pending.days) === state.days) {
+    payment = pending;
+  } else {
+    if (pending) {
+      await query(`update payments set status = 'cancelled' where id = $1 and status = 'pending'`, [
+        pending.id,
+      ]);
+      await releasePromo(pending);
+    }
+    const label = `Доп. ключ · ${account.label}`.slice(0, 120);
+    const created = await query(
+      `insert into payments
+         (label, amount, kopecks, days, renew_access_key_id, telegram_id, telegram_username, extra_key)
+       values ($1, $2, 0, $3, $4, $5, $6, true) returning id`,
+      [label, state.price, state.days, account.id, chatId, String(from?.username ?? "").slice(0, 64)],
+    );
+    payment = {
+      id: created[0].id,
+      label,
+      amount: state.price,
+      kopecks: 0,
+      days: state.days,
+      renew_access_key_id: account.id,
+      telegram_id: chatId,
+      platega_id: null,
+      platega_url: null,
+      platega_status: null,
+      payment_method: null,
+      extra_key: true,
+    };
+    createdNew = true;
+  }
+
+  await sendClientOrder(chatId, payment, account.label, await paymentLink(), messageId);
+  if (createdNew) {
+    await reply(
+      ADMIN_ID,
+      `<b>Новый заказ: дополнительный ключ</b>\n` +
+        `${esc(account.label)} · <a href="tg://user?id=${chatId}">${esc(clientName(from))}</a> (${esc(clientTag(from))})\n` +
+        `${state.days} дн. · <b>${orderTotal(payment)}</b> · ${state.renewal ? "продление" : "первый месяц"}\n` +
+        (plategaUsable(payment)
+          ? "Клиент выберет СБП или криптовалюту — ключ подключится автоматически после подтверждения."
+          : ""),
+    );
+  }
+}
+
 /** Client picks a term: the order waits for the administrator's ✅. */
 async function clientBuy(chatId, from, daysWanted, messageId = null) {
   const account = await clientAccount(chatId);
@@ -1396,7 +1546,7 @@ async function clientBuy(chatId, from, daysWanted, messageId = null) {
       `select id, label, amount, kopecks, days, renew_access_key_id, promo_code, discount_pct,
               chat_message_id, platega_id, platega_url, platega_status, payment_method
          from payments
-        where telegram_id = $1 and status = 'pending'
+        where telegram_id = $1 and status = 'pending' and extra_key = false
         order by created_at desc limit 1`,
       [chatId],
     )
@@ -1456,7 +1606,7 @@ async function clientBuy(chatId, from, daysWanted, messageId = null) {
       `${esc(label)} · <a href="tg://user?id=${chatId}">${esc(clientName(from))}</a> (${esc(clientTag(from))})\n` +
       `${days} дн. · <b>${orderTotal(payment)}</b>${account ? " · продление" : " · новый ключ"}\n` +
       (plategaUsable(payment)
-        ? "Клиент выберет СБП или криптовалюту — доступ активируется автоматически."
+        ? "Клиент выберет СБП или криптовалюту — доступ активируется автоматически после подтверждения."
         : link
           ? ""
           : "Ссылка на оплату не задана: /setlink https://..."),
@@ -1529,7 +1679,7 @@ async function clientPaid(chatId, messageId, from, paymentId) {
   await answer(
     chatId,
     messageId,
-    "<b>Спасибо!</b> Проверяю оплату — ключ придёт в этот чат в течение часа, обычно до 15 минут.",
+    `<b>Спасибо!</b> Проверяю оплату — ${ACTIVATION_PROMISE}`,
     [[{ text: "Мой доступ", callback_data: "c:home" }]],
   );
 
@@ -1538,7 +1688,11 @@ async function clientPaid(chatId, messageId, from, paymentId) {
     `<b>Клиент сообщил об оплате</b>\n` +
       `${esc(payment.label)} · <a href="tg://user?id=${chatId}">${esc(clientName(from))}</a> (${esc(clientTag(from))})\n` +
       `${payment.days} дн. · <b>${money(payment)}</b>` +
-      (payment.renew_access_key_id ? " · продление" : " · новый ключ") +
+      (payment.extra_key
+        ? " · доп. ключ"
+        : payment.renew_access_key_id
+          ? " · продление"
+          : " · новый ключ") +
       "\nСверьте перевод и подтвердите.",
     [
       [
@@ -1553,7 +1707,7 @@ async function loadClientPayment(chatId, paymentId) {
   const rows = await query(
     `select id, label, amount, kopecks, days, status, renew_access_key_id, promo_code,
             discount_pct, chat_message_id, platega_id, platega_url, platega_status,
-            payment_method, telegram_id
+            payment_method, telegram_id, extra_key
        from payments
       where id::text = $1 and telegram_id = $2`,
     [String(paymentId ?? ""), chatId],
@@ -1574,15 +1728,16 @@ async function clientMethod(chatId, messageId, from, method, paymentId) {
       [{ text: "Мой доступ", callback_data: "c:home" }],
     ]);
   }
+  const backTo = payment.extra_key ? "c:extra" : `c:buy:${payment.days}`;
   if (payment.status !== "pending") {
     return answer(chatId, messageId, "Этот заказ отменён. Создайте новый.", [
-      [{ text: "Создать заново", callback_data: `c:buy:${payment.days}` }],
+      [{ text: "Создать заново", callback_data: backTo }],
       [{ text: "Мой доступ", callback_data: "c:home" }],
     ]);
   }
   if (!METHOD_LABELS[method]) {
     return answer(chatId, messageId, "Неизвестный способ оплаты.", [
-      [{ text: "« К заказу", callback_data: `c:buy:${payment.days}` }],
+      [{ text: "« К заказу", callback_data: backTo }],
     ]);
   }
   if (!plategaUsable(payment)) {
@@ -1590,7 +1745,7 @@ async function clientMethod(chatId, messageId, from, method, paymentId) {
       chatId,
       messageId,
       "Онлайн-оплата для этого заказа недоступна. Вернитесь к заказу и оплатите вручную.",
-      [[{ text: "« К заказу", callback_data: `c:buy:${payment.days}` }]],
+      [[{ text: "« К заказу", callback_data: backTo }]],
     );
   }
   if (payment.platega_url && payment.platega_id && payment.payment_method === method) {
@@ -1613,7 +1768,7 @@ async function clientMethod(chatId, messageId, from, method, paymentId) {
       chatId,
       messageId,
       `<b>Не удалось перейти к оплате</b>\nПлатёжная система не ответила. Попробуйте ещё раз через минуту или напишите в поддержку.`,
-      methodRows(payment, [[{ text: "« К заказу", callback_data: `c:buy:${payment.days}` }]]),
+      methodRows(payment, [[{ text: "« К заказу", callback_data: backTo }]]),
     );
   }
 
@@ -1730,7 +1885,7 @@ async function clientCheck(chatId, messageId, paymentId) {
     chatId,
     messageId,
     `<b>Оплата пока не подтверждена</b>\nСтатус платежа: <b>${esc(status || "ожидает")}</b>.\n\n` +
-      `Если вы только что оплатили, ключ активируется в течение часа — чаще всего это занимает до 15 минут. Можно проверить ещё раз чуть позже.`,
+      `Если вы только что оплатили: ${ACTIVATION_PROMISE} Можно проверить ещё раз чуть позже.`,
     rows,
   );
 }
@@ -1776,7 +1931,8 @@ async function handleClientCallback(callback) {
   const messageId = callback.message?.message_id;
   const data = String(callback.data ?? "");
   const payBlocked =
-    !plategaConfigured() && (data === "c:buy" || data.startsWith("c:buy:"));
+    !plategaConfigured() &&
+    (data === "c:buy" || data.startsWith("c:buy:") || data === "c:extra");
   if (payBlocked) {
     await telegram("answerCallbackQuery", {
       callback_query_id: callback.id,
@@ -1886,6 +2042,9 @@ async function handleClientCallback(callback) {
   if (data === "c:buy" || data.startsWith("c:buy:")) {
     return clientBuy(chatId, callback.from, data.slice("c:buy:".length), messageId);
   }
+  if (data === "c:extra") {
+    return clientBuyExtra(chatId, callback.from, messageId);
+  }
 
   return clientHome(chatId, null, callback.from);
 }
@@ -1923,6 +2082,9 @@ async function handleClientMessage(message) {
   }
 
   const startPayload = text.startsWith("/start") ? text.split(/\s+/)[1] ?? "" : "";
+  if (startPayload === "extra") {
+    return clientBuyExtra(chatId, message.from);
+  }
   if (startPayload.startsWith("buy")) {
     const days = startPayload.split("_")[1];
     return clientBuy(chatId, message.from, days);

@@ -3,6 +3,7 @@ import { hashAccessKey } from "../../../lib/db";
 import { decryptSecret } from "../../../lib/secrets";
 import { notifyOnce } from "../../../lib/notify";
 import { hitRateLimit, rateLimitResponse } from "../../../lib/rate-limit";
+import { getWeeklyAllowance } from "../../../lib/allowance";
 
 export const dynamic = "force-dynamic";
 
@@ -145,6 +146,7 @@ export async function POST(request) {
        from key_assignments a
        join private.key_pool p on p.id = a.pool_key_id
       where a.access_key_id = $1
+        and (a.expires_at is null or a.expires_at > now())
         and p.enabled
         and p.daily_limit > 0
         and a.counter_date = current_date
@@ -170,6 +172,7 @@ export async function POST(request) {
        from key_assignments a
        join private.key_pool p on p.id = a.pool_key_id
       where a.access_key_id = $1
+        and (a.expires_at is null or a.expires_at > now())
         and p.enabled
         and (p.expires_at is null or p.expires_at > now())
         and (p.daily_limit = 0
@@ -232,6 +235,7 @@ export async function POST(request) {
   // The bot is where a client renews, so the app needs its address to show "Продлить".
   const botRow = await query(`select value from config where key = 'bot_username'`);
   const bot = String(botRow[0]?.value ?? process.env.TELEGRAM_BOT_USERNAME ?? "T0kenHub_bot").trim();
+  const weekly = await getWeeklyAllowance(access.id);
 
   return Response.json({
     ok: true,
@@ -241,6 +245,7 @@ export async function POST(request) {
       createdAt: access.created_at,
       enabled: access.enabled,
     },
+    weekly,
     bot,
     states,
     handed: delivered,

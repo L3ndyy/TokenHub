@@ -5,6 +5,9 @@ import { editTelegramMessage, notify, sendTelegram } from "./notify";
 
 export const MAX_PAYMENT_RUB = 10000;
 export const APP_DOWNLOAD_URL = "https://github.com/L3ndyy/TokenHub/releases/latest";
+export const EXTRA_KEY_FIRST_RUB = 200;
+export const EXTRA_KEY_RENEW_RUB = 100;
+export const EXTRA_KEY_DAYS = 30;
 
 export const paymentTotal = (payment) =>
   Math.round(Number(payment.amount) * 100 + Number(payment.kopecks || 0)) / 100;
@@ -26,6 +29,70 @@ export async function fulfillPendingPayment(paymentId) {
       )[0];
       if (!current) {
         throw new Error("already_processed");
+      }
+
+      if (current.extra_key) {
+        // Additional key attached to the same account: adds another upstream pool key
+        // (another 75M weekly limit). The first purchase creates the assignment, a
+        // renewal extends the paid expiry of that assignment.
+        const accountId = current.renew_access_key_id;
+        if (!accountId) {
+          throw new Error("extra_key_without_account");
+        }
+        const existing = (
+          await q(
+            `select id from key_assignments
+              where access_key_id = $1 and expires_at is not null
+              order by expires_at desc limit 1 for update`,
+            [accountId],
+          )
+        )[0];
+        let until;
+        if (existing) {
+          const extended = (
+            await q(
+              `update key_assignments
+                  set expires_at = greatest(coalesce(expires_at, now()), now()) + ($2 || ' days')::interval
+                where id = $1
+                returning expires_at`,
+              [existing.id, String(current.days)],
+            )
+          )[0];
+          until = extended?.expires_at ? new Date(extended.expires_at) : null;
+        } else {
+          const pool = (
+            await q(
+              `select p.id from private.key_pool p
+                where p.enabled
+                  and (p.expires_at is null or p.expires_at > now())
+                  and not exists (select 1 from key_assignments a where a.pool_key_id = p.id)
+                order by p.created_at
+                limit 1
+                for update of p skip locked`,
+            )
+          )[0];
+          if (!pool) {
+            throw new Error("no_pool_key");
+          }
+          until = new Date(Date.now() + current.days * 86400000);
+          await q(
+            `insert into key_assignments (pool_key_id, access_key_id, expires_at)
+             values ($1, $2, $3)`,
+            [pool.id, accountId, until.toISOString()],
+          );
+        }
+        await q(`update payments set status = 'paid', paid_at = now() where id = $1`, [current.id]);
+        const acc = (
+          await q(`select label, valid_until, telegram_id from access_keys where id = $1`, [accountId])
+        )[0];
+        result = {
+          payment: current,
+          account: acc ?? { label: current.label, telegram_id: current.telegram_id },
+          until,
+          key: null,
+          extraKey: true,
+        };
+        return;
       }
 
       if (current.renew_access_key_id) {
@@ -176,6 +243,35 @@ export async function processPlategaStatus(payment, tx) {
       return { outcome: "already_handled", payment, status };
     }
 
+    if (payment.extra_key) {
+      let revokedExtra = null;
+      if (payment.renew_access_key_id) {
+        revokedExtra =
+          (
+            await query(
+              `update key_assignments
+                  set expires_at = least(coalesce(expires_at, now()), now())
+                where access_key_id = $1 and expires_at is not null and expires_at > now()
+                returning id`,
+              [payment.renew_access_key_id],
+            )
+          )[0] ?? null;
+      }
+      await notify(
+        `<b>Platega: ${status === "CHARGEBACKED" ? "chargeback (возврат платежа)" : "частичный возврат"}</b>\n` +
+          `Заказ #${esc(payment.id)} · ${esc(payment.label ?? "")} · ${esc(orderTotalText(payment))}\n` +
+          (revokedExtra
+            ? "Дополнительный ключ отключён."
+            : "Активный дополнительный ключ не найден — проверьте платёж вручную."),
+      );
+      return {
+        outcome: status === "CHARGEBACKED" ? "chargeback" : "refund",
+        payment,
+        status,
+        revokedExtra,
+      };
+    }
+
     let keyId = payment.renew_access_key_id ?? payment.access_key_id ?? null;
     if (!keyId && payment.telegram_id) {
       keyId =
@@ -234,6 +330,31 @@ export async function sendPaidNotice({ payment, account, until, key, source = "P
     [{ text: "⬇️ Скачать приложение", url: APP_DOWNLOAD_URL }],
     [{ text: "Мой доступ", callback_data: "c:home" }],
   ];
+
+  if (payment.extra_key) {
+    if (clientChat) {
+      const text =
+        `<b>✅ Дополнительный ключ подключён</b>\n` +
+        `К аккаунту <b>${esc(account?.label ?? payment.label ?? "")}</b> добавлен ещё один ключ — недельный лимит увеличен.\n` +
+        `Оплачен до <b>${untilText}</b>.\n\n` +
+        `<a href="${APP_DOWNLOAD_URL}">Скачать приложение</a>\n\n` +
+        `Продление дополнительного ключа — ${EXTRA_KEY_RENEW_RUB} ₽/мес в разделе «Мой доступ».`;
+      const edited = payment.chat_message_id
+        ? await editTelegramMessage(clientChat, payment.chat_message_id, text, homeRows)
+        : false;
+      if (!edited) {
+        await sendTelegram(clientChat, text, homeRows);
+      }
+    }
+
+    await notify(
+      `<b>Оплачен дополнительный ключ</b> (${source})\n` +
+        `${esc(account?.label ?? payment.label ?? "")} · ${esc(orderTotalText(payment))} · ${payment.days} дн.\n` +
+        `Действует до ${untilText}.\n` +
+        `Чек: «Мой налог» → ${esc(orderTotalText(payment))}.`,
+    );
+    return;
+  }
 
   if (payment.renew_access_key_id) {
     if (clientChat) {

@@ -689,6 +689,29 @@ body:has(.tgapp) {
   line-height: 1.45;
 }
 
+.tg-progress {
+  display: block;
+  height: 8px;
+  margin-top: 10px;
+  border-radius: 999px;
+  background: #262b37;
+  overflow: hidden;
+}
+
+.tg-progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #8b5cf6, #34d399);
+  transition: width 200ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tg-progress span {
+    transition: none;
+  }
+}
+
 .tg-steps ol {
   display: grid;
   gap: 8px;

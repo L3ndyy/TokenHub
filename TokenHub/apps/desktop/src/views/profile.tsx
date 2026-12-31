@@ -211,6 +211,12 @@ export function ProfileView() {
 
   const poolFailures = usage?.poolFailures ?? 0;
 
+  const weekly = panel?.weekly;
+  const weeklyLeftPct = weekly?.available ? Math.max(0, 100 - (weekly.usedPct ?? 0)) : 0;
+  const weeklyReset = weekly?.resetAt ? dateLabel(weekly.resetAt) : null;
+  const weeklyMillion = (value: number) =>
+    new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 }).format(value / 1_000_000);
+
   const METRICS = [
     { label: `${plural(weekResponses, ['запрос', 'запроса', 'запросов'])} за неделю`, value: weekResponses, decimals: 0, suffix: '' },
     { label: `${plural(weekTokens, ['токен', 'токена', 'токенов'])} за неделю`, value: weekTokens / 1_000_000, decimals: 1, suffix: ' млн' },
@@ -282,6 +288,32 @@ export function ProfileView() {
             <p className="mt-4 text-[13px] text-[var(--muted)]">Панель не подключена — данные появятся после активации</p>
           )}
         </div>
+
+        {active && weekly?.available && (
+          <div className="mt-4 rounded-lg border border-[var(--hairline)] bg-[var(--bg-subtle)] p-4">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <p className="text-[11px] uppercase tracking-[0.06em] text-[var(--muted)]">
+                Недельный лимит{weekly.keyCount > 1 ? ` · ключей: ${weekly.keyCount}` : ''}
+              </p>
+              <p className="mono text-[12px] tabular-nums text-[var(--muted)]">
+                осталось {weeklyLeftPct}%
+              </p>
+            </div>
+            <p className="mono mt-2 text-[15px] tabular-nums text-[var(--text)]">
+              ≈ {weeklyMillion(weekly.remainingTokens)} из {weeklyMillion(weekly.limitTokens)} млн токенов
+            </p>
+            <div className="mt-2">
+              <Progress value={weeklyLeftPct} max={100} />
+            </div>
+            <p className="mt-2 text-xs text-[var(--muted)]">
+              {weekly.exhausted
+                ? 'Лимит исчерпан'
+                : weeklyReset
+                  ? `Обновление ключа и лимита: ${weeklyReset}`
+                  : 'Обновление ключа раз в неделю'}
+            </p>
+          </div>
+        )}
 
         <div className="mt-6 flex flex-wrap gap-2">
           <Button variant={expiringSoon ? 'default' : 'outline'} onClick={openBot}>

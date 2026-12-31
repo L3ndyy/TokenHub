@@ -322,6 +322,47 @@ export default function AppPage() {
     }
   };
 
+  const buyExtra = async () => {
+    setBuying(true);
+    setBuyError("");
+    setNotice("");
+    try {
+      if (!data || !data.platega_enabled) {
+        setNotice(
+          "Оплата пока недоступна: платёжная система ещё не подключена. Попробуйте позже или напишите в поддержку.",
+        );
+        return;
+      }
+      const initData = window.Telegram?.WebApp?.initData || readInitData();
+      const response = await fetch("/api/telegram/webapp", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ initData, action: "buy_extra", method }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.ok) {
+        setBuyError(
+          result.message ||
+            "Не удалось создать заказ. Попробуйте ещё раз или напишите в поддержку.",
+        );
+        return;
+      }
+      if (result.mode === "redirect" && result.redirect) {
+        openLink(result.redirect);
+        return;
+      }
+      if (result.mode === "bot") {
+        openBot(result.bot_start || "extra");
+        return;
+      }
+      setBuyError("Не удалось перейти к оплате. Попробуйте ещё раз.");
+    } catch {
+      setBuyError("Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.");
+    } finally {
+      setBuying(false);
+    }
+  };
+
   const initial = (data?.user?.name || "TH").trim().slice(0, 1).toUpperCase();
   const headerStatus = data && account ? statusInfo(account).short : null;
 
@@ -367,6 +408,7 @@ export default function AppPage() {
               buy={buy}
               buying={buying}
               refresh={refresh}
+              buyExtra={buyExtra}
             />
           ) : tab === "plans" ? (
             <PlansTab
@@ -392,6 +434,8 @@ export default function AppPage() {
               account={account}
               openBot={openBot}
               openSupport={openSupport}
+              buying={buying}
+              buyExtra={buyExtra}
             />
           )}
         </main>
@@ -464,6 +508,87 @@ export default function AppPage() {
   );
 }
 
+function WeeklyCard({ weekly }) {
+  if (!weekly?.available || !weekly.keyCount) return null;
+  const leftPct = Math.max(0, 100 - (weekly.usedPct ?? 0));
+  const millions = (value) =>
+    (Number(value) / 1_000_000).toLocaleString("ru-RU", { maximumFractionDigits: 1 });
+  return (
+    <section className="tg-card" aria-label="Недельный лимит">
+      <div className="tg-pay-top">
+        <h3>Недельный лимит</h3>
+        <span className={`tg-pill ${weekly.exhausted ? "warn" : "ok"}`}>осталось {leftPct}%</span>
+      </div>
+      <p style={{ marginTop: 8 }}>
+        ≈ <b>{millions(weekly.remainingTokens)}</b> из {millions(weekly.limitTokens)} млн токенов
+        {weekly.keyCount > 1 ? ` · ключей: ${weekly.keyCount}` : ""}
+      </p>
+      <div
+        className="tg-progress"
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={leftPct}
+        aria-label="Остаток недельного лимита"
+      >
+        <span style={{ width: `${leftPct}%` }} />
+      </div>
+      <p className="tg-note" style={{ marginTop: 10 }}>
+        {weekly.resetAt
+          ? `Обновление ключа и лимита: ${dateText(weekly.resetAt)}.`
+          : "Ключ обновляется раз в неделю."}
+      </p>
+    </section>
+  );
+}
+
+function ExtraKeyCard({ extra, account, buying, buyExtra, openSupport }) {
+  if (!account || !extra) return null;
+  const expired =
+    account.valid_until && new Date(account.valid_until).getTime() < Date.now();
+  if (!account.enabled || expired) return null;
+  return (
+    <section className="tg-card" aria-label="Дополнительный ключ">
+      <div className="tg-pay-top">
+        <h3>Доп. ключ к аккаунту</h3>
+        <span className="tg-pill">
+          {extra.renewal ? `${extra.price} ₽/мес` : `${extra.price} ₽`}
+        </span>
+      </div>
+      <p style={{ marginTop: 8 }}>
+        Ещё один ключ в пуле — недельный лимит увеличивается на 75 млн токенов.
+        {extra.expiresAt
+          ? ` Подключён до ${dateText(extra.expiresAt)}.`
+          : ` Первый месяц — ${extra.price} ₽, далее ${extra.renewal ? extra.price : 100} ₽/мес.`}
+      </p>
+      {extra.available ? (
+        <div className="tg-actions">
+          <button
+            type="button"
+            className="tg-btn tg-btn-primary tg-btn-block"
+            disabled={buying}
+            onClick={buyExtra}
+          >
+            {buying
+              ? "Создаём заказ…"
+              : extra.renewal
+                ? `Продлить доп. ключ — ${extra.price} ₽/мес`
+                : `Подключить доп. ключ — ${extra.price} ₽`}
+          </button>
+        </div>
+      ) : (
+        <p className="tg-note" style={{ marginTop: 8 }}>
+          Свободных дополнительных ключей сейчас нет.{" "}
+          <button type="button" className="tg-foot-link" onClick={openSupport}>
+            Напишите в поддержку
+          </button>{" "}
+          — сообщим, когда появятся.
+        </p>
+      )}
+    </section>
+  );
+}
+
 function HomeTab({
   data,
   account,
@@ -477,6 +602,7 @@ function HomeTab({
   buy,
   buying,
   refresh,
+  buyExtra,
 }) {
   const chooseDefault = () => {
     setSelectedDays(plans[0].days);
@@ -636,6 +762,15 @@ function HomeTab({
           </div>
         </div>
       )}
+
+      <WeeklyCard weekly={data.weekly} />
+      <ExtraKeyCard
+        extra={data.extra_key}
+        account={account}
+        buying={buying}
+        buyExtra={buyExtra}
+        openSupport={openSupport}
+      />
 
       {pending && (
         <section className="tg-card">
@@ -862,8 +997,8 @@ function PlansTab({
             <Icon name="clock" size={18} />
           </span>
           <div>
-            <b>Ключ активируется в течение часа</b>
-            <p>Чаще всего это занимает до 15 минут. Ключ придёт в чат с ботом.</p>
+            <b>Ключ приходит в чат сразу после подтверждения</b>
+            <p>Обычно 1–2 минуты; при ручной проверке — до часа.</p>
           </div>
         </div>
       </section>
@@ -877,8 +1012,8 @@ function PlansTab({
             временно недоступна, сообщение появится прямо здесь.
           </li>
           <li>
-            Ключ активируется в течение часа — чаще всего это занимает до 15 минут. Он придёт в
-            чат с ботом.
+            Ключ приходит в чат сразу после подтверждения, обычно 1–2 минуты; при ручной
+            проверке — до часа.
           </li>
         </ol>
       </section>
@@ -936,7 +1071,7 @@ function HistoryTab({ payments, setTab }) {
   );
 }
 
-function ProfileTab({ data, account, openBot, openSupport }) {
+function ProfileTab({ data, account, openBot, openSupport, buying, buyExtra }) {
   if (!data) {
     return (
       <>
@@ -1006,6 +1141,19 @@ function ProfileTab({ data, account, openBot, openSupport }) {
         )}
       </section>
 
+      {account && (
+        <>
+          <WeeklyCard weekly={data.weekly} />
+          <ExtraKeyCard
+            extra={data.extra_key}
+            account={account}
+            buying={buying}
+            buyExtra={buyExtra}
+            openSupport={openSupport}
+          />
+        </>
+      )}
+
       <section className="tg-card tg-menu">
         <button type="button" className="tg-link-row" onClick={openSupport}>
           <span className="tg-link-row-main">
@@ -1061,7 +1209,7 @@ function AboutCard() {
       <ul className="tg-benefits">
         <li>Автопереключение ключей без вашего участия.</li>
         <li>Готовые скиллы и память ассистента между сессиями.</li>
-        <li>Продление в Telegram — ключ приходит в чат после оплаты, обычно до 15 минут.</li>
+        <li>Ключ приходит в чат сразу после подтверждения, обычно 1–2 минуты; при ручной проверке — до часа.</li>
       </ul>
       <p className="tg-muted">
         Ключ доступа не показывается в кабинете — он хранится в чате с ботом.

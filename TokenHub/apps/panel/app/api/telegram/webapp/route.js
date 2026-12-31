@@ -6,6 +6,8 @@ import { MAX_PAYMENT_RUB, releasePromo } from "../../../../lib/payments";
 import { notify } from "../../../../lib/notify";
 import { esc } from "../../../../lib/messages";
 import { hitRateLimit, rateLimitResponse } from "../../../../lib/rate-limit";
+import { extraKeyState } from "../../../../lib/extra-key";
+import { getWeeklyAllowance } from "../../../../lib/allowance";
 
 // The Telegram Web App ("профиль" button in the bot). The page itself is static: the
 // bot token never leaves the server, and every profile request is verified here against
@@ -74,6 +76,7 @@ const publicPayment = (p) => ({
   status: p.status ?? "pending",
   payment_method: p.payment_method ?? null,
   platega_url: p.platega_url ?? null,
+  extra_key: Boolean(p.extra_key),
 });
 
 /** Creates or reuses a pending order from the Mini App and starts a Platega payment. */
@@ -127,7 +130,7 @@ async function buyFromWebApp(user, chatId, account, plans, body) {
       `select id, label, amount, kopecks, days, renew_access_key_id, promo_code, discount_pct,
               chat_message_id, platega_id, platega_url, platega_status, payment_method, telegram_id
          from payments
-        where telegram_id = $1 and status = 'pending'
+        where telegram_id = $1 and status = 'pending' and extra_key = false
         order by created_at desc limit 1`,
       [chatId],
     )
@@ -254,6 +257,187 @@ async function buyFromWebApp(user, chatId, account, plans, body) {
   }
 }
 
+/** Buys or renews the additional key attached to the account from the Mini App. */
+async function buyExtraFromWebApp(user, chatId, account, body) {
+  if (!account) {
+    return {
+      status: 400,
+      body: {
+        ok: false,
+        error: "no_account",
+        message: "Сначала оформите доступ — дополнительный ключ подключается к активному аккаунту.",
+      },
+    };
+  }
+  if (!account.enabled) {
+    return {
+      status: 403,
+      body: {
+        ok: false,
+        error: "account_disabled",
+        message: "Доступ приостановлен — дополнительный ключ не подключить. Напишите в поддержку.",
+      },
+    };
+  }
+  if (account.valid_until && new Date(account.valid_until) < new Date()) {
+    return {
+      status: 403,
+      body: {
+        ok: false,
+        error: "account_expired",
+        message: "Срок доступа закончился — сначала продлите доступ, потом подключайте дополнительный ключ.",
+      },
+    };
+  }
+  if (!plategaConfigured()) {
+    return { status: 200, body: { ok: true, mode: "bot", bot_start: "extra" } };
+  }
+
+  const state = await extraKeyState(account.id);
+  if (!state.available) {
+    return {
+      status: 409,
+      body: {
+        ok: false,
+        error: "no_keys",
+        message: "Свободных дополнительных ключей сейчас нет. Напишите в поддержку — сообщим, когда появятся.",
+      },
+    };
+  }
+
+  const method = String(body?.method ?? "sbp");
+  if (!METHOD_LABELS[method]) {
+    return {
+      status: 400,
+      body: { ok: false, error: "unknown_method", message: "Выберите способ оплаты." },
+    };
+  }
+
+  const pending = (
+    await query(
+      `select id, label, amount, kopecks, days, renew_access_key_id, promo_code, discount_pct,
+              chat_message_id, platega_id, platega_url, platega_status, payment_method, telegram_id, extra_key
+         from payments
+        where telegram_id = $1 and status = 'pending' and extra_key = true
+        order by created_at desc limit 1`,
+      [chatId],
+    )
+  )[0];
+
+  let payment;
+  let createdNew = false;
+  if (
+    pending &&
+    Number(pending.amount) === state.price &&
+    Number(pending.days) === state.days &&
+    Number(pending.renew_access_key_id) === Number(account.id)
+  ) {
+    payment = pending;
+  } else {
+    if (pending) {
+      await query(`update payments set status = 'cancelled' where id = $1 and status = 'pending'`, [
+        pending.id,
+      ]);
+      await releasePromo(pending);
+    }
+    const label = `Доп. ключ · ${account.label}`.slice(0, 120);
+    const created = await query(
+      `insert into payments
+         (label, amount, kopecks, days, renew_access_key_id, telegram_id, telegram_username, extra_key)
+       values ($1, $2, 0, $3, $4, $5, $6, true) returning id`,
+      [
+        label,
+        state.price,
+        state.days,
+        account.id,
+        chatId,
+        String(user.username ?? "").slice(0, 64),
+      ],
+    );
+    payment = {
+      id: created[0].id,
+      label,
+      amount: state.price,
+      kopecks: 0,
+      days: state.days,
+      renew_access_key_id: account.id,
+      telegram_id: chatId,
+      platega_id: null,
+      platega_url: null,
+      platega_status: null,
+      payment_method: null,
+      extra_key: true,
+    };
+    createdNew = true;
+  }
+
+  if (payment.platega_url && payment.platega_id && payment.payment_method === method) {
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        mode: "redirect",
+        redirect: payment.platega_url,
+        payment: publicPayment(payment),
+      },
+    };
+  }
+
+  try {
+    const created = await createPlategaPayment({ payment, method });
+    await query(
+      `update payments
+          set platega_id = $2, platega_url = $3, platega_status = 'PENDING', payment_method = $4
+        where id = $1 and status = 'pending'`,
+      [payment.id, created.id, created.redirect, method],
+    );
+    if (createdNew) {
+      await notify(
+        `<b>Новый заказ из веб-кабинета</b> (дополнительный ключ)\n` +
+          `${esc(payment.label)} · ${esc(user.username ? `@${user.username}` : "без username")}\n` +
+          `${payment.days} дн. · <b>${money(payment)}</b>\n` +
+          `Способ: ${esc(METHOD_LABELS[method])}. ${state.renewal ? "Продление" : "Первый месяц"} дополнительного ключа.`,
+      );
+    }
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        mode: "redirect",
+        redirect: created.redirect,
+        payment: publicPayment({
+          ...payment,
+          platega_id: created.id,
+          platega_url: created.redirect,
+          platega_status: "PENDING",
+          payment_method: method,
+        }),
+      },
+    };
+  } catch (error) {
+    if (createdNew) {
+      await query(`update payments set status = 'cancelled' where id = $1 and status = 'pending'`, [
+        payment.id,
+      ]);
+    }
+    await notify(
+      `<b>Platega: не удалось создать платёж из веб-кабинета</b>\n` +
+        `Заказ #${payment.id} · ${esc(payment.label)} · ${payment.days} дн. · ${payment.amount} ₽\n` +
+        `Способ: ${esc(METHOD_LABELS[method])}\n` +
+        `<code>${esc(String(error?.message ?? error))}</code>`,
+    );
+    return {
+      status: 502,
+      body: {
+        ok: false,
+        error: "platega_failed",
+        message:
+          "Платёжная система не ответила. Попробуйте ещё раз через минуту или напишите в поддержку.",
+      },
+    };
+  }
+}
+
 export async function POST(request) {
   let body = {};
   try {
@@ -270,7 +454,7 @@ export async function POST(request) {
   const chatId = Number(user.id);
 
   const action = String(body?.action ?? "");
-  if (action === "buy") {
+  if (action === "buy" || action === "buy_extra") {
     const limit = await hitRateLimit(`webapp:buy:${chatId}`, 5, 600);
     if (limit.limited) {
       return rateLimitResponse(
@@ -290,7 +474,7 @@ export async function POST(request) {
   )[0] ?? null;
 
   const payments = await query(
-    `select amount, kopecks, days, status, created_at, paid_at, payment_method, platega_url
+    `select amount, kopecks, days, status, created_at, paid_at, payment_method, platega_url, extra_key
        from payments
       where telegram_id = $1 or access_key_id = $2 or renew_access_key_id = $2
       order by created_at desc limit 10`,
@@ -314,6 +498,13 @@ export async function POST(request) {
     const result = await buyFromWebApp(user, chatId, account, plans, body);
     return Response.json(result.body, { status: result.status });
   }
+  if (action === "buy_extra") {
+    const result = await buyExtraFromWebApp(user, chatId, account, body);
+    return Response.json(result.body, { status: result.status });
+  }
+
+  const weekly = account ? await getWeeklyAllowance(account.id) : { available: false, keyCount: 0 };
+  const extraKey = account ? await extraKeyState(account.id) : null;
 
   return Response.json({
     ok: true,
@@ -339,6 +530,8 @@ export async function POST(request) {
     price,
     days,
     plans,
+    weekly,
+    extra_key: extraKey,
     platega_enabled: Boolean(process.env.PLATEGA_MERCHANT_ID && process.env.PLATEGA_SECRET),
     max_payment: 10000,
     bot_username: String(cfg.bot_username ?? "").trim(),
