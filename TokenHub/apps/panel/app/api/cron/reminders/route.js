@@ -1,7 +1,7 @@
 import { query } from "../../../../lib/db";
 import { parsePlans } from "../../../../lib/plans";
 import { esc } from "../../../../lib/messages";
-import { sameSecret } from "../../../../lib/secrets";
+import { cronRoute } from "../../../../lib/cron";
 import { fetchWithTimeout } from "../../../../lib/http";
 
 // Client reminders: three days before the term ends, on the day it ends, and after it ends.
@@ -30,15 +30,7 @@ async function send(chatId, text, rows) {
   }
 }
 
-export async function GET(request) {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) {
-    return Response.json({ ok: false, error: "cron_not_configured" }, { status: 503 });
-  }
-  if (!sameSecret(request.headers.get("authorization"), `Bearer ${secret}`)) {
-    return Response.json({ ok: false }, { status: 401 });
-  }
-
+export const GET = cronRoute("reminders", async () => {
   if (!TOKEN) {
     return Response.json({ ok: false, error: "bot_not_configured" }, { status: 503 });
   }
@@ -116,4 +108,4 @@ export async function GET(request) {
   }
 
   return Response.json({ ok: true, checked: rows.length, sent });
-}
+});

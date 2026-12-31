@@ -18,6 +18,7 @@ vi.mock("../secrets.js", () => ({
 }));
 vi.mock("../notify.js", () => ({
   notify: mocks.notify,
+  notifyOnce: vi.fn(),
   sendTelegram: vi.fn(),
   editTelegramMessage: vi.fn(),
 }));

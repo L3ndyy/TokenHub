@@ -1,10 +1,10 @@
 import { query } from "../../../../lib/db";
 import { esc } from "../../../../lib/messages";
-import { sameSecret } from "../../../../lib/secrets";
+import { cronRoute } from "../../../../lib/cron";
 import { fetchWithTimeout } from "../../../../lib/http";
 
 // Daily health digest for the administrator: nobody is online, keys are about to lapse,
-// or a handed key is failing. Runs on Vercel's cron (see vercel.json) and messages the bot.
+// or a handed key is failing. Called by the unified /api/cron/daily cron and messages the bot.
 export const dynamic = "force-dynamic";
 
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? "";
@@ -32,15 +32,7 @@ async function send(text) {
   }
 }
 
-export async function GET(request) {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) {
-    return Response.json({ ok: false, error: "cron_not_configured" }, { status: 503 });
-  }
-  if (!sameSecret(request.headers.get("authorization"), `Bearer ${secret}`)) {
-    return Response.json({ ok: false }, { status: 401 });
-  }
-
+export const GET = cronRoute("health", async () => {
   // Housekeeping: old rate-limit windows, used TOTP steps and other short-lived rows.
   await query(`delete from rate_limits where window_start < now() - interval '2 days'`);
   await query(`delete from admin_totp_used where used_at < now() - interval '1 day'`);
@@ -166,4 +158,4 @@ export async function GET(request) {
 
   const sent = await send("<b>Token Hub — сводка</b>\n" + lines.join("\n"));
   return Response.json({ ok: true, sent });
-}
+});

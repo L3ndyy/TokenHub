@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "tokenhub-panel",
-  "main": ".open-next/worker.js",
+  "main": "cloudflare/entry.js",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat", "nodejs_compat_populate_process_env"],
   "assets": {
@@ -20,6 +20,10 @@
   ],
   "observability": {
     "enabled": true
+  },
+  // Daily cron: /api/cron/daily (deliveries, Platega reconciliation, health, reminders).
+  "triggers": {
+    "crons": ["0 7 * * *"]
   },
   // The old workers.dev address stays alive for networks where it still works.
   "workers_dev": true,

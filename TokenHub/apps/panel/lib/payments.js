@@ -1,7 +1,8 @@
 import { hashAccessKey, newAccessKey, query, transaction } from "./db";
-import { encryptSecret } from "./secrets";
+import { decryptSecret, encryptSecret } from "./secrets";
 import { esc, dateText } from "./messages";
-import { editTelegramMessage, notify, sendTelegram } from "./notify";
+import { editTelegramMessage, notify, notifyOnce, sendTelegram } from "./notify";
+import { getPlategaTransaction, plategaConfigured } from "./platega";
 
 export const MAX_PAYMENT_RUB = 10000;
 export const APP_DOWNLOAD_URL = "https://github.com/L3ndyy/TokenHub/releases/latest";
@@ -322,6 +323,27 @@ export async function processPlategaStatus(payment, tx) {
   return { outcome: "noted", payment, status };
 }
 
+async function recordDelivery(payment, delivered) {
+  if (!payment?.id) return;
+  try {
+    if (delivered) {
+      await query(
+        `update payments set delivered_at = now(), delivery_attempts = delivery_attempts + 1
+          where id = $1 and delivered_at is null`,
+        [payment.id],
+      );
+    } else {
+      await query(
+        `update payments set delivery_attempts = delivery_attempts + 1
+          where id = $1 and delivered_at is null`,
+        [payment.id],
+      );
+    }
+  } catch {
+    // Delivery bookkeeping must not break the payment flow.
+  }
+}
+
 /** Sends the key/renewal result to the client and the receipt note to the admin. */
 export async function sendPaidNotice({ payment, account, until, key, source = "Platega" }) {
   const untilText = until ? new Date(until).toLocaleDateString("ru-RU") : dateText(until);
@@ -332,6 +354,12 @@ export async function sendPaidNotice({ payment, account, until, key, source = "P
   ];
 
   if (payment.extra_key) {
+    const adminText =
+      `<b>Оплачен дополнительный ключ</b> (${source})\n` +
+      `${esc(account?.label ?? payment.label ?? "")} · ${esc(orderTotalText(payment))} · ${payment.days} дн.\n` +
+      `Действует до ${untilText}.\n` +
+      `Чек: «Мой налог» → ${esc(orderTotalText(payment))}.`;
+    let delivered;
     if (clientChat) {
       const text =
         `<b>✅ Дополнительный ключ подключён</b>\n` +
@@ -342,21 +370,22 @@ export async function sendPaidNotice({ payment, account, until, key, source = "P
       const edited = payment.chat_message_id
         ? await editTelegramMessage(clientChat, payment.chat_message_id, text, homeRows)
         : false;
-      if (!edited) {
-        await sendTelegram(clientChat, text, homeRows);
-      }
+      delivered = edited || (await sendTelegram(clientChat, text, homeRows));
+      await notify(adminText);
+    } else {
+      delivered = await notify(adminText);
     }
-
-    await notify(
-      `<b>Оплачен дополнительный ключ</b> (${source})\n` +
-        `${esc(account?.label ?? payment.label ?? "")} · ${esc(orderTotalText(payment))} · ${payment.days} дн.\n` +
-        `Действует до ${untilText}.\n` +
-        `Чек: «Мой налог» → ${esc(orderTotalText(payment))}.`,
-    );
-    return;
+    await recordDelivery(payment, delivered);
+    return delivered;
   }
 
   if (payment.renew_access_key_id) {
+    const adminText =
+      `<b>Оплата получена</b> (${source})\n` +
+      `${esc(account?.label ?? payment.label ?? "")} · ${esc(orderTotalText(payment))} · ${payment.days} дн.\n` +
+      `Продлено до ${untilText}.\n` +
+      `Чек: «Мой налог» → ${esc(orderTotalText(payment))}.`;
+    let delivered;
     if (clientChat) {
       const text =
         `<b>✅ Оплачено</b>\n` +
@@ -366,19 +395,24 @@ export async function sendPaidNotice({ payment, account, until, key, source = "P
       const edited = payment.chat_message_id
         ? await editTelegramMessage(clientChat, payment.chat_message_id, text, homeRows)
         : false;
-      if (!edited) {
-        await sendTelegram(clientChat, text, homeRows);
-      }
+      delivered = edited || (await sendTelegram(clientChat, text, homeRows));
+      await notify(adminText);
+    } else {
+      delivered = await notify(adminText);
     }
-
-    await notify(
-      `<b>Оплата получена</b> (${source})\n` +
-        `${esc(account?.label ?? payment.label ?? "")} · ${esc(orderTotalText(payment))} · ${payment.days} дн.\n` +
-        `Продлено до ${untilText}.\n` +
-        `Чек: «Мой налог» → ${esc(orderTotalText(payment))}.`,
-    );
-    return;
+    await recordDelivery(payment, delivered);
+    return delivered;
   }
+
+  let delivered;
+  const adminText =
+    `<b>Оплата подтверждена</b> (${source})\n` +
+    `${esc(payment.label)} · ${esc(orderTotalText(payment))}\n` +
+    (clientChat
+      ? "Ключ автоматически отправлен клиенту в Telegram.\n"
+      : `Ключ доступа (отправьте клиенту): <code>${esc(key)}</code>\n`) +
+    `Действует до ${untilText}.\n` +
+    `Чек: «Мой налог» → ${esc(orderTotalText(payment))}.`;
 
   if (clientChat) {
     const text =
@@ -390,18 +424,147 @@ export async function sendPaidNotice({ payment, account, until, key, source = "P
     const edited = payment.chat_message_id
       ? await editTelegramMessage(clientChat, payment.chat_message_id, text, homeRows)
       : false;
-    if (!edited) {
-      await sendTelegram(clientChat, text, homeRows);
+    delivered = edited || (await sendTelegram(clientChat, text, homeRows));
+    await notify(adminText);
+  } else {
+    delivered = await notify(adminText);
+  }
+  await recordDelivery(payment, delivered);
+  return delivered;
+}
+
+/**
+ * Retries delivery of paid orders whose Telegram message never reached the client.
+ * Runs from the daily cron; alerts the admin once an order failed three attempts.
+ */
+export async function retryUndeliveredPayments(limit = 20) {
+  const rows = await query(
+    `select * from payments
+      where status = 'paid' and delivered_at is null
+        and paid_at > now() - interval '3 days'
+      order by paid_at
+      limit $1`,
+    [limit],
+  );
+  let delivered = 0;
+  let failed = 0;
+  for (const payment of rows) {
+    try {
+      const accountId = payment.renew_access_key_id ?? payment.access_key_id ?? null;
+      const account = accountId
+        ? (
+            await query(
+              `select id, label, valid_until, telegram_id, key_cipher
+                 from access_keys where id = $1`,
+              [accountId],
+            )
+          )[0] ?? null
+        : null;
+      if (!account) {
+        failed += 1;
+        continue;
+      }
+      let until = account.valid_until ? new Date(account.valid_until) : null;
+      if (payment.extra_key) {
+        const extra = (
+          await query(
+            `select expires_at from key_assignments
+              where access_key_id = $1 and expires_at is not null
+              order by expires_at desc limit 1`,
+            [accountId],
+          )
+        )[0];
+        until = extra?.expires_at ? new Date(extra.expires_at) : null;
+      }
+      let key = null;
+      if (!payment.extra_key && !payment.renew_access_key_id && account.key_cipher) {
+        try {
+          key = decryptSecret(account.key_cipher);
+        } catch {
+          key = null;
+        }
+      }
+      const ok = await sendPaidNotice({
+        payment,
+        account,
+        until,
+        key,
+        source: "Повтор",
+      });
+      if (ok) delivered += 1;
+      else failed += 1;
+    } catch {
+      failed += 1;
     }
   }
 
-  await notify(
-    `<b>Оплата подтверждена</b> (${source})\n` +
-      `${esc(payment.label)} · ${esc(orderTotalText(payment))}\n` +
-      (clientChat
-        ? "Ключ автоматически отправлен клиенту в Telegram.\n"
-        : `Ключ доступа (отправьте клиенту): <code>${esc(key)}</code>\n`) +
-      `Действует до ${untilText}.\n` +
-      `Чек: «Мой налог» → ${esc(orderTotalText(payment))}.`,
+  const stuck = await query(
+    `select id, label, amount, kopecks, delivery_attempts
+       from payments
+      where status = 'paid' and delivered_at is null
+        and paid_at > now() - interval '3 days'
+        and delivery_attempts >= 3
+      order by paid_at
+      limit 20`,
   );
+  for (const row of stuck) {
+    await notifyOnce(
+      `undelivered:${row.id}`,
+      `<b>Не доставлено клиенту</b>\n` +
+        `Заказ #${row.id} · ${esc(row.label)} · ${esc(orderTotalText(row))}\n` +
+        `Попыток: ${row.delivery_attempts}. Проверьте чат с ботом и отправьте ключ вручную.`,
+      query,
+    );
+  }
+  return { checked: rows.length, delivered, failed, stuck: stuck.length };
+}
+
+/**
+ * Reconciles PENDING orders that have a Platega transaction id by asking Platega for
+ * the current status. Covers lost webhooks; CONFIRMED still goes through the same
+ * idempotent processPlategaStatus path.
+ */
+export async function reconcilePendingPlatega({
+  limit = 20,
+  minAgeMinutes = 5,
+  maxAgeHours = 48,
+} = {}) {
+  if (!plategaConfigured()) {
+    return { configured: false, checked: 0, paid: 0, failed: 0 };
+  }
+  const rows = await query(
+    `select * from payments
+      where status = 'pending' and platega_id is not null
+        and created_at < now() - ($1 || ' minutes')::interval
+        and created_at > now() - ($2 || ' hours')::interval
+      order by created_at
+      limit $3`,
+    [String(minAgeMinutes), String(maxAgeHours), limit],
+  );
+  let checked = 0;
+  let paid = 0;
+  let failed = 0;
+  for (const payment of rows) {
+    try {
+      const tx = await getPlategaTransaction(payment.platega_id);
+      checked += 1;
+      const outcome = await processPlategaStatus(payment, tx);
+      if (outcome.outcome === "paid") {
+        await sendPaidNotice({ ...outcome, source: "Platega (сверка)" });
+        paid += 1;
+      } else if (outcome.outcome === "amount_mismatch") {
+        await notifyOnce(
+          `reconcile-mismatch:${payment.id}`,
+          `<b>Platega: сумма не совпадает</b>\n` +
+            `Заказ #${payment.id} · ${esc(payment.label)}\n` +
+            `Ожидалось: ${esc(orderTotalText(payment))}, пришло: ${esc(tx?.amount ?? tx?.paymentDetails?.amount ?? "-")} ${esc(tx?.currency ?? tx?.paymentDetails?.currency ?? "")}.\n` +
+            `Заказ не выдан — проверьте вручную.`,
+          query,
+        );
+      }
+    } catch {
+      failed += 1;
+    }
+  }
+  return { configured: true, checked, paid, failed };
 }
