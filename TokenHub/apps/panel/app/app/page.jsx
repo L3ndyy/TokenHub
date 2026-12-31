@@ -3,7 +3,7 @@
 // Telegram Mini App: личный кабинет Token Hub. Данные приходят с сервера только после
 // проверки initData; ключ доступа и токен бота на клиент не попадают.
 import Script from "next/script";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { planDiscount, planPerMonth } from "../../lib/plans";
 
 const DEFAULT_BOT = "T0kenHub_bot";
@@ -158,7 +158,9 @@ export default function AppPage() {
   const [buying, setBuying] = useState(false);
   const [buyError, setBuyError] = useState("");
   const [notice, setNotice] = useState("");
+  const [loadError, setLoadError] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
+  const modalRef = useRef(null);
 
   useEffect(() => {
     let stopped = false;
@@ -189,11 +191,23 @@ export default function AppPage() {
         .then((r) => r.json())
         .then((j) => {
           if (stopped) return;
-          setData(j.ok ? j : null);
+          if (j.ok) {
+            setData(j);
+            setLoadError("");
+          } else {
+            setData(null);
+            setLoadError(
+              j.message ||
+                "Не удалось подтвердить вход через Telegram. Откройте кабинет заново из бота.",
+            );
+          }
           setPhase("done");
         })
         .catch(() => {
-          if (!stopped) setPhase("done");
+          if (!stopped) {
+            setLoadError("Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.");
+            setPhase("done");
+          }
         });
     };
 
@@ -365,11 +379,49 @@ export default function AppPage() {
 
   const initial = (data?.user?.name || "TH").trim().slice(0, 1).toUpperCase();
   const headerStatus = data && account ? statusInfo(account).short : null;
+  const payModalOpen = Boolean(notice || buyError);
+  const closePayModal = () => {
+    setNotice("");
+    setBuyError("");
+  };
+
+  useEffect(() => {
+    if (!payModalOpen) return;
+    const onKey = (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setNotice("");
+        setBuyError("");
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const nodes = modalRef.current?.querySelectorAll("button, a[href]");
+      if (!nodes?.length) return;
+      const first = nodes[0];
+      const last = nodes[nodes.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    const timer = setTimeout(() => {
+      modalRef.current?.querySelector("button")?.focus();
+    }, 0);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      clearTimeout(timer);
+    };
+  }, [payModalOpen]);
 
   return (
     <>
       <Script src="https://telegram.org/js/telegram-web-app.js" strategy="afterInteractive" />
       <div className="tgapp">
+        <h1 className="tg-visually-hidden">Token Hub — личный кабинет</h1>
         <header className="tg-top">
           <div className="tg-brand">
             <div className="tg-mark">TH</div>
@@ -394,6 +446,37 @@ export default function AppPage() {
               <div className="tg-skeleton short" />
               <div className="tg-skeleton short" />
             </div>
+          ) : loadError && !data ? (
+            <section className="tg-empty" role="alert">
+              <div className="tg-empty-icon">
+                <Icon name="support" size={20} />
+              </div>
+              <h2>Не удалось загрузить кабинет</h2>
+              <p>{loadError}</p>
+              <div className="tg-actions">
+                <button
+                  type="button"
+                  className="tg-btn tg-btn-primary tg-btn-sm"
+                  onClick={refresh}
+                >
+                  Повторить
+                </button>
+                <button
+                  type="button"
+                  className="tg-btn tg-btn-secondary tg-btn-sm"
+                  onClick={() => openBot()}
+                >
+                  Открыть бота
+                </button>
+                <button
+                  type="button"
+                  className="tg-btn tg-btn-secondary tg-btn-sm"
+                  onClick={openSupport}
+                >
+                  Поддержка
+                </button>
+              </div>
+            </section>
           ) : tab === "home" ? (
             <HomeTab
               data={data}
@@ -470,36 +553,47 @@ export default function AppPage() {
           ))}
         </nav>
 
-        {(notice || buyError) && (
+        {payModalOpen && (
           <div
             className="tg-modal-backdrop"
             role="dialog"
             aria-modal="true"
             aria-labelledby="tg-pay-modal-title"
-            onClick={() => {
-              setNotice("");
-              setBuyError("");
-            }}
+            aria-describedby="tg-pay-modal-text"
+            onClick={closePayModal}
           >
-            <div className="tg-modal" onClick={(event) => event.stopPropagation()}>
+            <div
+              className="tg-modal"
+              ref={modalRef}
+              onClick={(event) => event.stopPropagation()}
+            >
               <h3 id="tg-pay-modal-title">
                 {buyError ? "Не удалось оформить заказ" : "Оплата пока недоступна"}
               </h3>
-              <p>
+              <p id="tg-pay-modal-text">
                 {buyError ||
                   notice ||
                   "Платёжная система ещё не подключена. Попробуйте позже или напишите в поддержку."}
               </p>
-              <button
-                type="button"
-                className="tg-btn tg-btn-primary tg-btn-block"
-                onClick={() => {
-                  setNotice("");
-                  setBuyError("");
-                }}
-              >
-                Понятно
-              </button>
+              <div className="tg-modal-actions">
+                <button
+                  type="button"
+                  className="tg-btn tg-btn-primary tg-btn-block"
+                  onClick={closePayModal}
+                >
+                  Понятно
+                </button>
+                <button
+                  type="button"
+                  className="tg-btn tg-btn-secondary tg-btn-block"
+                  onClick={() => {
+                    closePayModal();
+                    openSupport();
+                  }}
+                >
+                  Написать в поддержку
+                </button>
+              </div>
             </div>
           </div>
         )}
@@ -871,6 +965,19 @@ function PlansTab({
   const basePlan = plans[0];
   const activePlan = plans.find((p) => p.days === selectedDays) ?? basePlan;
 
+  const onPlanKeyDown = (event, index) => {
+    const keys = ["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"];
+    if (!keys.includes(event.key) || plans.length < 2) return;
+    event.preventDefault();
+    const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : -1;
+    const next = (index + step + plans.length) % plans.length;
+    setSelectedDays(plans[next].days);
+    event.currentTarget
+      .closest('[role="radiogroup"]')
+      ?.querySelectorAll('[role="radio"]')
+      [next]?.focus();
+  };
+
   return (
     <>
       <div className="tg-section-head">
@@ -888,7 +995,7 @@ function PlansTab({
       )}
 
       <div className="tg-plans" role="radiogroup" aria-label="Тарифы">
-        {plans.map((plan) => {
+        {plans.map((plan, index) => {
           const discount = planDiscount(plan, basePlan);
           const selected = plan.days === activePlan.days;
           return (
@@ -897,8 +1004,10 @@ function PlansTab({
               key={plan.days}
               role="radio"
               aria-checked={selected}
+              tabIndex={selected ? 0 : -1}
               className={`tg-plan tg-plan-btn${selected ? " tg-plan-selected" : ""}`}
               onClick={() => setSelectedDays(plan.days)}
+              onKeyDown={(event) => onPlanKeyDown(event, index)}
             >
               <span className="tg-plan-main">
                 <span className="tg-plan-days">

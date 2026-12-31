@@ -35,6 +35,7 @@ export default async function Home() {
     String(cfg.support_bot_username ?? "T0kenHubsup_bot").replace(/^@/, "").trim() ||
     "T0kenHubsup_bot";
   const supportUrl = `https://t.me/${support}`;
+  const botBuyUrl = `${BOT}?start=buy_${plans[0]?.days ?? 30}`;
 
   return (
     <main className="shell landing">
@@ -44,7 +45,7 @@ export default async function Home() {
             <CloudMark />
           </span>
           <span>
-            <h1>Token Hub</h1>
+            <span className="brand-name">Token Hub</span>
             <p className="sub">Прокси ключей для OpenCode</p>
           </span>
         </a>
@@ -74,7 +75,7 @@ export default async function Home() {
           <div className="hero-actions">
             <a
               className="buttonlink primary"
-              href={BOT}
+              href={botBuyUrl}
               target="_blank"
               rel="noopener noreferrer"
             >

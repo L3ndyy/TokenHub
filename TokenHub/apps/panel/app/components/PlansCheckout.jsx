@@ -30,6 +30,20 @@ export default function PlansCheckout({ plans, bestIndex, plategaEnabled, suppor
     setError("");
   };
 
+  const onPlanKeyDown = (event, index) => {
+    const keys = ["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"];
+    if (!keys.includes(event.key) || plans.length < 2) return;
+    event.preventDefault();
+    const step =
+      event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : -1;
+    const next = (index + step + plans.length) % plans.length;
+    choosePlan(plans[next].days);
+    event.currentTarget
+      .closest('[role="radiogroup"]')
+      ?.querySelectorAll('[role="radio"]')
+      [next]?.focus();
+  };
+
   const buy = async () => {
     if (!activePlan || busy) {
       return;
@@ -78,10 +92,12 @@ export default function PlansCheckout({ plans, bestIndex, plategaEnabled, suppor
               key={plan.days}
               role="radio"
               aria-checked={selected}
+              tabIndex={selected ? 0 : -1}
               className={`plan plan-btn${index === bestIndex && plans.length > 1 ? " featured" : ""}${
                 selected ? " selected" : ""
               }`}
               onClick={() => choosePlan(plan.days)}
+              onKeyDown={(event) => onPlanKeyDown(event, index)}
             >
               <span className="plan-days">
                 {plan.days} {plural(plan.days, ["день", "дня", "дней"])}
@@ -156,6 +172,16 @@ export default function PlansCheckout({ plans, bestIndex, plategaEnabled, suppor
             <div className="checkout-notice danger" role="alert">
               <b>Не удалось оформить заказ</b>
               <span>{error}</span>
+              <span className="checkout-notice-actions">
+                <button type="button" onClick={buy} disabled={busy}>
+                  Повторить
+                </button>
+                {supportUrl && (
+                  <a href={supportUrl} target="_blank" rel="noopener noreferrer">
+                    Написать в поддержку
+                  </a>
+                )}
+              </span>
             </div>
           )}
 
