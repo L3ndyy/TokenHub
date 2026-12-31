@@ -33,9 +33,14 @@ export function AppLayout({ children, currentView, onNavigate, onOpenTour, sideb
 
   useEffect(() => {
     setMounted(true);
-    const saved = localStorage.getItem('sidebarCollapsed');
-    if (saved !== null) {
-      setSidebarCollapsed(JSON.parse(saved));
+    try {
+      const saved = localStorage.getItem('sidebarCollapsed');
+      if (saved !== null) {
+        const parsed = JSON.parse(saved);
+        if (typeof parsed === 'boolean') setSidebarCollapsed(parsed);
+      }
+    } catch {
+      /* Ignore corrupted localStorage values and keep the default layout. */
     }
   }, []);
 

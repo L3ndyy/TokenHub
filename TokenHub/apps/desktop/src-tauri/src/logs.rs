@@ -38,6 +38,112 @@ fn rotate_if_needed(app_dir: &Path, path: &Path) {
     let _ = std::fs::rename(path, rotated_path(app_dir, 1));
 }
 
+fn is_token_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_' || c == '-'
+}
+
+fn mask_token(run: &str, keep_prefix: usize) -> String {
+    let chars: Vec<char> = run.chars().collect();
+    if chars.len() <= keep_prefix {
+        return run.to_string();
+    }
+    let prefix: String = chars[..keep_prefix].iter().collect();
+    if chars.len() <= keep_prefix + 4 {
+        return format!("{prefix}••••");
+    }
+    let tail: String = chars[chars.len() - 4..].iter().collect();
+    format!("{prefix}••••{tail}")
+}
+
+fn scrub_bearer(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    let mut index = 0;
+    while index < chars.len() {
+        let candidate: String = chars[index..].iter().take(6).collect();
+        if candidate.eq_ignore_ascii_case("bearer") {
+            let prev_ok = index == 0 || !chars[index - 1].is_ascii_alphanumeric();
+            let next_ok =
+                index + 6 >= chars.len() || !chars[index + 6].is_ascii_alphanumeric();
+            if prev_ok && next_ok {
+                out.extend(&chars[index..index + 6]);
+                index += 6;
+                let ws_start = index;
+                while index < chars.len() && chars[index].is_whitespace() {
+                    index += 1;
+                }
+                out.extend(&chars[ws_start..index]);
+                if index < chars.len() {
+                    let token_start = index;
+                    while index < chars.len()
+                        && !chars[index].is_whitespace()
+                        && !matches!(chars[index], '"' | '\'' | ',' | ')' | '}' | ']')
+                    {
+                        index += 1;
+                    }
+                    let token: String = chars[token_start..index].iter().collect();
+                    if token.chars().count() >= 8 {
+                        out.push_str(&mask_token(&token, 0));
+                    } else {
+                        out.push_str(&token);
+                    }
+                    continue;
+                }
+                continue;
+            }
+        }
+        out.push(chars[index]);
+        index += 1;
+    }
+    out
+}
+
+/// Masks API keys, pool tokens, bearer tokens and long opaque tokens before text
+/// leaves the machine (log file, diagnostics report, clipboard/Telegram).
+pub fn scrub_secrets(text: &str) -> String {
+    if text.is_empty() {
+        return String::new();
+    }
+    let text = scrub_bearer(text);
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    let mut index = 0;
+    while index < chars.len() {
+        if !is_token_char(chars[index]) {
+            out.push(chars[index]);
+            index += 1;
+            continue;
+        }
+        let start = index;
+        while index < chars.len() && is_token_char(chars[index]) {
+            index += 1;
+        }
+        let run: String = chars[start..index].iter().collect();
+        let already_masked = matches!(chars.get(index), Some('…') | Some('•'));
+        if already_masked {
+            out.push_str(&run);
+            continue;
+        }
+        let lower = run.to_ascii_lowercase();
+        let masked = if lower.starts_with("sk-") && run.chars().count() > 3 {
+            mask_token(&run, 3)
+        } else if lower.starts_with("nvapi-") && run.chars().count() > 6 {
+            mask_token(&run, 6)
+        } else if lower.starts_with("thk_pool_") && run.chars().count() > 9 {
+            mask_token(&run, 9)
+        } else if run.chars().count() >= 32
+            && run.chars().any(|c| c.is_ascii_alphabetic())
+            && run.chars().any(|c| c.is_ascii_digit())
+        {
+            mask_token(&run, 0)
+        } else {
+            run
+        };
+        out.push_str(&masked);
+    }
+    out
+}
+
 /// Appends one line; never panics and never blocks the caller with an error.
 pub fn write_line(app_dir: &Path, level: &str, context: &str, message: &str) {
     let dir = log_dir(app_dir);
@@ -51,7 +157,7 @@ pub fn write_line(app_dir: &Path, level: &str, context: &str, message: &str) {
         chrono::Local::now().format("%Y-%m-%d %H:%M:%S"),
         level,
         context,
-        message.replace(['\r', '\n'], " ")
+        scrub_secrets(&message.replace(['\r', '\n'], " "))
     );
     if let Ok(mut file) = std::fs::OpenOptions::new()
         .create(true)
@@ -139,6 +245,23 @@ mod tests {
         let lines = tail(&dir, 2);
         assert_eq!(lines.len(), 2);
         assert!(lines[1].contains("ошибка 4"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn secrets_are_masked_in_logs_and_scrub() {
+        assert_eq!(scrub_secrets("sk-abcdef1234567890"), "sk-••••7890");
+        assert_eq!(scrub_secrets("nvapi-abcdef1234567890"), "nvapi-••••7890");
+        assert_eq!(scrub_secrets("thk_pool_abcdef123456"), "thk_pool_••••3456");
+        assert_eq!(scrub_secrets("Bearer abcdef1234567890"), "Bearer ••••7890");
+        assert!(!scrub_secrets("token=ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890").contains("ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890"));
+        // Already masked values stay readable.
+        assert_eq!(scrub_secrets("ключ sk-••••1234"), "ключ sk-••••1234");
+        let dir = temp_dir("scrub");
+        error(&dir, "test", "Authorization: Bearer abcdef1234567890");
+        let lines = tail(&dir, 5);
+        assert!(lines.iter().any(|line| line.contains("Bearer ••••7890")));
+        assert!(!lines.iter().any(|line| line.contains("abcdef1234567890")));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -89,6 +89,9 @@ export function KeysView() {
   const [editLabel, setEditLabel] = useState('');
   const [editKey, setEditKey] = useState('');
   const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [applying, setApplying] = useState(false);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
   const [progress, setProgress] = useState<CheckProgress | null>(null);
   const [settings, setSettings] = useState<SettingsView | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -165,10 +168,12 @@ export function KeysView() {
   });
 
   const handleAddKey = async () => {
+    if (adding) return;
     if (!newKey.trim()) {
       addToast({ title: 'Вставьте ключ доступа', type: 'warning' });
       return;
     }
+    setAdding(true);
     try {
       await addKey(newLabel.trim() || 'Ключ', newKey.trim());
       setNewLabel('');
@@ -177,6 +182,8 @@ export function KeysView() {
       reload();
     } catch (err) {
       addToast({ title: 'Не удалось добавить ключ', description: (err as Error).message, type: 'error' });
+    } finally {
+      setAdding(false);
     }
   };
 
@@ -211,11 +218,15 @@ export function KeysView() {
   };
 
   const handleApply = async () => {
+    if (applying) return;
+    setApplying(true);
     try {
       const path = await applyOpenCodeConfig();
       addToast({ title: 'Применено в OpenCode', description: path, type: 'success' });
     } catch (err) {
       addToast({ title: 'Не удалось применить', description: (err as Error).message, type: 'error' });
+    } finally {
+      setApplying(false);
     }
   };
 
@@ -273,12 +284,16 @@ export function KeysView() {
   };
 
   const handleToggle = async (id: string) => {
+    if (togglingId) return;
+    setTogglingId(id);
     try {
       const enabled = await toggleKey(id);
       addToast({ title: enabled ? 'Ключ включён' : 'Ключ выключен', type: 'info' });
       reload();
     } catch (err) {
       addToast({ title: 'Не удалось переключить', description: (err as Error).message, type: 'error' });
+    } finally {
+      setTogglingId(null);
     }
   };
 
@@ -320,9 +335,11 @@ export function KeysView() {
     // The list is re-sorted by `order` on every render, so the new positions must be
     // written into `order` — otherwise the dropped row snaps back to its old place.
     const ordered = next.map((key, index) => ({ ...key, order: index + 1 }));
+    const previous = items;
     setItems(ordered);
     if (!canReorder) return;
     reorderKeys(ordered.map((key) => key.id)).catch((err) => {
+      setItems(previous);
       addToast({ title: 'Не удалось сохранить порядок', description: (err as Error).message, type: 'error' });
     });
   };
@@ -416,7 +433,14 @@ export function KeysView() {
           <Button variant="ghost" size="icon" onClick={() => (editing ? setEditingId(null) : startEdit(key))} aria-label="Изменить">
             <Edit className="size-4" strokeWidth={1.5} />
           </Button>
-          <Button variant="ghost" size="icon" onClick={() => handleToggle(key.id)} aria-label={key.enabled ? 'Выключить' : 'Включить'}>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => handleToggle(key.id)}
+            disabled={togglingId !== null}
+            aria-busy={togglingId === key.id}
+            aria-label={key.enabled ? 'Выключить' : 'Включить'}
+          >
             {key.enabled ? <Clock className="size-4" strokeWidth={1.5} /> : <CheckCircle className="size-4" strokeWidth={1.5} />}
           </Button>
           <Button variant="ghost" size="icon" onClick={() => handleCheck(key.id)} aria-label="Проверить ключ">
@@ -470,7 +494,7 @@ export function KeysView() {
           </span>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button onClick={handleApply}>
+          <Button onClick={handleApply} loading={applying} disabled={applying}>
             <CheckCircle className="mr-2 size-4" strokeWidth={1.5} />
             Применить в OpenCode
           </Button>
@@ -590,6 +614,7 @@ export function KeysView() {
               type="checkbox"
               checked={failover}
               onChange={(e) => handleFailover(e.target.checked)}
+              aria-label="Автопереключение ключей"
               className="peer sr-only"
             />
             <div className="peer h-6 w-11 rounded-full bg-[var(--border)] after:absolute after:start-[2px] after:top-[2px] after:h-5 after:w-5 after:rounded-full after:border after:border-[var(--border-strong)] after:bg-[var(--text)] after:content-[''] after:transition-transform peer-checked:bg-[var(--accent)] peer-checked:after:translate-x-full peer-focus:ring-2 peer-focus:ring-[var(--accent)] rtl:peer-checked:after:-translate-x-full"></div>
@@ -669,7 +694,7 @@ export function KeysView() {
             spellCheck={false}
             className="flex-1"
           />
-          <Button variant="outline" onClick={handleAddKey}>
+          <Button variant="outline" onClick={handleAddKey} loading={adding} disabled={adding}>
             <Plus className="mr-2 size-4" strokeWidth={1.5} />
             Добавить
           </Button>

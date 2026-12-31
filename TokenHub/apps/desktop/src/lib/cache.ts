@@ -62,21 +62,26 @@ export class ResponseCache {
 
   load<T>(key: string, loader: () => Promise<T>, ttl: number): Promise<T> {
     const entry = this.entries.get(key);
-    if (entry?.promise) return entry.promise as Promise<T>;
-    if (this.fresh<T>(key, ttl) !== null) {
+    // ttl <= 0 means a forced reload: never join a possibly stale in-flight request.
+    if (ttl > 0 && entry?.promise) return entry.promise as Promise<T>;
+    if (ttl > 0 && this.fresh<T>(key, ttl) !== null) {
       return Promise.resolve(entry!.data as T);
     }
     const promise = loader()
       .then((data) => {
-        this.remember(key, { data, at: this.now(), error: null });
+        if (this.entries.get(key)?.promise === promise) {
+          this.remember(key, { data, at: this.now(), error: null });
+        }
         return data;
       })
       .catch((err) => {
-        this.remember(key, {
-          data: entry?.data ?? null,
-          at: this.now(),
-          error: message(err),
-        });
+        if (this.entries.get(key)?.promise === promise) {
+          this.remember(key, {
+            data: entry?.data ?? null,
+            at: this.now(),
+            error: message(err),
+          });
+        }
         throw err;
       })
       .finally(() => {

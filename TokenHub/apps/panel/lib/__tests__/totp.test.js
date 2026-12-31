@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { totpCode, verifyTotp } from "../totp.js";
+import { totpCode, verifyTotp, verifyTotpStep } from "../totp.js";
 
 // RFC 6238 test secret: ASCII "12345678901234567890" in base32.
 const SECRET = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
@@ -32,5 +32,14 @@ describe("TOTP", () => {
     expect(verifyTotp(SECRET, "abcdef")).toBe(false);
     expect(verifyTotp(SECRET, null)).toBe(false);
     expect(verifyTotp("JBSWY3DPEHPK3PXP", "287082")).toBe(false);
+  });
+
+  it("returns the matched time step for replay protection", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(59_000));
+    const step = Math.floor(59 / 30);
+    expect(verifyTotpStep(SECRET, "287082")).toBe(step);
+    expect(verifyTotpStep(SECRET, totpCode(SECRET, 1))).toBe(step + 1);
+    expect(verifyTotpStep(SECRET, "000000")).toBeNull();
   });
 });

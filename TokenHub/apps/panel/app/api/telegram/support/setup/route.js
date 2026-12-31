@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { query } from "../../../../../lib/db";
-import { decryptSecret } from "../../../../../lib/secrets";
+import { decryptSecret, sameSecret } from "../../../../../lib/secrets";
+import { fetchWithTimeout } from "../../../../../lib/http";
 
 // Настройка вебхука бота поддержки. api.telegram.org из РФ недоступен, поэтому вызов
 // выполняется на Vercel; адрес вебхука — публичный релей с секретом панели.
@@ -12,7 +13,7 @@ const ADMIN = Number(process.env.TELEGRAM_ADMIN_ID ?? "0");
 const API = `https://api.telegram.org/bot${TOKEN}`;
 
 const call = async (method, payload) => {
-  const response = await fetch(`${API}/${method}`, {
+  const response = await fetchWithTimeout(`${API}/${method}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(payload),
@@ -25,7 +26,7 @@ export async function POST(request) {
     return NextResponse.json({ ok: false, error: "bot_not_configured" }, { status: 503 });
   }
   // Секрет не принимается в query: он оставался в логах и истории браузера.
-  if (request.headers.get("x-setup-secret") !== SECRET) {
+  if (!sameSecret(request.headers.get("x-setup-secret"), SECRET)) {
     return NextResponse.json({ ok: false }, { status: 401 });
   }
 

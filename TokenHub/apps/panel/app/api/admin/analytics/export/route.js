@@ -1,13 +1,9 @@
 import { query } from "../../../../../lib/db";
 import { isAdmin } from "../../../../../lib/auth";
+import { csvCell as cell } from "../../../../../lib/csv";
 
 // Usage and revenue per account as a spreadsheet, for a month-end review.
 export const dynamic = "force-dynamic";
-
-const cell = (value) => {
-  const text = String(value ?? "");
-  return /[";\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-};
 
 export async function GET() {
   if (!(await isAdmin())) {

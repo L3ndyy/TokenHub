@@ -37,3 +37,10 @@ export function keyHint(text) {
   const value = String(text ?? "");
   return value.length >= 4 ? value.slice(-4) : value;
 }
+
+/** Constant-time comparison for shared secrets; empty expected values never match. */
+export function sameSecret(actual, expected) {
+  const a = Buffer.from(String(actual ?? ""), "utf8");
+  const b = Buffer.from(String(expected ?? ""), "utf8");
+  return a.length > 0 && a.length === b.length && crypto.timingSafeEqual(a, b);
+}

@@ -1,3 +1,5 @@
+import { fetchWithTimeout } from "./http";
+
 // Platega API client. Server-only: X-Secret must never reach the browser.
 // Docs: https://docs.platega.io/ (base https://api.payplatform.cc).
 const API = (process.env.PLATEGA_API_URL || "https://api.payplatform.cc").replace(/\/+$/, "");
@@ -50,7 +52,7 @@ export async function createPlategaPayment({ payment, method }) {
     payload: `th:${payment.id}`,
   };
 
-  const response = await fetch(`${API}/transaction/process`, {
+  const response = await fetchWithTimeout(`${API}/transaction/process`, {
     method: "POST",
     headers: authHeaders({ "content-type": "application/json" }),
     body: JSON.stringify(body),
@@ -79,7 +81,7 @@ export async function getPlategaTransaction(id) {
     throw new Error("missing_transaction_id");
   }
 
-  const response = await fetch(`${API}/transaction/${encodeURIComponent(id)}`, {
+  const response = await fetchWithTimeout(`${API}/transaction/${encodeURIComponent(id)}`, {
     headers: authHeaders(),
     cache: "no-store",
   });

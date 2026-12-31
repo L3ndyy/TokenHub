@@ -1,4 +1,7 @@
 import { query } from "../../../../lib/db";
+import { esc } from "../../../../lib/messages";
+import { sameSecret } from "../../../../lib/secrets";
+import { fetchWithTimeout } from "../../../../lib/http";
 
 // Daily health digest for the administrator: nobody is online, keys are about to lapse,
 // or a handed key is failing. Runs on Vercel's cron (see vercel.json) and messages the bot.
@@ -12,17 +15,21 @@ async function send(text) {
     return false;
   }
 
-  const response = await fetch(`https://api.telegram.org/bot${TOKEN}/sendMessage`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      chat_id: ADMIN,
-      text,
-      parse_mode: "HTML",
-      disable_web_page_preview: true,
-    }),
-  });
-  return response.ok;
+  try {
+    const response = await fetchWithTimeout(`https://api.telegram.org/bot${TOKEN}/sendMessage`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        chat_id: ADMIN,
+        text,
+        parse_mode: "HTML",
+        disable_web_page_preview: true,
+      }),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
 }
 
 export async function GET(request) {
@@ -30,9 +37,14 @@ export async function GET(request) {
   if (!secret) {
     return Response.json({ ok: false, error: "cron_not_configured" }, { status: 503 });
   }
-  if (request.headers.get("authorization") !== `Bearer ${secret}`) {
+  if (!sameSecret(request.headers.get("authorization"), `Bearer ${secret}`)) {
     return Response.json({ ok: false }, { status: 401 });
   }
+
+  // Housekeeping: old rate-limit windows, used TOTP steps and other short-lived rows.
+  await query(`delete from rate_limits where window_start < now() - interval '2 days'`);
+  await query(`delete from admin_totp_used where used_at < now() - interval '1 day'`);
+  await query(`delete from login_attempts where at < now() - interval '1 day'`);
 
   const offline = await query(
     `select label, app_version from access_keys
@@ -117,7 +129,7 @@ export async function GET(request) {
   if (offline.length) {
     lines.push(`<b>Не выходили на связь сутки</b>: ${offline.length}`);
     for (const row of offline.slice(0, 10)) {
-      lines.push(`· ${row.label} (${row.app_version || "версия ?"})`);
+      lines.push(`· ${esc(row.label)} (${esc(row.app_version || "версия ?")})`);
     }
   }
   if (cancelled.length) {
@@ -126,25 +138,25 @@ export async function GET(request) {
   if (staleOrders.length) {
     lines.push(`<b>Заказы ждут подтверждения сутки+</b>: ${staleOrders.length}`);
     for (const row of staleOrders.slice(0, 5)) {
-      lines.push(`· ${row.label} — ${row.amount} ₽`);
+      lines.push(`· ${esc(row.label)} — ${esc(row.amount)} ₽`);
     }
   }
   if (soon.length) {
     lines.push(`<b>Скоро истекают</b>: ${soon.length}`);
     for (const row of soon.slice(0, 10)) {
-      lines.push(`· ${row.label} — ${new Date(row.expires_at).toLocaleDateString("ru-RU")}`);
+      lines.push(`· ${esc(row.label)} — ${new Date(row.expires_at).toLocaleDateString("ru-RU")}`);
     }
   }
   if (lapsing.length) {
     lines.push(`<b>Доступ скоро закончится</b>: ${lapsing.length}`);
     for (const row of lapsing.slice(0, 10)) {
-      lines.push(`· ${row.label} — ${new Date(row.valid_until).toLocaleDateString("ru-RU")}`);
+      lines.push(`· ${esc(row.label)} — ${new Date(row.valid_until).toLocaleDateString("ru-RU")}`);
     }
   }
   if (failing.length) {
     lines.push(`<b>Много ошибок</b>: ${failing.length}`);
     for (const row of failing.slice(0, 10)) {
-      lines.push(`· ${row.pool_label} → ${row.access_label}: ${row.failures_total} из ${row.requests_today}`);
+      lines.push(`· ${esc(row.pool_label)} → ${esc(row.access_label)}: ${row.failures_total} из ${row.requests_today}`);
     }
   }
 

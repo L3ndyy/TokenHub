@@ -1,13 +1,9 @@
 import { query } from "../../../../../lib/db";
 import { isAdmin } from "../../../../../lib/auth";
+import { csvCell as cell } from "../../../../../lib/csv";
 
 // The audit trail as a spreadsheet: one row per action, with its timestamp.
 export const dynamic = "force-dynamic";
-
-const cell = (value) => {
-  const text = String(value ?? "");
-  return /[";\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-};
 
 export async function GET(request) {
   if (!(await isAdmin())) {
@@ -23,7 +19,8 @@ export async function GET(request) {
     `select at, action, detail
        from audit
       where at >= now() - ($1 || ' days')::interval
-        and ($2 = '' or action ilike '%' || $2 || '%' or detail ilike '%' || $2 || '%')
+        and ($2 = '' or position(lower($2) in lower(action)) > 0
+             or position(lower($2) in lower(detail)) > 0)
       order by at desc
       limit 5000`,
     [String(range), search],

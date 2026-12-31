@@ -5,6 +5,7 @@ import { createPlategaPayment, METHOD_LABELS, plategaConfigured } from "../../..
 import { MAX_PAYMENT_RUB, releasePromo } from "../../../../lib/payments";
 import { notify } from "../../../../lib/notify";
 import { esc } from "../../../../lib/messages";
+import { hitRateLimit, rateLimitResponse } from "../../../../lib/rate-limit";
 
 // The Telegram Web App ("профиль" button in the bot). The page itself is static: the
 // bot token never leaves the server, and every profile request is verified here against
@@ -49,7 +50,7 @@ function verifyInitData(initData) {
 
     // Ссылка с initData живёт ограниченное время: старую не принимаем.
     const authDate = Number(params.get("auth_date") ?? 0);
-    if (!Number.isFinite(authDate) || Math.abs(Date.now() / 1000 - authDate) > 86400) {
+    if (!Number.isFinite(authDate) || Math.abs(Date.now() / 1000 - authDate) > 900) {
       return null;
     }
 
@@ -267,6 +268,18 @@ export async function POST(request) {
   }
 
   const chatId = Number(user.id);
+
+  const action = String(body?.action ?? "");
+  if (action === "buy") {
+    const limit = await hitRateLimit(`webapp:buy:${chatId}`, 5, 600);
+    if (limit.limited) {
+      return rateLimitResponse(
+        "Слишком много попыток создать заказ. Подождите несколько минут и попробуйте снова.",
+        limit.retryAfter,
+      );
+    }
+  }
+
   const account = (
     await query(
       `select id, label, enabled, valid_until from access_keys
@@ -297,7 +310,7 @@ export async function POST(request) {
   const price = plans[0].price;
   const days = plans[0].days;
 
-  if (String(body?.action ?? "") === "buy") {
+  if (action === "buy") {
     const result = await buyFromWebApp(user, chatId, account, plans, body);
     return Response.json(result.body, { status: result.status });
   }

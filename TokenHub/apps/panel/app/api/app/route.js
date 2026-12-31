@@ -2,8 +2,15 @@ import { normaliseFingerprint, query } from "../../../lib/db";
 import { hashAccessKey } from "../../../lib/db";
 import { decryptSecret } from "../../../lib/secrets";
 import { notifyOnce } from "../../../lib/notify";
+import { hitRateLimit, rateLimitResponse } from "../../../lib/rate-limit";
 
 export const dynamic = "force-dynamic";
+
+const MAX_COUNTER = 1_000_000_000;
+const MAX_NEW_FINGERPRINTS_PER_DAY = 50;
+
+const clampCounter = (value) =>
+  Math.min(MAX_COUNTER, Math.max(0, Math.floor(Number(value) || 0)));
 
 export async function POST(request) {
   const key = String(request.headers.get("x-tokenhub-key") ?? "").trim();
@@ -33,6 +40,14 @@ export async function POST(request) {
     return Response.json({ ok: false, error: "expired" }, { status: 403 });
   }
 
+  const keyLimit = await hitRateLimit(`app:key:${access.id}`, 120, 60);
+  if (keyLimit.limited) {
+    return rateLimitResponse(
+      "Слишком много запросов. Подождите минуту и повторите.",
+      keyLimit.retryAfter,
+    );
+  }
+
   let body = {};
   try {
     body = await request.json();
@@ -40,7 +55,9 @@ export async function POST(request) {
     body = {};
   }
 
-  const version = String(body.version ?? "").slice(0, 32);
+  const version = String(body.version ?? "")
+    .replace(/[^A-Za-z0-9._-]/g, "")
+    .slice(0, 32);
   await query(
     `update access_keys set last_seen_at = now(), app_version = $2 where id = $1`,
     [access.id, version],
@@ -62,14 +79,14 @@ export async function POST(request) {
       continue;
     }
 
-    const requests = Math.max(0, Math.floor(Number(item?.requests) || 0));
-    const failures = Math.max(0, Math.floor(Number(item?.failures) || 0));
+    const requests = clampCounter(item?.requests);
+    const failures = clampCounter(item?.failures);
     await query(
       `update key_assignments
-          set requests_today = case
+          set requests_today = least(1000000000, case
                 when counter_date = current_date then requests_today + greatest(0, $3 - requests_total)
                 else greatest(0, $3)
-              end,
+              end),
               counter_date = current_date,
               requests_total = $3,
               failures_total = $4
@@ -96,9 +113,27 @@ export async function POST(request) {
        values ($1, $2, $3, $4)
        on conflict (access_key_id, fingerprint)
        do update set last_seen_at = now(), provider = excluded.provider, label = excluded.label
-       returning enabled`,
+       returning enabled, (xmax = 0) as inserted`,
       [access.id, fingerprint, provider, label],
     );
+
+    if (saved[0].inserted) {
+      const fpLimit = await hitRateLimit(
+        `app:new-fingerprints:${access.id}`,
+        MAX_NEW_FINGERPRINTS_PER_DAY,
+        86400,
+      );
+      if (fpLimit.limited) {
+        await query(
+          `delete from api_keys where access_key_id = $1 and fingerprint = $2`,
+          [access.id, fingerprint],
+        );
+        return rateLimitResponse(
+          "Слишком много новых ключей за сутки. Попробуйте позже.",
+          fpLimit.retryAfter,
+        );
+      }
+    }
 
     states[fingerprint] = saved[0].enabled;
   }

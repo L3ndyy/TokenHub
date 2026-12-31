@@ -90,7 +90,7 @@ pub fn export_keys(app: &SharedApp) -> Result<String, String> {
         keys: settings
             .keys
             .iter()
-            .filter(|key| !key.key.trim().is_empty())
+            .filter(|key| !key.managed() && !key.key.trim().is_empty())
             .map(|key| BundleKey {
                 key: key.key.clone(),
                 label: key.label.clone(),
@@ -419,7 +419,9 @@ pub fn diagnostics_text(
     pool_state.save_usage(&app.dir);
     drop(pool_state);
 
-    Ok(report)
+    // The report is copied to the clipboard and sent to support/Telegram: mask any secret
+    // that leaked into error strings, events or the journal.
+    Ok(crate::logs::scrub_secrets(&report))
 }
 
 /// Fits a full report into one Telegram message: keeps the actionable head, masks and
@@ -498,7 +500,7 @@ fn compact_report(full: &str) -> String {
         }
         out.push_str(tail);
     }
-    out.trim_end().to_string()
+    crate::logs::scrub_secrets(out.trim_end())
 }
 
 /// Short report for one Telegram message (under the 4096-character limit).

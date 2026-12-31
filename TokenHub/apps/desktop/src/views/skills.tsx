@@ -39,6 +39,7 @@ export function SkillsView() {
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({ installed: true, available: true });
   const [visibleCounts, setVisibleCounts] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState(false);
+  const [installingId, setInstallingId] = useState<string | null>(null);
   const [importPath, setImportPath] = useState('');
   const [importing, setImporting] = useState(false);
   const importInputRef = useRef<HTMLInputElement>(null);
@@ -69,16 +70,21 @@ export function SkillsView() {
   };
 
   const handleInstall = async (skill: SkillEntry) => {
+    if (installingId || busy) return;
+    setInstallingId(skill.id);
     try {
       const path = await installSkill(skill.id);
       addToast({ title: `Установлен: ${skillName(skill)}`, description: path, type: 'success' });
       reload();
     } catch (err) {
       addToast({ title: 'Не удалось установить', description: (err as Error).message, type: 'error' });
+    } finally {
+      setInstallingId(null);
     }
   };
 
   const handleInstallAll = async () => {
+    if (busy || installingId) return;
     const pending = skills.filter((s) => !s.installed);
     if (pending.length === 0) {
       addToast({ title: 'Все скиллы уже установлены', type: 'info' });
@@ -100,13 +106,14 @@ export function SkillsView() {
   };
 
   const handleRefresh = async () => {
+    if (busy || installingId) return;
     setBusy(true);
     try {
       await panelSync();
       reload();
       addToast({ title: 'Каталог обновлён', type: 'success' });
     } catch (err) {
-      addToast({ title: 'Не удалось обновить', description: (err as Error).message, type: 'error' });
+      addToast({ title: 'Не удалось обновить каталог', description: (err as Error).message, type: 'error' });
     } finally {
       setBusy(false);
     }
@@ -199,14 +206,14 @@ export function SkillsView() {
             variant={nothingToInstall ? 'outline' : 'default'}
             onClick={handleInstallAll}
             loading={busy}
-            disabled={busy || nothingToInstall}
+            disabled={busy || installingId !== null || nothingToInstall}
           >
             <Download className="mr-2 size-4" strokeWidth={1.5} />
             Установить все
           </Button>
-          <Button variant="outline" onClick={handleRefresh} disabled={busy}>
+          <Button variant="outline" onClick={handleRefresh} disabled={busy || installingId !== null}>
             <RefreshCw className={cn('mr-2 size-4', busy && 'animate-spin')} strokeWidth={1.5} />
-            Обновить установленные
+            Обновить каталог
           </Button>
           <Button variant="outline" onClick={handleOpenFolder}>
             <FolderPlus className="mr-2 size-4" strokeWidth={1.5} />
@@ -275,9 +282,9 @@ export function SkillsView() {
                 <p className="text-[13px] text-[var(--muted)]">
                   Скиллов пока нет. Обновите каталог из панели или импортируйте папку с SKILL.md
                 </p>
-                <Button variant="outline" size="sm" onClick={handleRefresh}>
-                  <RefreshCw className="mr-2 size-4" strokeWidth={1.5} />
-                  Обновить установленные
+                <Button variant="outline" size="sm" onClick={handleRefresh} disabled={busy || installingId !== null}>
+                  <RefreshCw className={cn('mr-2 size-4', busy && 'animate-spin')} strokeWidth={1.5} />
+                  Обновить каталог
                 </Button>
               </div>
             )
@@ -337,7 +344,13 @@ export function SkillsView() {
                                     установлен
                                   </span>
                                 ) : (
-                                  <Button variant="ghost" size="sm" onClick={() => handleInstall(skill)}>
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => handleInstall(skill)}
+                                    loading={installingId === skill.id}
+                                    disabled={installingId !== null || busy}
+                                  >
                                     Установить
                                   </Button>
                                 )}

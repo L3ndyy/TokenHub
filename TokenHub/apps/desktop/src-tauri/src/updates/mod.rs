@@ -73,6 +73,57 @@ fn is_preview_tag(tag: &str) -> bool {
         .any(|marker| lower.contains(marker))
 }
 
+fn is_preview_release(release: &serde_json::Value) -> bool {
+    release["prerelease"].as_bool() == Some(true)
+        || is_preview_tag(release["tag_name"].as_str().unwrap_or(""))
+}
+
+fn is_preview_asset(name: &str) -> bool {
+    let lower = name.to_lowercase();
+    ["preview", "beta", "rc", "alpha"]
+        .iter()
+        .any(|marker| lower.contains(marker))
+}
+
+fn pick_asset(assets: &[serde_json::Value], channel: &str) -> Option<serde_json::Value> {
+    let pick = |needle: &str, allow_preview: bool| {
+        assets.iter().find(|asset| {
+            asset["name"]
+                .as_str()
+                .map(|name| {
+                    let lower = name.to_lowercase();
+                    lower.contains(needle)
+                        && lower.ends_with(".exe")
+                        && (allow_preview || !is_preview_asset(name))
+                })
+                .unwrap_or(false)
+        })
+    };
+    if channel == "preview" {
+        pick("preview_x64-setup", true)
+            .or_else(|| pick("x64-setup", false))
+            .or_else(|| pick("-setup", false))
+    } else {
+        pick("x64-setup", false).or_else(|| pick("-setup", false))
+    }
+    .cloned()
+}
+
+/// Keeps only a plain `.exe` file name so a release asset can never escape %TEMP%.
+fn safe_installer_name(raw: &str) -> String {
+    let base = raw.rsplit(['/', '\\']).next().unwrap_or("");
+    let cleaned: String = base
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | ' '))
+        .collect();
+    let trimmed = cleaned.trim().trim_matches('.');
+    let lower = trimmed.to_lowercase();
+    if trimmed.is_empty() || !lower.ends_with(".exe") || trimmed.contains("..") {
+        return "TokenHub-setup.exe".into();
+    }
+    trimmed.to_string()
+}
+
 /// Newer when the numeric part is higher, or equal with a higher build suffix.
 fn is_newer(latest: &str, current: &str) -> bool {
     let (l, c) = (version_tuple(latest), version_tuple(current));
@@ -129,25 +180,16 @@ pub async fn check(app: &SharedApp) -> Result<UpdateInfo, String> {
     let published: Vec<&serde_json::Value> = releases
         .iter()
         .filter(|release| release["draft"].as_bool() != Some(true))
-        .filter(|release| {
-            let tag = release["tag_name"].as_str().unwrap_or("");
-            if wanted_preview {
-                true
-            } else {
-                !is_preview_tag(tag)
-            }
-        })
+        .filter(|release| wanted_preview || !is_preview_release(release))
         .collect();
-    // A missing stable build must not block updates: fall back to every published release.
-    let pool: Vec<&serde_json::Value> = if published.is_empty() {
-        releases
-            .iter()
-            .filter(|release| release["draft"].as_bool() != Some(true))
-            .collect()
-    } else {
-        published
-    };
-    let newest = pool
+    if published.is_empty() {
+        return Err(if wanted_preview {
+            "Пока нет ни одного опубликованного релиза.".into()
+        } else {
+            "Стабильных обновлений пока нет.".into()
+        });
+    }
+    let newest = published
         .into_iter()
         .max_by_key(|release| {
             release["tag_name"]
@@ -158,28 +200,16 @@ pub async fn check(app: &SharedApp) -> Result<UpdateInfo, String> {
         .ok_or("Пока нет ни одного релиза.")?;
 
     let tag = newest["tag_name"].as_str().unwrap_or("").to_string();
-    let channel = if is_preview_tag(&tag) {
+    let channel = if is_preview_release(newest) {
         "preview"
     } else {
         "stable"
     };
     let (major, minor, patch) = version_tuple(&tag);
-    // Prefer the installer that matches this app line: the preview build first, then the plain one.
     let assets = newest["assets"].as_array().cloned().unwrap_or_default();
-    let pick = |needle: &str| {
-        assets.iter().find(|asset| {
-            asset["name"]
-                .as_str()
-                .map(|name| {
-                    name.to_lowercase().contains(needle) && name.to_lowercase().ends_with(".exe")
-                })
-                .unwrap_or(false)
-        })
-    };
-    let asset = pick("preview_x64-setup")
-        .or_else(|| pick("x64-setup"))
-        .or_else(|| pick("-setup"));
+    let asset = pick_asset(&assets, channel);
     let digest = asset
+        .as_ref()
         .and_then(|a| a["digest"].as_str())
         .map(str::trim)
         .filter(|value| !value.is_empty())
@@ -201,9 +231,13 @@ pub async fn check(app: &SharedApp) -> Result<UpdateInfo, String> {
             .take(1500)
             .collect(),
         published_at: newest["published_at"].as_str().map(str::to_string),
-        asset_name: asset.and_then(|a| a["name"].as_str().map(str::to_string)),
-        asset_url: asset.and_then(|a| a["browser_download_url"].as_str().map(str::to_string)),
-        asset_size: asset.and_then(|a| a["size"].as_u64()).unwrap_or(0),
+        asset_name: asset
+            .as_ref()
+            .and_then(|a| a["name"].as_str().map(str::to_string)),
+        asset_url: asset
+            .as_ref()
+            .and_then(|a| a["browser_download_url"].as_str().map(str::to_string)),
+        asset_size: asset.as_ref().and_then(|a| a["size"].as_u64()).unwrap_or(0),
         asset_digest: digest,
         channel: channel.to_string(),
     })
@@ -391,10 +425,11 @@ pub async fn install(
             response.status().as_u16()
         ));
     }
-    let name = info
-        .asset_name
-        .clone()
-        .unwrap_or_else(|| "TokenHub-setup.exe".into());
+    let name = safe_installer_name(
+        info.asset_name
+            .as_deref()
+            .unwrap_or("TokenHub-setup.exe"),
+    );
     let path = std::env::temp_dir().join(name);
     let mut file = tokio::fs::File::create(&path)
         .await
@@ -600,6 +635,47 @@ mod tests {
         assert!(is_preview_tag("v1.15.0-beta.1"));
         assert!(!is_preview_tag("v1.15.0"));
         assert_eq!(version_tuple("v1.15.3-rc1"), (1, 15, 3));
+    }
+
+    #[test]
+    fn stable_channel_never_picks_preview_asset() {
+        let assets = vec![
+            serde_json::json!({ "name": "TokenHub_1.15.0_preview_x64-setup.exe" }),
+            serde_json::json!({ "name": "TokenHub_1.15.0_x64-setup.exe" }),
+        ];
+        let stable = pick_asset(&assets, "stable").unwrap();
+        assert_eq!(stable["name"], "TokenHub_1.15.0_x64-setup.exe");
+        let preview = pick_asset(&assets, "preview").unwrap();
+        assert_eq!(preview["name"], "TokenHub_1.15.0_preview_x64-setup.exe");
+
+        let preview_only = vec![serde_json::json!({
+            "name": "TokenHub_1.15.0_preview_x64-setup.exe"
+        })];
+        assert!(pick_asset(&preview_only, "stable").is_none());
+    }
+
+    #[test]
+    fn prerelease_flag_marks_release_preview() {
+        let flagged = serde_json::json!({
+            "tag_name": "v1.15.0",
+            "prerelease": true
+        });
+        assert!(is_preview_release(&flagged));
+        let stable = serde_json::json!({
+            "tag_name": "v1.15.0",
+            "prerelease": false
+        });
+        assert!(!is_preview_release(&stable));
+    }
+
+    #[test]
+    fn installer_name_is_sanitized() {
+        assert_eq!(safe_installer_name("TokenHub_1.15.0_x64-setup.exe"), "TokenHub_1.15.0_x64-setup.exe");
+        assert_eq!(safe_installer_name("..\\..\\evil.exe"), "evil.exe");
+        assert_eq!(safe_installer_name("dir/sub/TokenHub-setup.exe"), "TokenHub-setup.exe");
+        assert_eq!(safe_installer_name("..\\..\\"), "TokenHub-setup.exe");
+        assert_eq!(safe_installer_name("evil.bat"), "TokenHub-setup.exe");
+        assert_eq!(safe_installer_name("a..b.exe"), "TokenHub-setup.exe");
     }
 
     #[test]

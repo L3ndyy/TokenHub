@@ -50,6 +50,7 @@ function statusWord(status: string): string {
 
 export function NetworkView() {
   const [checking, setChecking] = useState(false);
+  const [toggling, setToggling] = useState(false);
   const [results, setResults] = useState<CheckResult[] | null>(null);
   const [latency, setLatency] = useState<LatencyEntry[] | null>(null);
   const [lastCheck, setLastCheck] = useState<string | null>(null);
@@ -110,21 +111,38 @@ export function NetworkView() {
   };
 
   const toggleProxy = async (enable: boolean) => {
+    if (toggling) return;
+    setToggling(true);
     try {
       if (enable) {
         await startProxy();
-        const next = await updateSettings({ UsePool: true });
-        setSettings(next);
-        addToast({ title: 'Защищённый маршрут включён', type: 'success' });
+        try {
+          const next = await updateSettings({ UsePool: true });
+          setSettings(next);
+          addToast({ title: 'Защищённый маршрут включён', type: 'success' });
+        } catch (err) {
+          // Settings were not saved: stop the proxy so the real state matches the UI.
+          await stopProxy().catch(() => undefined);
+          throw err;
+        }
       } else {
         await stopProxy();
-        const next = await updateSettings({ UsePool: false });
-        setSettings(next);
-        addToast({ title: 'Прямое подключение', type: 'success' });
+        try {
+          const next = await updateSettings({ UsePool: false });
+          setSettings(next);
+          addToast({ title: 'Прямое подключение', type: 'success' });
+        } catch (err) {
+          // Settings still say pool is enabled: bring the proxy back.
+          await startProxy().catch(() => undefined);
+          throw err;
+        }
       }
-      proxyState.reload();
     } catch (err) {
       addToast({ title: 'Не удалось изменить маршрут', description: (err as Error).message, type: 'error' });
+    } finally {
+      setToggling(false);
+      proxyState.reload();
+      settingsState.reload();
     }
   };
 
@@ -175,12 +193,12 @@ export function NetworkView() {
             Проверить подключение
           </Button>
           {usePool ? (
-            <Button onClick={() => toggleProxy(false)}>
+            <Button onClick={() => toggleProxy(false)} loading={toggling} disabled={toggling}>
               <WifiOff className="mr-2 size-4" strokeWidth={1.5} />
               Вернуть напрямую
             </Button>
           ) : (
-            <Button onClick={() => toggleProxy(true)}>
+            <Button onClick={() => toggleProxy(true)} loading={toggling} disabled={toggling}>
               <Wifi className="mr-2 size-4" strokeWidth={1.5} />
               Включить маршрут
             </Button>

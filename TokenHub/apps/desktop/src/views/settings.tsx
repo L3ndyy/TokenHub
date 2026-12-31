@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -65,6 +65,7 @@ import {
   getPanel,
   importKeys,
   installUpdate,
+  isTauri,
   normalizeAccent,
   openConfigFile,
   openPath,
@@ -76,6 +77,7 @@ import {
   type PanelSnapshot,
   type SettingsUpdates,
   type SettingsView,
+  type UpdateProgress,
 } from '@/lib/api';
 import { useSettings } from '@/lib/hooks';
 import { useBackdropSettings, resetBackdropSettings } from '@/lib/backdrop-settings';
@@ -87,7 +89,7 @@ type UpdateState =
   | { kind: 'checking' }
   | { kind: 'none' }
   | { kind: 'available'; latest: string }
-  | { kind: 'installing'; latest: string }
+  | { kind: 'installing'; latest: string; progress?: UpdateProgress }
   | { kind: 'error'; message: string };
 
 const SUPPORT_URL = 'https://t.me/T0kenHubsup_bot';
@@ -261,6 +263,38 @@ export function SettingsView({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [update, setUpdate] = useState<UpdateState>({ kind: 'idle' });
   const [supportCopied, setSupportCopied] = useState(false);
+  const installTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (installTimerRef.current !== null) window.clearTimeout(installTimerRef.current);
+    };
+  }, []);
+
+  // Progress events from the backend while the installer downloads and launches.
+  useEffect(() => {
+    if (!isTauri()) return;
+    let unlisten: (() => void) | undefined;
+    void import('@tauri-apps/api/event')
+      .then(({ listen }) =>
+        listen<UpdateProgress>('update-progress', (event) => {
+          const payload = event.payload;
+          if (payload.stage === 'error') {
+            if (installTimerRef.current !== null) window.clearTimeout(installTimerRef.current);
+            setUpdate({ kind: 'error', message: payload.message });
+            return;
+          }
+          setUpdate((prev) =>
+            prev.kind === 'installing' ? { ...prev, progress: payload } : prev
+          );
+        })
+      )
+      .then((stop) => {
+        unlisten = stop;
+      })
+      .catch(() => undefined);
+    return () => unlisten?.();
+  }, []);
 
   useEffect(() => {
     if (!settingsState.data) return;
@@ -321,7 +355,7 @@ export function SettingsView({
       const text = (err as Error).message;
       setSaveState('error');
       setSaveError(text);
-      addToast({ title: 'Ошибка записи', description: text, type: 'error' });
+      addToast({ title: 'Не сохранено', description: text, type: 'error' });
       return null;
     }
   };
@@ -346,24 +380,36 @@ export function SettingsView({
     });
     if (!ok) return;
     if (section === 'appearance') {
+      const prevTheme = theme;
+      const prevAccent = accent;
+      const prevCompact = Boolean(settings?.compactMode);
       setTheme('system');
       applyAccent('#8b5cf6');
       resetBackdropSettings();
       document.documentElement.dataset.compact = 'false';
-      await patch({ Theme: 'system', Accent: '#8b5cf6', CompactMode: false });
+      const next = await patch({ Theme: 'system', Accent: '#8b5cf6', CompactMode: false });
+      if (!next) {
+        setTheme(prevTheme);
+        applyAccent(prevAccent);
+        document.documentElement.dataset.compact = prevCompact ? 'true' : 'false';
+      }
     } else {
       await patch({ Autostart: false, StartMinimized: false, FreeOnly: true, CooldownMinutes: 30, LocalPort: 8477 });
     }
   };
 
   const handleTheme = async (value: 'light' | 'dark' | 'system') => {
+    const prev = theme;
     setTheme(value);
-    await patch({ Theme: value });
+    const next = await patch({ Theme: value });
+    if (!next) setTheme(prev);
   };
 
   const handleAccent = async (value: string) => {
+    const prev = accent;
     applyAccent(value);
-    await patch({ Accent: value });
+    const next = await patch({ Accent: value });
+    if (!next) applyAccent(prev);
   };
 
   const handleCheckConnection = async () => {
@@ -477,10 +523,20 @@ export function SettingsView({
   };
 
   const handleInstall = async (latest: string) => {
-    setUpdate({ kind: 'installing', latest });
+    if (update.kind === 'installing') return;
+    if (installTimerRef.current !== null) window.clearTimeout(installTimerRef.current);
+    setUpdate({
+      kind: 'installing',
+      latest,
+      progress: { stage: 'download', downloaded: 0, total: 0, percent: 0, message: 'Готовим загрузку…' },
+    });
     try {
       const status = await installUpdate();
       addToast({ title: status || `Обновление ${latest} загружается`, type: 'success' });
+      // If the installer never restarts the app, return the controls instead of hanging.
+      installTimerRef.current = window.setTimeout(() => {
+        setUpdate((prev) => (prev.kind === 'installing' ? { kind: 'available', latest } : prev));
+      }, 30_000);
     } catch (err) {
       setUpdate({ kind: 'error', message: (err as Error).message });
       addToast({ title: 'Не удалось установить обновление', description: (err as Error).message, type: 'error' });
@@ -631,7 +687,7 @@ export function SettingsView({
                 : saveState === 'saved'
                   ? `Сохранено${savedTime ? ` в ${savedTime}` : ''}`
                   : saveState === 'error'
-                    ? 'Ошибка записи'
+                    ? 'Не сохранено'
                     : 'Изменения сохраняются сразу'}
             </span>
           </Tooltip>
@@ -1053,7 +1109,22 @@ export function SettingsView({
               )}
 
               {update.kind === 'installing' && (
-                <p className="mono border-t border-[var(--hairline)] py-3 text-xs text-[var(--muted)] tabular-nums">загружаю обновление {update.latest}</p>
+                <div className="border-t border-[var(--hairline)] py-3 text-xs text-[var(--muted)]">
+                  <div className="flex items-center justify-between gap-4 tabular-nums">
+                    <span>{update.progress?.message || `загружаю обновление ${update.latest}`}</span>
+                    {typeof update.progress?.percent === 'number' && (
+                      <span className="mono shrink-0">{update.progress.percent}%</span>
+                    )}
+                  </div>
+                  {update.progress && update.progress.stage === 'download' && update.progress.total > 0 && (
+                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[var(--border)]" aria-hidden>
+                      <div
+                        className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-200"
+                        style={{ width: `${Math.max(4, Math.min(100, update.progress.percent))}%` }}
+                      />
+                    </div>
+                  )}
+                </div>
               )}
 
               {update.kind === 'error' && (
@@ -1170,7 +1241,7 @@ export function SettingsView({
             <SectionTitle
               icon={KeyRound}
               title="Ключи и отчёт"
-              description="Резервная копия ключей кладётся в «Документы» отдельным файлом — его можно перенести на другой компьютер. Полный отчёт — текстовый файл без секретов: версия, состояние пула, маски ключей, задержки и журнал; его можно прикрепить в чат поддержки."
+              description="Резервная копия ваших собственных ключей кладётся в «Документы» отдельным файлом — его можно перенести на другой компьютер. Ключи, выданные панелью, в файл не попадают. Полный отчёт — текстовый файл без секретов: версия, состояние пула, маски ключей, задержки и журнал; его можно прикрепить в чат поддержки."
             />
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" onClick={handleExportKeys} loading={busy === 'export-keys'}>

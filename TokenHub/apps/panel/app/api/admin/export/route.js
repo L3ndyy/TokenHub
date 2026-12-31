@@ -1,15 +1,11 @@
 import { query } from "../../../../lib/db";
 import { isAdmin } from "../../../../lib/auth";
 import { decryptSecret } from "../../../../lib/secrets";
+import { csvCell as cell } from "../../../../lib/csv";
 
 // Downloads the access keys as a CSV: a backup before a reset, or a hand-off sheet.
 // Separator is ";" and there is a BOM so Excel on a Russian Windows reads it cleanly.
 export const dynamic = "force-dynamic";
-
-const cell = (value) => {
-  const text = String(value ?? "");
-  return /[";\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-};
 
 const stamp = (value) => (value ? new Date(value).toISOString() : "");
 

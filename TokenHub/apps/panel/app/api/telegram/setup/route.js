@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { query } from "../../../../lib/db";
+import { sameSecret } from "../../../../lib/secrets";
+import { fetchWithTimeout } from "../../../../lib/http";
 
 // One-time (and repeatable) webhook setup. api.telegram.org is not reachable from Russia,
 // so this runs on Vercel instead: it points Telegram at /api/telegram with the shared
@@ -22,7 +24,7 @@ async function setBrand() {
   const results = {};
 
   try {
-    const name = await fetch(`${API}/setMyName`, {
+    const name = await fetchWithTimeout(`${API}/setMyName`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ name: BRAND_NAME.slice(0, 64) }),
@@ -33,7 +35,7 @@ async function setBrand() {
   }
 
   try {
-    const short = await fetch(`${API}/setMyShortDescription`, {
+    const short = await fetchWithTimeout(`${API}/setMyShortDescription`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ short_description: BRAND_SHORT.slice(0, 120) }),
@@ -44,7 +46,7 @@ async function setBrand() {
   }
 
   try {
-    const description = await fetch(`${API}/setMyDescription`, {
+    const description = await fetchWithTimeout(`${API}/setMyDescription`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ description: BRAND_DESCRIPTION.slice(0, 512) }),
@@ -55,13 +57,13 @@ async function setBrand() {
   }
 
   try {
-    const photo = await fetch(`${PANEL_URL}/tokenhub-avatar.png`);
+    const photo = await fetchWithTimeout(`${PANEL_URL}/tokenhub-avatar.png`);
     if (!photo.ok) {
       results.photo = false;
     } else {
       const form = new FormData();
       form.append("photo", new Blob([await photo.arrayBuffer()], { type: "image/png" }), "avatar.png");
-      const response = await fetch(`${API}/setMyPhoto`, { method: "POST", body: form });
+      const response = await fetchWithTimeout(`${API}/setMyPhoto`, { method: "POST", body: form });
       const json = await response.json().catch(() => ({}));
       results.photo = json.ok ? true : json.description || false;
     }
@@ -78,12 +80,12 @@ export async function POST(request) {
     return NextResponse.json({ ok: false, error: "bot_not_configured" }, { status: 503 });
   }
   // Секрет больше не принимается в query: он оставался в логах и истории браузера.
-  if (request.headers.get("x-setup-secret") !== SECRET) {
+  if (!sameSecret(request.headers.get("x-setup-secret"), SECRET)) {
     return NextResponse.json({ ok: false }, { status: 401 });
   }
 
   const target = `${PANEL_URL}/api/telegram`;
-  const response = await fetch(`${API}/setWebhook`, {
+  const response = await fetchWithTimeout(`${API}/setWebhook`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
@@ -125,7 +127,7 @@ export async function POST(request) {
 
   let commands = {};
   try {
-    const client = await fetch(`${API}/setMyCommands`, {
+    const client = await fetchWithTimeout(`${API}/setMyCommands`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ commands: clientCommands }),
@@ -137,7 +139,7 @@ export async function POST(request) {
 
   if (ADMIN_ID) {
     try {
-      const admin = await fetch(`${API}/setMyCommands`, {
+      const admin = await fetchWithTimeout(`${API}/setMyCommands`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -151,7 +153,7 @@ export async function POST(request) {
     }
   }
 
-  const meResponse = await fetch(`${API}/getMe`);
+  const meResponse = await fetchWithTimeout(`${API}/getMe`);
   const me = await meResponse.json().catch(() => ({}));
   const username = String(me?.result?.username ?? "").trim();
   if (username) {
@@ -166,7 +168,7 @@ export async function POST(request) {
   let menuButton = null;
   try {
     const webappUrl = (process.env.WEBAPP_URL || "https://panel.postroenie.online/app").trim();
-    const set = await fetch(`${API}/setChatMenuButton`, {
+    const set = await fetchWithTimeout(`${API}/setChatMenuButton`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
@@ -182,7 +184,7 @@ export async function POST(request) {
   // webhook response alone does not.
   let test = null;
   if (ADMIN_ID) {
-    const sent = await fetch(`${API}/sendMessage`, {
+    const sent = await fetchWithTimeout(`${API}/sendMessage`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({

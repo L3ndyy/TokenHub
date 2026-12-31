@@ -44,6 +44,40 @@ describe('ResponseCache', () => {
     await expect(Promise.all([first, second])).resolves.toEqual(['done', 'done']);
   });
 
+  it('force reload (ttl <= 0) starts a new request and ignores stale results', async () => {
+    const cache = new ResponseCache();
+    let calls = 0;
+    const releases: Array<(value: string) => void> = [];
+    const loader = () => {
+      calls += 1;
+      return new Promise<string>((resolve) => {
+        releases.push(resolve);
+      });
+    };
+
+    const first = cache.load('keys', loader, 1000);
+    const second = cache.load('keys', loader, 0);
+    expect(calls).toBe(2);
+
+    // The newer request finishes first and becomes the cached value.
+    releases[1]('fresh');
+    await expect(second).resolves.toBe('fresh');
+    // The stale in-flight request finishing later must not overwrite it.
+    releases[0]('stale');
+    await expect(first).resolves.toBe('stale');
+    expect(cache.peek<string>('keys')).toBe('fresh');
+
+    // Same with a failed forced reload: it must not keep waiting for the old promise.
+    const pending = cache.load('keys', loader, 0);
+    const forced = cache.load('keys', loader, 0);
+    expect(calls).toBe(4);
+    releases[3]('newest');
+    await expect(forced).resolves.toBe('newest');
+    releases[2]('old');
+    await expect(pending).resolves.toBe('old');
+    expect(cache.peek<string>('keys')).toBe('newest');
+  });
+
   it('keeps the previous value when a refresh fails', async () => {
     const cache = new ResponseCache();
     await cache.load('keys', async () => 'good', 0);

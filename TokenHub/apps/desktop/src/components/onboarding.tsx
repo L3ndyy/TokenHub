@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowRight,
@@ -31,6 +31,7 @@ import {
   type OpenCodeStatus,
 } from '@/lib/api';
 import { refreshAll, useKeys, usePanel, useProxyStatus, useSettings } from '@/lib/hooks';
+import { useFocusTrap } from '@/lib/focus-trap';
 
 const OPENCODE_DOWNLOAD_URL = 'https://opencode.ai/desktop';
 
@@ -63,6 +64,7 @@ export function Onboarding({ onDone, replay = false }: OnboardingProps) {
   const [usePool, setUsePool] = useState<boolean | null>(() => null);
   const [opencode, setOpencode] = useState<OpenCodeStatus | null>(null);
   const [configPath, setConfigPath] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
 
   const keys = keysState.data ?? [];
   const proxy = proxyState.data;
@@ -133,6 +135,7 @@ export function Onboarding({ onDone, replay = false }: OnboardingProps) {
   };
 
   const handleAddKey = async () => {
+    if (busy) return;
     if (!key.trim()) {
       addToast({ title: 'Вставьте ключ доступа', type: 'warning' });
       return;
@@ -230,6 +233,10 @@ export function Onboarding({ onDone, replay = false }: OnboardingProps) {
     );
   };
 
+  useFocusTrap(dialogRef, true, () => {
+    if (busy === null) void skip();
+  });
+
   const available = keys.filter((item) => item.available).length;
   const lastStep = STEPS.length - 1;
 
@@ -245,6 +252,8 @@ export function Onboarding({ onDone, replay = false }: OnboardingProps) {
       </div>
 
       <motion.div
+        ref={dialogRef}
+        tabIndex={-1}
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.28, ease: [0.23, 1, 0.32, 1] }}
@@ -481,7 +490,7 @@ export function Onboarding({ onDone, replay = false }: OnboardingProps) {
                       className="min-w-48 flex-1"
                       aria-label="Ключ доступа"
                     />
-                    <Button onClick={handleAddKey} loading={busy === 'key'}>
+                    <Button onClick={handleAddKey} loading={busy === 'key'} disabled={busy !== null}>
                       Добавить
                     </Button>
                   </div>

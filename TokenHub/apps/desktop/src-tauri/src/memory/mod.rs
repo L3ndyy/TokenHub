@@ -34,16 +34,75 @@ pub fn normalize_kind(kind: &str) -> String {
 }
 
 pub fn load(dir: &std::path::Path) -> Vec<MemoryNote> {
-    let Ok(raw) = std::fs::read_to_string(file_path(dir)) else {
-        return Vec::new();
-    };
-    raw.lines()
-        .filter(|line| !line.trim().is_empty())
-        .filter_map(|line| serde_json::from_str::<MemoryNote>(line).ok())
-        .collect()
+    load_with_corrupt(dir).0
 }
 
-fn write(dir: &std::path::Path, notes: &[MemoryNote]) -> Result<(), String> {
+/// Reads notes and keeps corrupted lines aside so the next write does not silently drop them.
+fn load_with_corrupt(dir: &std::path::Path) -> (Vec<MemoryNote>, Vec<String>) {
+    let Ok(raw) = std::fs::read_to_string(file_path(dir)) else {
+        return (Vec::new(), Vec::new());
+    };
+    let mut notes = Vec::new();
+    let mut corrupt = Vec::new();
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        match serde_json::from_str::<MemoryNote>(trimmed) {
+            Ok(note) => notes.push(note),
+            Err(_) => corrupt.push(line.to_string()),
+        }
+    }
+    (notes, corrupt)
+}
+
+fn preserve_corrupt(dir: &std::path::Path, corrupt: &[String]) {
+    if corrupt.is_empty() {
+        return;
+    }
+    let path = dir.join("memory.jsonl.corrupt");
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let existing = std::fs::read_to_string(&path).unwrap_or_default();
+    let known: std::collections::HashSet<&str> = existing.lines().collect();
+    let mut append = String::new();
+    for line in corrupt {
+        if !known.contains(line.as_str()) {
+            append.push_str(line);
+            append.push('\n');
+        }
+    }
+    if append.is_empty() {
+        return;
+    }
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+    {
+        use std::io::Write;
+        if file.write_all(append.as_bytes()).is_ok() {
+            crate::logs::error(
+                dir,
+                "memory",
+                &format!(
+                    "повреждённые строки сохранены в {}: {}",
+                    path.display(),
+                    append.lines().count()
+                ),
+            );
+        }
+    }
+}
+
+fn write(
+    dir: &std::path::Path,
+    notes: &[MemoryNote],
+    corrupt: &[String],
+) -> Result<(), String> {
+    preserve_corrupt(dir, corrupt);
     let mut sorted = notes.to_vec();
     sorted.sort_by(|a, b| a.at.cmp(&b.at));
     let text: String = sorted
@@ -55,9 +114,36 @@ fn write(dir: &std::path::Path, notes: &[MemoryNote]) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
-    let tmp = path.with_extension("jsonl.tmp");
-    std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, &path).map_err(|e| e.to_string())
+    let tmp = path.with_extension(format!(
+        "jsonl.tmp-{}-{}",
+        std::process::id(),
+        uuid::Uuid::new_v4().simple()
+    ));
+    if let Err(err) = std::fs::write(&tmp, text) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(format!(
+            "Не удалось записать {}: {err}",
+            path.display()
+        ));
+    }
+    let mut last_err = None;
+    for attempt in 0..5u64 {
+        match std::fs::rename(&tmp, &path) {
+            Ok(()) => return Ok(()),
+            Err(err) => {
+                last_err = Some(err);
+                std::thread::sleep(std::time::Duration::from_millis(20 * (attempt + 1)));
+            }
+        }
+    }
+    let _ = std::fs::remove_file(&tmp);
+    Err(format!(
+        "Не удалось заменить {}: {}",
+        path.display(),
+        last_err
+            .map(|err| err.to_string())
+            .unwrap_or_else(|| "неизвестная ошибка".into())
+    ))
 }
 
 /// Adds a note; an identical text in the same scope just refreshes its timestamp.
@@ -88,7 +174,7 @@ pub fn add(
         cleaned.truncate(12);
         cleaned
     };
-    let mut notes = load(dir);
+    let (mut notes, corrupt) = load_with_corrupt(dir);
     let stamp = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
     if let Some(existing) = notes
         .iter_mut()
@@ -96,7 +182,7 @@ pub fn add(
     {
         existing.at = stamp.clone();
         let updated = existing.clone();
-        write(dir, &notes)?;
+        write(dir, &notes, &corrupt)?;
         return Ok(updated);
     }
     let note = MemoryNote {
@@ -108,18 +194,19 @@ pub fn add(
         tags,
     };
     notes.push(note.clone());
-    write(dir, &notes)?;
+    write(dir, &notes, &corrupt)?;
     Ok(note)
 }
 
 pub fn remove(dir: &std::path::Path, id: &str) -> Result<(), String> {
-    let mut notes = load(dir);
+    let (mut notes, corrupt) = load_with_corrupt(dir);
     notes.retain(|note| note.id != id);
-    write(dir, &notes)
+    write(dir, &notes, &corrupt)
 }
 
 pub fn clear(dir: &std::path::Path) -> Result<(), String> {
-    write(dir, &[])
+    let (_, corrupt) = load_with_corrupt(dir);
+    write(dir, &[], &corrupt)
 }
 
 fn words(query: &str) -> Vec<String> {

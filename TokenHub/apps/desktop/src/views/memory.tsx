@@ -122,6 +122,14 @@ export function MemoryView() {
   };
 
   const handleDelete = async (note: MemoryNote) => {
+    const ok = await memoryConfirm({
+      title: 'Удалить заметку?',
+      description: note.text.length > 140 ? `${note.text.slice(0, 140)}…` : note.text,
+      confirmLabel: 'Удалить',
+      cancelLabel: 'Отмена',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await deleteMemory(note.id);
       reload();

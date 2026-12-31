@@ -39,6 +39,7 @@ import {
 } from '@/lib/api';
 import { refreshAll, usePanel, useProxyStatus, useSettings } from '@/lib/hooks';
 import { useConfirm } from '@/components/ui/confirm-dialog';
+import { useFocusTrap } from '@/lib/focus-trap';
 
 type WinAction = 'minimize' | 'toggleMaximize' | 'close';
 
@@ -120,6 +121,20 @@ export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, sidebar
   const channel: 'stable' | 'preview' = settingsState.data?.updateChannel === 'preview' ? 'preview' : 'stable';
   const checkingRef = useRef(false);
   const lastCheckRef = useRef(0);
+  const updatePopoverRef = useRef<HTMLDivElement>(null);
+  const themeMenuRef = useRef<HTMLDivElement>(null);
+  const profileMenuRef = useRef<HTMLDivElement>(null);
+  const installTimerRef = useRef<number | null>(null);
+
+  useFocusTrap(updatePopoverRef, openMenu === 'update', () => setOpenMenu(null));
+  useFocusTrap(themeMenuRef, openMenu === 'theme', () => setOpenMenu(null));
+  useFocusTrap(profileMenuRef, openMenu === 'profile', () => setOpenMenu(null));
+
+  useEffect(() => {
+    return () => {
+      if (installTimerRef.current !== null) window.clearTimeout(installTimerRef.current);
+    };
+  }, []);
 
   // No panel means no account: say so instead of showing the app name as a user name.
   const label = panelState.data?.label?.trim() || 'Не подключено';
@@ -177,6 +192,7 @@ export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, sidebar
         listen<UpdateProgress>('update-progress', (event) => {
           setProgress(event.payload);
           if (event.payload.stage === 'installing') setInstallScreen(true);
+          if (event.payload.stage === 'error') setUpdating(false);
         })
       )
       .then((stop) => {
@@ -204,11 +220,28 @@ export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, sidebar
 
   const handleInstall = async () => {
     if (!info?.newer || updating) return;
+    if (installTimerRef.current !== null) window.clearTimeout(installTimerRef.current);
     setUpdating(true);
     setInstallScreen(true);
     setProgress({ stage: 'download', downloaded: 0, total: info.assetSize, percent: 0, message: 'Готовим загрузку…' });
     try {
-      await installUpdate();
+      const status = await installUpdate();
+      setProgress((prev) =>
+        prev && prev.stage !== 'error'
+          ? prev
+          : { stage: 'installing', downloaded: 0, total: info.assetSize, percent: 100, message: status }
+      );
+      // If the installer helper never closes this window, do not keep the UI locked forever.
+      installTimerRef.current = window.setTimeout(() => {
+        setUpdating(false);
+        setInstallScreen(false);
+        setProgress(null);
+        addToast({
+          title: 'Установщик запущен',
+          description: 'Если окно не закрылось само, перезапустите TokenHub вручную.',
+          type: 'info',
+        });
+      }, 30_000);
     } catch (err) {
       setUpdating(false);
       setInstallScreen(false);
@@ -385,6 +418,8 @@ export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, sidebar
               <AnimatePresence>
                 {openMenu === 'update' && info && (
                   <motion.div
+                    ref={updatePopoverRef}
+                    tabIndex={-1}
                     key="update-popover"
                     initial={{ opacity: 0, scale: 0.96, y: 4 }}
                     animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -511,6 +546,8 @@ export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, sidebar
             <AnimatePresence>
               {openMenu === 'theme' && (
                 <motion.div
+                  ref={themeMenuRef}
+                  tabIndex={-1}
                   key="theme-menu"
                   role="menu"
                   aria-label="Тема оформления"
@@ -570,6 +607,8 @@ export function Header({ onMenuClick, onToggleSidebar, sidebarCollapsed, sidebar
             <AnimatePresence>
               {openMenu === 'profile' && (
                 <motion.div
+                  ref={profileMenuRef}
+                  tabIndex={-1}
                   key="profile-menu"
                   role="menu"
                   aria-label="Профиль"

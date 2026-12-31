@@ -8,6 +8,8 @@ export const RELAY_VERSION = '1.0.0';
 export const DEFAULT_UPSTREAM = 'https://tokenharbor.ai';
 export const DEFAULT_NVIDIA = 'https://integrate.api.nvidia.com';
 export const DEFAULT_PANEL = 'https://tokenhub-panel.vercel.app';
+// Hard upper bound for an upstream request when the runtime does not pass its own.
+export const DEFAULT_TIMEOUT_MS = 290_000;
 
 const HOP_BY_HOP = new Set([
   'connection',
@@ -59,6 +61,14 @@ function trimOrigin(value, fallback) {
   return String(value || fallback).replace(/\/+$/, '');
 }
 
+function safeDecode(value) {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 export function normalizeOrigins(env = {}) {
   return {
     upstream: trimOrigin(env.UPSTREAM_ORIGIN, DEFAULT_UPSTREAM),
@@ -108,14 +118,49 @@ export function resolveWorkerPath(url) {
   return { path, search: url.search };
 }
 
+/** Public panel paths that used to be proxied without a secret. Now blocked. */
 export function isPublicPanelPath(path) {
+  const value = String(path || '').toLowerCase();
   return (
-    path === '/app' ||
-    path.startsWith('/app/') ||
-    path.startsWith('/_next/') ||
-    path === '/api/telegram/webapp' ||
-    path.startsWith('/api/telegram/webapp/')
+    value === '/app' ||
+    value.startsWith('/app/') ||
+    value === '/_next' ||
+    value.startsWith('/_next/') ||
+    value === '/api/telegram/webapp' ||
+    value.startsWith('/api/telegram/webapp/')
   );
+}
+
+/** Any path targeting the panel origin through the old `/panel` prefix. */
+export function isPanelPath(path) {
+  const value = String(path || '').toLowerCase();
+  return value === '/panel' || value.startsWith('/panel/');
+}
+
+function forbiddenPath(path) {
+  const decoded = safeDecode(String(path || ''));
+  return (
+    isPublicPanelPath(path) ||
+    isPublicPanelPath(decoded) ||
+    isPanelPath(path) ||
+    isPanelPath(decoded)
+  );
+}
+
+/** Hide configured secrets from paths before they reach logs. */
+export function maskRelayPath(path, secrets = []) {
+  let masked = String(path || '/');
+  const values = [...new Set((secrets || []).filter(Boolean))]
+    .map(String)
+    .sort((left, right) => right.length - left.length);
+
+  for (const secret of values) {
+    for (const variant of new Set([secret, encodeURIComponent(secret)])) {
+      const escaped = variant.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      masked = masked.replace(new RegExp(`(^|/)${escaped}(?=/|$)`, 'g'), '$1***');
+    }
+  }
+  return masked;
 }
 
 /**
@@ -123,12 +168,7 @@ export function isPublicPanelPath(path) {
  * `{ origin, path, search }` to forward to.
  */
 export function resolveRoute({ path, search = '', origins, secrets = [], service = 'tokenhub-relay' }) {
-  // The Telegram Web App ("визитка + профиль") is public, so it lives on this host
-  // under /app without a secret. Its data still needs valid initData, checked by the panel.
-  if (isPublicPanelPath(path)) {
-    return { origin: origins.panel, path, search };
-  }
-
+  // Status is the only public endpoint that remains available without a secret.
   if (path === '/status' || path === '/status/') {
     return {
       response: json({
@@ -140,15 +180,28 @@ export function resolveRoute({ path, search = '', origins, secrets = [], service
     };
   }
 
+  // The panel is not exposed through the relay anymore (neither /panel nor the old
+  // /app, /_next, /api/telegram/webapp public panel paths).
+  if (forbiddenPath(path)) {
+    return { response: new Response('Not found', { status: 404 }) };
+  }
+
+  // Fail closed: without a configured secret the relay must not act as an open proxy.
+  if (!secrets || secrets.length === 0) {
+    return { response: json({ error: 'relay_not_configured' }, 503) };
+  }
+
   let targetPath = path;
-  if (secrets.length) {
-    const matched = secrets.find(
-      (value) => targetPath === `/${value}` || targetPath.startsWith(`/${value}/`),
-    );
-    if (!matched) {
-      return { response: new Response('Not found', { status: 404 }) };
-    }
-    targetPath = targetPath.slice(matched.length + 1) || '/';
+  const matched = secrets.find(
+    (value) => targetPath === `/${value}` || targetPath.startsWith(`/${value}/`),
+  );
+  if (!matched) {
+    return { response: new Response('Not found', { status: 404 }) };
+  }
+  targetPath = targetPath.slice(matched.length + 1) || '/';
+
+  if (forbiddenPath(targetPath)) {
+    return { response: new Response('Not found', { status: 404 }) };
   }
 
   if (targetPath === '/health') {
@@ -162,22 +215,23 @@ export function resolveRoute({ path, search = '', origins, secrets = [], service
     };
   }
 
-  // "nvidia" or "panel" right after the secret selects another upstream; the prefix
-  // itself is not part of the target path.
+  // "nvidia" right after the secret selects the NVIDIA upstream; the prefix itself is
+  // not part of the target path. Everything else goes to the main upstream.
   let origin = origins.upstream;
   if (targetPath === '/nvidia' || targetPath.startsWith('/nvidia/')) {
     origin = origins.nvidia;
     targetPath = targetPath.slice('/nvidia'.length) || '/';
-  } else if (targetPath === '/panel' || targetPath.startsWith('/panel/')) {
-    origin = origins.panel;
-    targetPath = targetPath.slice('/panel'.length) || '/';
   }
 
   return { origin, path: targetPath, search };
 }
 
 export async function forward(request, origin, path, search = '', options = {}) {
-  const { buffered = false, timeoutMs = 0, debugErrors = false } = options;
+  const {
+    buffered = false,
+    timeoutMs = DEFAULT_TIMEOUT_MS,
+    debugErrors = false,
+  } = options;
   const target = origin + path + (search || '');
 
   const headers = new Headers(request.headers);
@@ -191,7 +245,9 @@ export async function forward(request, origin, path, search = '', options = {}) 
   const init = {
     method: request.method,
     headers,
-    redirect: 'follow',
+    // Never let fetch follow upstream redirects: doing so would forward Authorization
+    // and Cookie headers to an unknown location.
+    redirect: 'manual',
   };
   if (timeoutMs > 0) init.signal = AbortSignal.timeout(timeoutMs);
 
@@ -212,9 +268,26 @@ export async function forward(request, origin, path, search = '', options = {}) 
   try {
     upstream = await fetch(target, init);
   } catch (error) {
+    // Safe structured log: no target URL, headers, or secret-bearing paths.
+    try {
+      console.error(
+        JSON.stringify({
+          level: 'error',
+          msg: 'upstream_fetch_failed',
+          method: request.method,
+          path,
+          error: error?.name || 'Error',
+          code: error?.cause?.code || undefined,
+          timeout: error?.name === 'TimeoutError' || undefined,
+        }),
+      );
+    } catch {
+      // Logging must never mask the original failure.
+    }
+
     const payload = {
       error: 'upstream_fetch_failed',
-      message: String(error?.message || error),
+      message: debugErrors ? String(error?.message || error) : 'Upstream request failed',
     };
     if (debugErrors) {
       const cause = error?.cause;
@@ -229,6 +302,22 @@ export async function forward(request, origin, path, search = '', options = {}) 
       payload.target = target;
     }
     return json(payload, 502);
+  }
+
+  if (upstream.status >= 500) {
+    try {
+      console.error(
+        JSON.stringify({
+          level: 'error',
+          msg: 'upstream_error',
+          method: request.method,
+          path,
+          status: upstream.status,
+        }),
+      );
+    } catch {
+      // Logging must never mask the upstream response.
+    }
   }
 
   const responseHeaders = new Headers(upstream.headers);
@@ -259,22 +348,70 @@ export async function handleRelay(request, env = {}, options = {}) {
     forwardOptions = {},
   } = options;
 
+  const started = Date.now();
   const origins = normalizeOrigins(env);
   const secrets = parseSecrets(env);
+  let logPath = '/';
 
-  const resolved = target(new URL(request.url));
-  if (!resolved) {
-    return new Response('Not found', { status: 404 });
+  const logResponse = (response) => {
+    try {
+      console.log(
+        JSON.stringify({
+          level: response.status >= 500 ? 'error' : 'info',
+          msg: 'relay_request',
+          service,
+          method: request.method,
+          path: logPath,
+          status: response.status,
+          durationMs: Date.now() - started,
+        }),
+      );
+    } catch {
+      // Logging must never break request handling.
+    }
+  };
+
+  try {
+    const resolved = target(new URL(request.url));
+    if (!resolved) {
+      const response = new Response('Not found', { status: 404 });
+      logResponse(response);
+      return response;
+    }
+    logPath = maskRelayPath(resolved.path, secrets);
+
+    const route = resolveRoute({
+      path: resolved.path,
+      search: resolved.search,
+      origins,
+      secrets,
+      service,
+    });
+    if (route.response) {
+      logResponse(route.response);
+      return route.response;
+    }
+
+    const response = await forward(request, route.origin, route.path, route.search, forwardOptions);
+    logResponse(response);
+    return response;
+  } catch (error) {
+    try {
+      console.error(
+        JSON.stringify({
+          level: 'error',
+          msg: 'relay_internal_error',
+          service,
+          method: request.method,
+          path: logPath,
+          error: error?.name || 'Error',
+        }),
+      );
+    } catch {
+      // Logging must never mask the original failure.
+    }
+    const response = json({ error: 'internal_error' }, 500);
+    logResponse(response);
+    return response;
   }
-
-  const route = resolveRoute({
-    path: resolved.path,
-    search: resolved.search,
-    origins,
-    secrets,
-    service,
-  });
-  if (route.response) return route.response;
-
-  return forward(request, route.origin, route.path, route.search, forwardOptions);
 }

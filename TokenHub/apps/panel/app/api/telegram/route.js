@@ -1,6 +1,7 @@
 import { hashAccessKey, newAccessKey, query, transaction } from "../../../lib/db";
-import { decryptSecret, encryptSecret, keyHint } from "../../../lib/secrets";
+import { decryptSecret, encryptSecret, keyHint, sameSecret } from "../../../lib/secrets";
 import { esc, money, dateText, dayCount } from "../../../lib/messages";
+import { fetchWithTimeout } from "../../../lib/http";
 import { LEGAL_TEST_CODEWORD } from "../../../lib/legal";
 import { parsePlans, planForDays, planPerMonth, planDiscount } from "../../../lib/plans";
 import {
@@ -37,7 +38,7 @@ const PRIVACY_URL = `${PANEL_URL}/legal/privacy`;
 const OFFER_URL = `${PANEL_URL}/legal/offer`;
 
 async function telegram(method, payload, attempt = 1) {
-  const response = await fetch(`https://api.telegram.org/bot${TOKEN}/${method}`, {
+  const response = await fetchWithTimeout(`https://api.telegram.org/bot${TOKEN}/${method}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(payload),
@@ -296,7 +297,7 @@ async function sendVersions(chatId, messageId) {
        from access_keys where deleted_at is null group by 1 order by n desc`,
   );
   const text = rows.length
-    ? `<b>Версии</b>\n` + rows.map((r) => `${r.version}: ${r.n}`).join("\n")
+    ? `<b>Версии</b>\n` + rows.map((r) => `${esc(r.version)}: ${r.n}`).join("\n")
     : "<b>Версии</b>\nПока нет данных";
   const buttons = [[{ text: "« Меню", callback_data: "menu" }]];
   if (messageId) {
@@ -374,7 +375,7 @@ async function supportBotUsername() {
     return "";
   }
   try {
-    const response = await fetch(`https://api.telegram.org/bot${token}/getMe`);
+    const response = await fetchWithTimeout(`https://api.telegram.org/bot${token}/getMe`);
     const result = await response.json().catch(() => ({}));
     const username = String(result?.result?.username ?? "").replace(/^@/, "").trim();
     if (username) {
@@ -1088,7 +1089,10 @@ async function clientDeleteData(chatId, from) {
     `pending_link:${chatId}`,
   ]);
   if (from?.username) {
-    await query(`delete from audit where detail ilike $1`, [`%@${from.username}%`]);
+    await query(
+      `delete from audit where position(lower($1) in lower(detail)) > 0`,
+      [`@${from.username}`],
+    );
   }
   return reply(
     chatId,
@@ -2028,7 +2032,7 @@ async function showKey(chatId, id, messageId) {
     chatId,
     messageId,
     `<b>${esc(row.label)}</b> (${row.enabled ? "включён" : "выключен"})\n` +
-      `<code>${plain || `…${row.hint}`}</code>\n${until}\n` +
+      `<code>${esc(plain || `…${row.hint}`)}</code>\n${until}\n` +
       (row.telegram_id ? "Telegram: привязан\n" : "") +
       `${payLine}\n` +
       `Последний запуск: ${dateText(row.last_seen_at) || "—"}`,
@@ -2049,14 +2053,14 @@ async function showPoolKey(chatId, id, messageId) {
   }
   const limits = [
     row.daily_limit > 0 ? `${row.daily_limit}/день` : null,
-    row.models ? `модели: ${row.models}` : null,
+    row.models ? `модели: ${esc(row.models)}` : null,
     row.expires_at ? `до ${new Date(row.expires_at).toLocaleDateString("ru-RU")}` : null,
   ].filter(Boolean).join(" · ") || "без ограничений";
 
   return answer(
     chatId,
     messageId,
-    `<b>${esc(row.label)}</b> ••••${row.hint}\n${row.provider} · ${row.enabled ? "включён" : "выключен"}\nВыдан: ${row.assigned}\n${limits}`,
+    `<b>${esc(row.label)}</b> ••••${esc(row.hint)}\n${esc(row.provider)} · ${row.enabled ? "включён" : "выключен"}\nВыдан: ${row.assigned}\n${limits}`,
     [
       [
         { text: "Без лимита", callback_data: `pool:limit:${id}:0` },
@@ -2111,9 +2115,9 @@ async function searchAccounts(chatId, args) {
 
   const rows = await query(
     `select id, label, enabled, valid_until from access_keys
-      where deleted_at is null and label ilike $1
+      where deleted_at is null and position(lower($1) in lower(label)) > 0
       order by label limit 15`,
-    [`%${term}%`],
+    [term],
   );
   if (!rows.length) {
     return reply(chatId, `Ничего не найдено по «${esc(term)}».`);
@@ -2519,7 +2523,7 @@ export async function POST(request) {
     return Response.json({ ok: false, error: "bot_not_configured" }, { status: 503 });
   }
 
-  if (request.headers.get("x-telegram-bot-api-secret-token") !== WEBHOOK_SECRET) {
+  if (!sameSecret(request.headers.get("x-telegram-bot-api-secret-token"), WEBHOOK_SECRET)) {
     return Response.json({ ok: false }, { status: 401 });
   }
 
@@ -2578,5 +2582,5 @@ export async function POST(request) {
 }
 
 export async function GET() {
-  return Response.json({ ok: true, bot: Boolean(TOKEN) });
+  return Response.json({ ok: true });
 }

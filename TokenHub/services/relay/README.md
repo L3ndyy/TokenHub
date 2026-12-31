@@ -15,18 +15,19 @@
 | Домен | `th.postroenie.online` | `relay.postroenie.online` |
 | Путь запроса | `/api/proxy/<SECRET>/...` (rewrite → `?__p=`) | `/<SECRET>/...` и старый `/api/proxy/<SECRET>/...` |
 | Тело запроса | буферизуется (`arrayBuffer`) | потоковое |
-| Таймаут | 290 с (лимит функции 300 с) | нет, Workers держат поток |
+| Таймаут | 290 с (лимит функции 300 с) | 290 с (`AbortSignal.timeout`) |
 | Сжатие ответа | `accept-encoding: identity`, чтобы SSE шёл сразу | как отдал upstream |
-| Debug ошибок 502 | `cause` и `target` в ответе | только `error` и `message` |
-| Публичные пути панели | `/app`, `/_next`, `/api/telegram/webapp` | те же |
-| `/status` и `/health` | без секрета | без секрета |
+| Debug ошибок 502 | выкл. по умолчанию; `RELAY_DEBUG_ERRORS=1` только локально | выкл. |
+| Публичные пути панели | закрыты (404) | закрыты (404) |
+| `/status` | без секрета | без секрета |
+| `/health` | только с секретом | только с секретом |
 | Cron-задачи | Vercel Cron | Cloudflare Cron Triggers (`scheduled`) |
 
 ## Переменные окружения
 
 | Переменная | Назначение | По умолчанию |
 | --- | --- | --- |
-| `PROXY_SECRET` | секрет в пути; без него релей открыт (так было и раньше) | — |
+| `PROXY_SECRET` | секрет в пути; без него релей возвращает 503 (fail closed) | — |
 | `PROXY_SECRET_PREVIOUS` | старые секреты для ротации (`запятая/пробел/точка с запятой`) | — |
 | `UPSTREAM_ORIGIN` | Token Harbor | `https://tokenharbor.ai` |
 | `NVIDIA_ORIGIN` | NVIDIA API | `https://integrate.api.nvidia.com` |
@@ -57,7 +58,8 @@ vercel env add UPSTREAM_ORIGIN production --value "https://tokenharbor.ai" --pro
 `relay.postroenie.online`, `workers_dev = true`, `global_fetch_strictly_public`, переменные
 `UPSTREAM_ORIGIN`, `NVIDIA_ORIGIN`, `PANEL_ORIGIN` и cron-триггеры `0 7 * * *` (health) и
 `0 9 * * *` (напоминания). Cron вызывает `/api/cron/health` или `/api/cron/reminders` панели с
-`Authorization: Bearer $CRON_SECRET`; без `CRON_SECRET` задача молча пропускается.
+`Authorization: Bearer $CRON_SECRET`; при отсутствии переменных или ошибке ответа пишется
+структурный лог, обработчик не падает.
 
 ```powershell
 cd services\relay
@@ -93,9 +95,10 @@ wrangler deploy --config cloudflare\wrangler.toml
 }
 ```
 
-Префикс `/nvidia` после секрета направляет запрос в NVIDIA (`/<SECRET>/nvidia/v1/...`),
-`/panel` — в панель. Без секрета работают только `/app`, `/_next`, `/api/telegram/webapp`,
-`/status` и `/health`.
+Префикс `/nvidia` после секрета направляет запрос в NVIDIA (`/<SECRET>/nvidia/v1/...`).
+Маршруты `/panel`, `/app`, `/_next`, `/api/telegram/webapp` через релей закрыты (404). Без
+секрета работают только `/status`; остальные запросы без настроенного `PROXY_SECRET`
+получают 503.
 
 Для Vercel полный адрес: `https://th.postroenie.online/api/proxy/<PROXY_SECRET>/v1`.
 
@@ -119,8 +122,8 @@ curl.exe -N -X POST "https://relay.postroenie.online/<PROXY_SECRET>/v1/chat/comp
   -d '{\"model\":\"deepseek-v4.1-flash:free\",\"messages\":[{\"role\":\"user\",\"content\":\"Say OK\"}],\"stream\":true}'
 ```
 
-Панель через релей: `https://th.postroenie.online/app` (и `/api/telegram/webapp` для Telegram
-Web App). Секрет для этих путей не нужен — данные защищены проверкой `initData` на стороне панели.
+Панель через релей больше не проксируется: `/panel`, `/app`, `/_next` и `/api/telegram/webapp`
+возвращают 404. Открывайте панель по её собственному домену.
 
 ## Тесты
 
@@ -140,4 +143,6 @@ legacy-префикс Worker.
 - Роутинг и выравнивание форматов стрима не выполняются: релей передаёт тело ответа как есть.
 - Заголовки `content-encoding`, `content-length`, `transfer-encoding` ответа удаляются: `fetch`
   в Node/Workers сам распаковывает gzip, и клиент не должен распаковывать повторно.
-- Без `PROXY_SECRET` релей открыт всем, у кого есть адрес. В проде секрет обязателен.
+- Без `PROXY_SECRET` релей закрыт (503). Секрет обязателен в проде.
+- Редиректы апстрима не выполняются (`redirect: "manual"`), чтобы `Authorization`/`Cookie` не
+  уходили на чужой адрес. Каждый запрос пишется в структурный лог без секретов и заголовков.

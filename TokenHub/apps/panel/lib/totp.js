@@ -42,19 +42,30 @@ export function totpCode(secret, stepOffset = 0) {
   return hotp(secret, step);
 }
 
-/** True when the 6-digit code matches the secret now (or one step either way). */
-export function verifyTotp(secret, code) {
+/** Returns the matched time step (or null), comparing codes in constant time. */
+export function verifyTotpStep(secret, code) {
   const expected = String(code ?? "").replace(/\s+/g, "").trim();
   if (!/^\d{6}$/.test(expected)) {
-    return false;
+    return null;
   }
 
+  const expectedBuf = Buffer.from(expected, "utf8");
   const step = Math.floor(Date.now() / 1000 / STEP);
   for (let drift = -WINDOW; drift <= WINDOW; drift++) {
-    if (hotp(secret, step + drift) === expected) {
-      return true;
+    const candidate = step + drift;
+    const candidateBuf = Buffer.from(hotp(secret, candidate), "utf8");
+    if (
+      candidateBuf.length === expectedBuf.length &&
+      crypto.timingSafeEqual(candidateBuf, expectedBuf)
+    ) {
+      return candidate;
     }
   }
 
-  return false;
+  return null;
+}
+
+/** True when the 6-digit code matches the secret now (or one step either way). */
+export function verifyTotp(secret, code) {
+  return verifyTotpStep(secret, code) !== null;
 }

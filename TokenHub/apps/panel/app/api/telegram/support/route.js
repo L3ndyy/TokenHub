@@ -1,4 +1,6 @@
 import { query } from "../../../../lib/db";
+import { sameSecret } from "../../../../lib/secrets";
+import { fetchWithTimeout } from "../../../../lib/http";
 
 // Бот поддержки: клиент пишет → вопрос уходит администратору (с быстрыми действиями),
 // ответ администратора приходит клиенту. История — в support_tickets. Клиенту ничего не
@@ -18,7 +20,7 @@ const esc = (value) =>
 const keyboard = (rows) => ({ inline_keyboard: rows });
 
 async function telegram(method, payload, attempt = 1) {
-  const response = await fetch(`https://api.telegram.org/bot${TOKEN}/${method}`, {
+  const response = await fetchWithTimeout(`https://api.telegram.org/bot${TOKEN}/${method}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(payload),
@@ -347,7 +349,7 @@ export async function POST(request) {
     return Response.json({ ok: false, error: "bot_not_configured" }, { status: 503 });
   }
 
-  if (request.headers.get("x-telegram-bot-api-secret-token") !== SECRET) {
+  if (!sameSecret(request.headers.get("x-telegram-bot-api-secret-token"), SECRET)) {
     return Response.json({ ok: false }, { status: 401 });
   }
 
@@ -483,7 +485,8 @@ export async function POST(request) {
     }
 
     await query(`insert into audit (action, detail) values ('вопрос в поддержку', $1)`, [
-      `${name}${from.username ? ` @${from.username}` : ""}: ${(text || "вложение").slice(0, 120)}`,
+      `${name}${from.username ? ` @${from.username}` : ""}: обращение в поддержку` +
+        (text ? ` (${String(text).length} симв.)` : ", вложение"),
     ]);
   } catch (error) {
     const chatId = update.message?.chat?.id ?? update.callback_query?.message?.chat?.id;
@@ -501,5 +504,5 @@ export async function POST(request) {
 }
 
 export async function GET() {
-  return Response.json({ ok: true, bot: Boolean(TOKEN) });
+  return Response.json({ ok: true });
 }

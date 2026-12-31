@@ -98,8 +98,9 @@ export async function releasePromo(payment) {
 
 /**
  * Applies a Platega status to an order idempotently. CONFIRMED credits the order once
- * (and only when the amount/currency match); CANCELED closes a pending order; any other
- * final status is recorded for the administrator without silently revoking access.
+ * (and only when the amount/currency match exactly); CANCELED closes a pending order;
+ * CHARGEBACKED/PARTIALLY_REFUNDED revoke the linked account once and notify the admin;
+ * other final statuses are recorded for the administrator.
  */
 export async function processPlategaStatus(payment, tx) {
   const status = String(tx?.status ?? "").toUpperCase();
@@ -109,17 +110,30 @@ export async function processPlategaStatus(payment, tx) {
 
   if (status === "CONFIRMED") {
     // Callback carries amount/currency at the top level, GET /transaction/{id} nests
-    // them in paymentDetails — support both shapes.
+    // them in paymentDetails — support both shapes. Fail closed: missing/foreign
+    // currency or a missing/non-numeric amount never credits the order.
     const details = tx?.paymentDetails ?? {};
-    const currency = tx?.currency ?? details.currency;
+    const currency = String(tx?.currency ?? details.currency ?? "").trim().toUpperCase();
     const amountValue = tx?.amount ?? details.amount;
-    if (currency && String(currency).toUpperCase() !== "RUB") {
-      return { outcome: "amount_mismatch", payment };
-    }
     const expected = paymentTotal(payment);
-    const received = Number(amountValue);
-    if (Number.isFinite(received) && Math.abs(received - expected) > 0.01) {
-      return { outcome: "amount_mismatch", payment, expected, received };
+    const received =
+      amountValue === null || amountValue === undefined || amountValue === ""
+        ? NaN
+        : Number(amountValue);
+    if (
+      currency !== "RUB" ||
+      !Number.isFinite(expected) ||
+      expected <= 0 ||
+      !Number.isFinite(received) ||
+      Math.abs(received - expected) > 0.005
+    ) {
+      return {
+        outcome: "amount_mismatch",
+        payment,
+        expected,
+        received: Number.isFinite(received) ? received : amountValue ?? null,
+        currency,
+      };
     }
     if (payment.status === "paid") {
       return { outcome: "already_paid", payment };
@@ -149,7 +163,66 @@ export async function processPlategaStatus(payment, tx) {
     };
   }
 
-  // CHARGEBACKED, PARTIALLY_REFUNDED, DISPUTED, pending statuses: record only.
+  if (status === "CHARGEBACKED" || status === "PARTIALLY_REFUNDED") {
+    const nextStatus = status === "CHARGEBACKED" ? "chargebacked" : "refunded";
+    // A status transition is the idempotency guard: repeated callbacks do nothing.
+    const updated = await query(
+      `update payments set status = $2
+        where id = $1 and status is distinct from $2
+        returning id`,
+      [payment.id, nextStatus],
+    );
+    if (!updated.length) {
+      return { outcome: "already_handled", payment, status };
+    }
+
+    let keyId = payment.renew_access_key_id ?? payment.access_key_id ?? null;
+    if (!keyId && payment.telegram_id) {
+      keyId =
+        (
+          await query(
+            `select id from access_keys
+              where telegram_id = $1 and deleted_at is null
+              order by created_at desc limit 1`,
+            [payment.telegram_id],
+          )
+        )[0]?.id ?? null;
+    }
+
+    let revoked = null;
+    if (keyId) {
+      revoked =
+        (
+          await query(
+            `update access_keys
+                set enabled = false,
+                    valid_until = case
+                      when valid_until is null then null
+                      else least(valid_until, now())
+                    end
+              where id = $1 and deleted_at is null
+              returning id, label, telegram_id`,
+            [keyId],
+          )
+        )[0] ?? null;
+    }
+
+    await notify(
+      `<b>Platega: ${status === "CHARGEBACKED" ? "chargeback (возврат платежа)" : "частичный возврат"}</b>\n` +
+        `Заказ #${esc(payment.id)} · ${esc(payment.label ?? "")} · ${esc(orderTotalText(payment))}\n` +
+        (revoked
+          ? `Доступ отозван: аккаунт «${esc(revoked.label)}» выключен.`
+          : "Связанный аккаунт не найден — проверьте платёж вручную."),
+    );
+    return {
+      outcome: status === "CHARGEBACKED" ? "chargeback" : "refund",
+      payment,
+      status,
+      revoked,
+    };
+  }
+
+  // DISPUTED, pending and other statuses: record and let the admin decide.
   return { outcome: "noted", payment, status };
 }
 

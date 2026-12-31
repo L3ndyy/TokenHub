@@ -26,18 +26,44 @@ function connection() {
  * by the next one ("Connection terminated unexpectedly"). Hyperdrive keeps the
  * real database connections warm; only this short hop is new each time.
  */
+function sslConfig(direct) {
+  if (!direct) {
+    return {};
+  }
+  // Direct Postgres needs verified TLS. The explicit opt-out exists only for local
+  // debugging against a self-signed server.
+  const rejectUnauthorized = process.env.DATABASE_SSL_REJECT_UNAUTHORIZED !== "false";
+  return { ssl: { rejectUnauthorized } };
+}
+
+/** Network/connection-class errors worth one retry; SQL and data errors are not. */
+function isRetryableDbError(error) {
+  const code = String(error?.code ?? "");
+  if (
+    ["ECONNRESET", "ECONNREFUSED", "ETIMEDOUT", "EPIPE", "ENOTFOUND", "EAI_AGAIN"].includes(code)
+  ) {
+    return true;
+  }
+  if (/^(08|57P0[123]|53300)/.test(code)) {
+    return true;
+  }
+  return /connection terminated|connection timeout|timeout expired|socket hang up|network/i.test(
+    String(error?.message ?? ""),
+  );
+}
+
 export async function query(text, params) {
   const { url, direct } = connection();
 
   // A cold Hyperdrive hop drops the first socket now and then, and that used to surface
   // as a bare 500 on whichever page happened to ask. One fresh attempt costs a few
-  // milliseconds and turns "half the pages break" into "everything answers".
+  // milliseconds and turns "half the pages break" into "everything answers". Only
+  // transport-level failures are retried, never SQL/constraint errors.
   let lastError;
   for (let attempt = 0; attempt < 2; attempt++) {
     const pool = new Pool({
       connectionString: url,
-      // Direct Postgres needs TLS; Hyperdrive already terminates it for us.
-      ...(direct ? { ssl: { rejectUnauthorized: false } } : {}),
+      ...sslConfig(direct),
       max: 4,
       connectionTimeoutMillis: 15_000,
     });
@@ -47,6 +73,9 @@ export async function query(text, params) {
       return result.rows;
     } catch (error) {
       lastError = error;
+      if (attempt === 1 || !isRetryableDbError(error)) {
+        break;
+      }
     } finally {
       await pool.end().catch(() => {});
     }
@@ -64,7 +93,7 @@ export async function transaction(callback) {
   const { url, direct } = connection();
   const pool = new Pool({
     connectionString: url,
-    ...(direct ? { ssl: { rejectUnauthorized: false } } : {}),
+    ...sslConfig(direct),
     max: 4,
     connectionTimeoutMillis: 15_000,
   });
@@ -87,7 +116,10 @@ export async function transaction(callback) {
 
 /** Access keys are stored only as a salted hash; the plaintext is shown once. */
 export function hashAccessKey(key) {
-  const pepper = process.env.APP_PEPPER ?? "";
+  const pepper = process.env.APP_PEPPER;
+  if (!pepper) {
+    throw new Error("APP_PEPPER is required for access key hashing");
+  }
   return crypto.createHash("sha256").update(pepper).update(key).digest("hex");
 }
 

@@ -1,5 +1,8 @@
 import { query } from "../../../../lib/db";
 import { parsePlans } from "../../../../lib/plans";
+import { esc } from "../../../../lib/messages";
+import { sameSecret } from "../../../../lib/secrets";
+import { fetchWithTimeout } from "../../../../lib/http";
 
 // Client reminders: three days before the term ends, on the day it ends, and after it ends.
 // Each stage is sent once per period (access_keys.reminder_stage), and a renewal resets the
@@ -9,18 +12,22 @@ export const dynamic = "force-dynamic";
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? "";
 
 async function send(chatId, text, rows) {
-  const response = await fetch(`https://api.telegram.org/bot${TOKEN}/sendMessage`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      chat_id: chatId,
-      text,
-      parse_mode: "HTML",
-      disable_web_page_preview: true,
-      ...(rows ? { reply_markup: { inline_keyboard: rows } } : {}),
-    }),
-  });
-  return response.ok;
+  try {
+    const response = await fetchWithTimeout(`https://api.telegram.org/bot${TOKEN}/sendMessage`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        chat_id: chatId,
+        text,
+        parse_mode: "HTML",
+        disable_web_page_preview: true,
+        ...(rows ? { reply_markup: { inline_keyboard: rows } } : {}),
+      }),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
 }
 
 export async function GET(request) {
@@ -28,7 +35,7 @@ export async function GET(request) {
   if (!secret) {
     return Response.json({ ok: false, error: "cron_not_configured" }, { status: 503 });
   }
-  if (request.headers.get("authorization") !== `Bearer ${secret}`) {
+  if (!sameSecret(request.headers.get("authorization"), `Bearer ${secret}`)) {
     return Response.json({ ok: false }, { status: 401 });
   }
 
@@ -78,7 +85,7 @@ export async function GET(request) {
     if (row.expired && row.reminder_stage < 2) {
       const text =
         `<b>Доступ закончился</b>\n` +
-        `«${row.label}» больше не работает. Продлите его, чтобы OpenCode снова отвечал.`;
+        `«${esc(row.label)}» больше не работает. Продлите его, чтобы OpenCode снова отвечал.`;
       if (await send(row.telegram_id, text, button)) {
         await query(`update access_keys set reminder_stage = 2 where id = $1`, [row.id]);
         sent += 1;
@@ -89,7 +96,7 @@ export async function GET(request) {
     if (!row.expired && days <= 0 && row.reminder_stage < 3) {
       const text =
         `<b>Доступ заканчивается сегодня</b>\n` +
-        `«${row.label}» действует до конца дня (${until}). Продлите заранее, чтобы не прерывать работу.`;
+        `«${esc(row.label)}» действует до конца дня (${until}). Продлите заранее, чтобы не прерывать работу.`;
       if (await send(row.telegram_id, text, button)) {
         await query(`update access_keys set reminder_stage = 3 where id = $1`, [row.id]);
         sent += 1;
@@ -100,7 +107,7 @@ export async function GET(request) {
     if (!row.expired && days > 0 && days <= 3 && row.reminder_stage < 1) {
       const text =
         `<b>Доступ скоро закончится</b>\n` +
-        `«${row.label}» действует до <b>${until}</b> — осталось ${days} дн.`;
+        `«${esc(row.label)}» действует до <b>${until}</b> — осталось ${days} дн.`;
       if (await send(row.telegram_id, text, button)) {
         await query(`update access_keys set reminder_stage = 1 where id = $1`, [row.id]);
         sent += 1;

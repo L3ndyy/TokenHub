@@ -4,6 +4,8 @@ import { createPlategaPayment, METHOD_LABELS, plategaConfigured } from "../../..
 import { MAX_PAYMENT_RUB } from "../../../../lib/payments";
 import { notify } from "../../../../lib/notify";
 import { esc } from "../../../../lib/messages";
+import { clientIp } from "../../../../lib/ip";
+import { hitRateLimit, rateLimitResponse } from "../../../../lib/rate-limit";
 
 // Public checkout from the landing page. While Platega credentials are not configured
 // the endpoint only logs the attempt and returns the placeholder message — no real
@@ -13,8 +15,28 @@ export const dynamic = "force-dynamic";
 
 const PLACEHOLDER_MESSAGE =
   "Платёжная система ещё не подключена. Попробуйте позже или напишите в поддержку.";
+const MAX_PENDING_PER_IP = 3;
+const MAX_PENDING_SITE = 100;
 
 export async function POST(request) {
+  const ip = clientIp(request.headers);
+  if (ip) {
+    const ipLimit = await hitRateLimit(`pay:order:ip:${ip}`, 10, 600);
+    if (ipLimit.limited) {
+      return rateLimitResponse(
+        "Слишком много попыток создать заказ. Подождите несколько минут и попробуйте снова.",
+        ipLimit.retryAfter,
+      );
+    }
+  }
+  const globalLimit = await hitRateLimit("pay:order:global", 120, 600);
+  if (globalLimit.limited) {
+    return rateLimitResponse(
+      "Оформление заказов временно перегружено. Попробуйте через пару минут.",
+      globalLimit.retryAfter,
+    );
+  }
+
   let body = {};
   try {
     body = await request.json();
@@ -68,6 +90,36 @@ export async function POST(request) {
     });
   }
 
+  if (ip) {
+    const pendingIp = (
+      await query(
+        `select count(*)::int as n from payments
+          where status = 'pending' and label = 'Покупка с сайта' and client_ip = $1
+            and created_at > now() - interval '1 day'`,
+        [ip],
+      )
+    )[0]?.n ?? 0;
+    if (pendingIp >= MAX_PENDING_PER_IP) {
+      return rateLimitResponse(
+        "У вас уже есть несколько неоплаченных заказов. Оплатите или отмените их, затем попробуйте снова.",
+        300,
+      );
+    }
+  }
+  const pendingTotal = (
+    await query(
+      `select count(*)::int as n from payments
+        where status = 'pending' and label = 'Покупка с сайта'
+          and created_at > now() - interval '1 day'`,
+    )
+  )[0]?.n ?? 0;
+  if (pendingTotal >= MAX_PENDING_SITE) {
+    return rateLimitResponse(
+      "Оформление заказов временно перегружено. Попробуйте через пару минут.",
+      300,
+    );
+  }
+
   const method = String(body?.method ?? "sbp");
   if (!METHOD_LABELS[method]) {
     return Response.json(
@@ -79,8 +131,9 @@ export async function POST(request) {
   let paymentId = null;
   try {
     const created = await query(
-      `insert into payments (label, amount, kopecks, days) values ($1, $2, $3, $4) returning id`,
-      ["Покупка с сайта", plan.price, 0, plan.days],
+      `insert into payments (label, amount, kopecks, days, client_ip)
+       values ($1, $2, $3, $4, $5) returning id`,
+      ["Покупка с сайта", plan.price, 0, plan.days, ip || null],
     );
     paymentId = created[0].id;
     const payment = {

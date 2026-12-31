@@ -11,13 +11,14 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use tauri::State;
 
-fn persist(app: &SharedApp) {
+fn persist(app: &SharedApp) -> Result<(), String> {
     let snapshot = app
         .settings
         .read()
         .unwrap_or_else(|e| e.into_inner())
         .clone();
-    let _ = app.save_settings(&snapshot);
+    app.save_settings(&snapshot)
+        .map_err(|err| format!("Не удалось сохранить настройки на диск: {err}"))
 }
 
 /* --------------------------------- settings -------------------------------- */
@@ -42,16 +43,13 @@ pub async fn update_settings(
     updates: Value,
 ) -> Result<SettingsView, String> {
     let autostart = updates.get("Autostart").and_then(|value| value.as_bool());
-    let previous_port = app
+    let before = app
         .settings
         .read()
         .unwrap_or_else(|e| e.into_inner())
-        .local_port;
-    let previous_use_pool = app
-        .settings
-        .read()
-        .unwrap_or_else(|e| e.into_inner())
-        .use_pool;
+        .clone();
+    let previous_port = before.local_port;
+    let previous_use_pool = before.use_pool;
     {
         let mut settings = app.settings.write().unwrap_or_else(|e| e.into_inner());
         settings.apply_patch(&updates)?;
@@ -86,7 +84,10 @@ pub async fn update_settings(
             .unwrap_or_else(|e| e.into_inner())
             .use_pool;
     let pool_running = app.pool.read().unwrap_or_else(|e| e.into_inner()).running;
-    persist(&app);
+    if let Err(err) = persist(&app) {
+        *app.settings.write().unwrap_or_else(|e| e.into_inner()) = before;
+        return Err(err);
+    }
     // A new port must take effect at once: restart the server and follow it in opencode.json.
     if port_changed || pool_started {
         let use_pool = app
@@ -101,7 +102,22 @@ pub async fn update_settings(
                 proxy::stop(&app).await;
                 if let Err(err) = proxy::start(app.inner().clone(), None).await {
                     crate::logs::error(&app.dir, "update_settings", &err);
-                    return Err(err);
+                    // Roll back the settings so the UI and the next start match the real state.
+                    *app.settings.write().unwrap_or_else(|e| e.into_inner()) = before.clone();
+                    if let Err(save_err) = persist(&app) {
+                        crate::logs::error(&app.dir, "update_settings", &save_err);
+                    }
+                    if before.use_pool {
+                        if let Err(restart_err) =
+                            proxy::start(app.inner().clone(), None).await
+                        {
+                            crate::logs::error(&app.dir, "update_settings", &restart_err);
+                            return Err(format!(
+                                "{err} Настройки возвращены, но прокси не восстановился: {restart_err}"
+                            ));
+                        }
+                    }
+                    return Err(format!("{err} Настройки возвращены к предыдущим."));
                 }
             }
             if let Err(err) = crate::sync_opencode(&app) {
@@ -304,7 +320,9 @@ pub fn reset_cooldowns(app: State<'_, SharedApp>) -> ProxyStatus {
         pool.last_error.clear();
         pool.notices.clear();
     }
-    persist(&app);
+    if let Err(err) = persist(&app) {
+        crate::logs::error(&app.dir, "reset_cooldowns", &err);
+    }
     proxy::status_of(&app)
 }
 
@@ -355,7 +373,7 @@ pub fn add_key(
             last_check_utc: None,
         });
     }
-    persist(&app);
+    persist(&app)?;
     Ok(id)
 }
 
@@ -391,7 +409,7 @@ pub fn update_key(
             }
         }
     }
-    persist(&app);
+    persist(&app)?;
     Ok(())
 }
 
@@ -407,7 +425,7 @@ pub fn remove_key(app: State<'_, SharedApp>, id: String) -> Result<(), String> {
             pool.active_key_id = None;
         }
     }
-    persist(&app);
+    persist(&app)?;
     Ok(())
 }
 
@@ -423,7 +441,7 @@ pub fn toggle_key(app: State<'_, SharedApp>, id: String) -> Result<bool, String>
         entry.enabled = !entry.enabled;
         entry.enabled
     };
-    persist(&app);
+    persist(&app)?;
     Ok(enabled)
 }
 
@@ -444,7 +462,7 @@ pub fn reorder_keys(app: State<'_, SharedApp>, ids: Vec<String>) -> Result<(), S
         }
         settings.keys = ordered;
     }
-    persist(&app);
+    persist(&app)?;
     Ok(())
 }
 
@@ -452,7 +470,9 @@ pub fn reorder_keys(app: State<'_, SharedApp>, ids: Vec<String>) -> Result<(), S
 pub async fn check_key(app: State<'_, SharedApp>, id: String) -> Result<String, String> {
     let handle = app.inner().clone();
     let result = probes::check_key(&handle, &id).await;
-    persist(&app);
+    if let Err(err) = persist(&app) {
+        crate::logs::error(&app.dir, "check_key", &err);
+    }
     result
 }
 
@@ -460,7 +480,9 @@ pub async fn check_key(app: State<'_, SharedApp>, id: String) -> Result<String, 
 pub async fn check_key_quota(app: State<'_, SharedApp>, id: String) -> Result<String, String> {
     let handle = app.inner().clone();
     let result = probes::check_key_quota(&handle, &id).await;
-    persist(&app);
+    if let Err(err) = persist(&app) {
+        crate::logs::error(&app.dir, "check_key_quota", &err);
+    }
     result
 }
 
@@ -471,7 +493,9 @@ pub async fn check_all_keys(
 ) -> Result<Vec<probes::CheckResult>, String> {
     let shared = app.inner().clone();
     let result = probes::check_all_with_progress(&shared, Some(&handle)).await;
-    persist(&app);
+    if let Err(err) = persist(&app) {
+        crate::logs::error(&app.dir, "check_all_keys", &err);
+    }
     result
 }
 
@@ -481,7 +505,7 @@ pub fn set_failover(app: State<'_, SharedApp>, enabled: bool) -> Result<(), Stri
         .write()
         .unwrap_or_else(|e| e.into_inner())
         .auto_failover = enabled;
-    persist(&app);
+    persist(&app)?;
     Ok(())
 }
 
@@ -495,7 +519,7 @@ pub fn set_key_strategy(app: State<'_, SharedApp>, strategy: String) -> Result<(
         .write()
         .unwrap_or_else(|e| e.into_inner())
         .key_strategy = strategy;
-    persist(&app);
+    persist(&app)?;
     Ok(())
 }
 
@@ -569,7 +593,7 @@ pub async fn panel_activate(
 pub async fn panel_sync(app: State<'_, SharedApp>) -> Result<PanelSnapshot, String> {
     let handle = app.inner().clone();
     let snapshot = panel::sync(&handle).await;
-    persist(&app);
+    persist(&app)?;
     Ok(snapshot)
 }
 
@@ -695,7 +719,7 @@ pub fn toggle_favorite_skill(
             settings.favorite_skills.push(id);
         }
     }
-    persist(&app);
+    persist(&app)?;
     Ok(())
 }
 

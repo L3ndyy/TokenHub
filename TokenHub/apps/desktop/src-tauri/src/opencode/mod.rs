@@ -107,22 +107,37 @@ pub fn running_cached(app: &crate::App) -> bool {
     value
 }
 
-fn read_node(path: &Path) -> Value {
-    std::fs::read_to_string(path)
-        .ok()
-        .and_then(|raw| serde_json::from_str::<Value>(&strip_comments(&raw)).ok())
-        .unwrap_or_else(|| json!({}))
+fn read_node(path: &Path) -> Result<Value, String> {
+    let raw = match std::fs::read_to_string(path) {
+        Ok(raw) => raw,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(json!({})),
+        Err(err) => {
+            return Err(format!(
+                "Не удалось прочитать {}: {err}",
+                path.display()
+            ))
+        }
+    };
+    if raw.trim().is_empty() {
+        return Ok(json!({}));
+    }
+    serde_json::from_str::<Value>(&strip_comments(&raw)).map_err(|err| {
+        format!(
+            "Файл {} содержит некорректный JSON: {err}",
+            path.display()
+        )
+    })
 }
 
 /// `opencode.json` allows comments and trailing commas; be forgiving before parsing.
 fn strip_comments(raw: &str) -> String {
-    let mut out = String::with_capacity(raw.len());
+    let mut without_comments = String::with_capacity(raw.len());
     let mut in_string = false;
     let mut escaped = false;
     let mut chars = raw.chars().peekable();
     while let Some(c) = chars.next() {
         if in_string {
-            out.push(c);
+            without_comments.push(c);
             if escaped {
                 escaped = false;
             } else if c == '\\' {
@@ -134,31 +149,124 @@ fn strip_comments(raw: &str) -> String {
         }
         if c == '"' {
             in_string = true;
-            out.push(c);
+            without_comments.push(c);
             continue;
         }
         if c == '/' && chars.peek() == Some(&'/') {
+            chars.next();
             for next in chars.by_ref() {
                 if next == '\n' {
-                    out.push('\n');
+                    without_comments.push('\n');
                     break;
                 }
             }
             continue;
         }
+        if c == '/' && chars.peek() == Some(&'*') {
+            chars.next();
+            let mut prev = '\0';
+            for next in chars.by_ref() {
+                if prev == '*' && next == '/' {
+                    break;
+                }
+                if next == '\n' {
+                    without_comments.push('\n');
+                }
+                prev = next;
+            }
+            continue;
+        }
+        without_comments.push(c);
+    }
+
+    // Second pass: drop commas directly before a closing bracket/brace, outside strings.
+    let chars: Vec<char> = without_comments.chars().collect();
+    let mut out = String::with_capacity(without_comments.len());
+    let mut in_string = false;
+    let mut escaped = false;
+    let mut index = 0;
+    while index < chars.len() {
+        let c = chars[index];
+        if in_string {
+            out.push(c);
+            if escaped {
+                escaped = false;
+            } else if c == '\\' {
+                escaped = true;
+            } else if c == '"' {
+                in_string = false;
+            }
+            index += 1;
+            continue;
+        }
+        if c == '"' {
+            in_string = true;
+            out.push(c);
+            index += 1;
+            continue;
+        }
+        if c == ',' {
+            let mut look = index + 1;
+            while look < chars.len() && chars[look].is_whitespace() {
+                look += 1;
+            }
+            if look < chars.len() && (chars[look] == '}' || chars[look] == ']') {
+                index += 1;
+                continue;
+            }
+        }
         out.push(c);
+        index += 1;
     }
     out
 }
 
-fn backup(path: &Path, dir: &Path) -> Option<PathBuf> {
+const KEEP_BACKUPS: usize = 5;
+
+fn backup(path: &Path, dir: &Path) -> Result<Option<PathBuf>, String> {
     if !path.exists() {
-        return None;
+        return Ok(None);
     }
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
-    let target = dir.join(format!("opencode.json.backup-{stamp}"));
-    std::fs::copy(path, &target).ok()?;
-    Some(target)
+    let mut target = dir.join(format!("opencode.json.backup-{stamp}"));
+    let mut suffix = 1;
+    while target.exists() {
+        target = dir.join(format!("opencode.json.backup-{stamp}-{suffix}"));
+        suffix += 1;
+    }
+    std::fs::copy(path, &target).map_err(|e| {
+        format!(
+            "Не удалось сделать резервную копию {}: {e}",
+            path.display()
+        )
+    })?;
+    prune_backups(dir);
+    Ok(Some(target))
+}
+
+fn prune_backups(dir: &Path) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut backups: Vec<PathBuf> = entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .map(|name| name.starts_with("opencode.json.backup-"))
+                .unwrap_or(false)
+        })
+        .collect();
+    if backups.len() <= KEEP_BACKUPS {
+        return;
+    }
+    backups.sort();
+    let remove_count = backups.len() - KEEP_BACKUPS;
+    for old in backups.into_iter().take(remove_count) {
+        let _ = std::fs::remove_file(old);
+    }
 }
 
 fn write(path: &Path, node: &Value) -> Result<(), String> {
@@ -166,7 +274,21 @@ fn write(path: &Path, node: &Value) -> Result<(), String> {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
     let text = serde_json::to_string_pretty(node).map_err(|e| e.to_string())?;
-    std::fs::write(path, text).map_err(|e| e.to_string())
+    let parent = path.parent().unwrap_or_else(|| Path::new("."));
+    let tmp = parent.join(format!(
+        ".opencode.json.tmp-{}-{}",
+        std::process::id(),
+        uuid::Uuid::new_v4().simple()
+    ));
+    if let Err(err) = std::fs::write(&tmp, text) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(format!("Не удалось записать {}: {err}", path.display()));
+    }
+    if let Err(err) = std::fs::rename(&tmp, path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(format!("Не удалось заменить {}: {err}", path.display()));
+    }
+    Ok(())
 }
 
 pub fn default_models() -> Value {
@@ -346,8 +468,8 @@ pub fn set_provider(
     model: &str,
 ) -> Result<PathBuf, String> {
     let path = config_path().ok_or("Не найден профиль пользователя")?;
-    let mut node = read_node(&path);
-    backup(&path, dir);
+    let mut node = read_node(&path)?;
+    backup(&path, dir)?;
     apply_provider(&mut node, base_url, api_key, model);
     write(&path, &node)?;
     Ok(path)
@@ -386,7 +508,7 @@ fn sanitize_instructions(node: &mut Value, current: &str) {
 /// Registers the memory MCP server in `opencode.json` and returns the config path.
 pub fn ensure_memory(dir: &Path, exe: &Path, guide: &Path) -> Result<PathBuf, String> {
     let path = config_path().ok_or("Не найден профиль пользователя")?;
-    let mut node = read_node(&path);
+    let mut node = read_node(&path)?;
     if !node.is_object() {
         node = json!({});
     }
@@ -409,7 +531,7 @@ pub fn ensure_memory(dir: &Path, exe: &Path, guide: &Path) -> Result<PathBuf, St
     if node == before {
         return Ok(path);
     }
-    backup(&path, dir);
+    backup(&path, dir)?;
     write(&path, &node)?;
     Ok(path)
 }
@@ -490,16 +612,87 @@ pub fn reveal(path: &Path) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+fn validate_https_url(url: &str) -> Result<(), String> {
+    let rest = url
+        .strip_prefix("https://")
+        .ok_or("Ссылка должна начинаться с https://")?;
+    if rest.is_empty() || rest.starts_with('/') {
+        return Err("Некорректная ссылка.".into());
+    }
+    if url.len() > 2048 {
+        return Err("Ссылка слишком длинная.".into());
+    }
+    if url
+        .chars()
+        .any(|c| c.is_whitespace() || c.is_control() || matches!(c, '\\' | '"' | '\''))
+    {
+        return Err("Ссылка содержит недопустимые символы.".into());
+    }
+    let host = rest
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or("")
+        .split(':')
+        .next()
+        .unwrap_or("");
+    if host.is_empty()
+        || host.starts_with('.')
+        || host.ends_with('.')
+        || host.contains("..")
+        || host.contains('@')
+    {
+        return Err("Некорректный адрес ссылки.".into());
+    }
+    Ok(())
+}
+
 pub fn open_url(url: &str) -> Result<(), String> {
     let trimmed = url.trim();
-    if !(trimmed.starts_with("https://") || trimmed.starts_with("http://")) {
-        return Err("Ссылка должна начинаться с https://".into());
+    validate_https_url(trimmed)?;
+    #[cfg(windows)]
+    {
+        use std::ffi::c_void;
+        use std::os::windows::ffi::OsStrExt;
+
+        #[link(name = "shell32")]
+        extern "system" {
+            fn ShellExecuteW(
+                hwnd: *mut c_void,
+                operation: *const u16,
+                file: *const u16,
+                parameters: *const u16,
+                directory: *const u16,
+                show_cmd: i32,
+            ) -> isize;
+        }
+
+        let wide = |text: &str| -> Vec<u16> {
+            std::ffi::OsStr::new(text)
+                .encode_wide()
+                .chain(std::iter::once(0))
+                .collect()
+        };
+        let operation = wide("open");
+        let target = wide(trimmed);
+        let result = unsafe {
+            ShellExecuteW(
+                std::ptr::null_mut(),
+                operation.as_ptr(),
+                target.as_ptr(),
+                std::ptr::null(),
+                std::ptr::null(),
+                1,
+            )
+        };
+        if result <= 32 {
+            return Err("Не удалось открыть ссылку в браузере.".into());
+        }
+        Ok(())
     }
-    hidden(Command::new("cmd"))
-        .args(["/C", "start", "", trimmed])
-        .spawn()
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    #[cfg(not(windows))]
+    {
+        Err("Открытие ссылок поддерживается только в Windows.".into())
+    }
 }
 
 pub fn open_terminal(dir: &Path) -> Result<(), String> {
@@ -575,6 +768,107 @@ mod tests {
         let disabled = node["disabled_providers"].as_array().unwrap();
         assert!(!disabled.iter().any(|id| id == "nvidia"));
         assert!(disabled.iter().any(|id| id == "tokenharbor"));
+    }
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "tokenhub-opencode-test-{}-{}-{}",
+            name,
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn strip_comments_handles_trailing_commas_and_strings() {
+        let raw = r#"{
+            // line comment
+            "url": "https://example.com/a,}",
+            /* block comment */
+            "list": [1, 2,],
+            "nested": { "a": "x,]", },
+        }"#;
+        let value: Value = serde_json::from_str(&strip_comments(raw)).unwrap();
+        assert_eq!(value["url"], "https://example.com/a,}");
+        assert_eq!(value["list"], json!([1, 2]));
+        assert_eq!(value["nested"]["a"], "x,]");
+    }
+
+    #[test]
+    fn read_node_distinguishes_missing_and_broken_files() {
+        let dir = temp_dir("read");
+        let path = dir.join("opencode.json");
+        assert_eq!(read_node(&path).unwrap(), json!({}));
+
+        std::fs::write(&path, "{ broken json").unwrap();
+        assert!(read_node(&path).is_err());
+        // The broken file must stay untouched (no backup/write on parse error).
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "{ broken json");
+
+        std::fs::write(&path, "{ \"model\": \"a/b\", }").unwrap();
+        assert_eq!(read_node(&path).unwrap()["model"], "a/b");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn write_is_atomic_and_leaves_no_temp_files() {
+        let dir = temp_dir("write");
+        let path = dir.join("opencode.json");
+        std::fs::write(&path, "old").unwrap();
+        write(&path, &json!({ "ok": true })).unwrap();
+        assert_eq!(read_node(&path).unwrap(), json!({ "ok": true }));
+        let leftovers: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .filter(|entry| entry.file_name().to_string_lossy().contains(".tmp-"))
+            .collect();
+        assert!(leftovers.is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn backup_rotation_keeps_newest_files() {
+        let dir = temp_dir("backups");
+        let path = dir.join("opencode.json");
+        std::fs::write(&path, "current").unwrap();
+        for index in 0..(KEEP_BACKUPS + 3) {
+            std::fs::write(
+                dir.join(format!("opencode.json.backup-2026010{index}-000000")),
+                "old",
+            )
+            .unwrap();
+        }
+        let created = backup(&path, &dir).unwrap().unwrap();
+        assert!(created.exists());
+        let count = std::fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .filter(|entry| {
+                entry
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with("opencode.json.backup-")
+            })
+            .count();
+        assert_eq!(count, KEEP_BACKUPS);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn open_url_accepts_only_valid_https() {
+        assert!(validate_https_url("https://t.me/T0kenHubsup_bot").is_ok());
+        assert!(validate_https_url("https://opencode.ai/desktop?x=1").is_ok());
+        assert!(validate_https_url("http://example.com").is_err());
+        assert!(validate_https_url("https://example.com/a b").is_err());
+        assert!(validate_https_url("https://example.com/\"calc").is_err());
+        assert!(validate_https_url("https:///empty").is_err());
+        assert!(validate_https_url("https://user@example.com").is_err());
     }
 
     #[test]

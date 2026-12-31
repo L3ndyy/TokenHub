@@ -1,3 +1,5 @@
+import { fetchWithTimeout } from "./http";
+
 // One place to message people from server code: the administrator (notify) and the
 // clients of a published panel message.
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? "";
@@ -9,7 +11,7 @@ export async function sendTelegram(chatId, text, rows) {
     return false;
   }
 
-  const response = await fetch(`https://api.telegram.org/bot${TOKEN}/sendMessage`, {
+  const response = await fetchWithTimeout(`https://api.telegram.org/bot${TOKEN}/sendMessage`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
@@ -30,7 +32,7 @@ export async function editTelegramMessage(chatId, messageId, text, rows) {
     return false;
   }
 
-  const response = await fetch(`https://api.telegram.org/bot${TOKEN}/editMessageText`, {
+  const response = await fetchWithTimeout(`https://api.telegram.org/bot${TOKEN}/editMessageText`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({

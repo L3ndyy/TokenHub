@@ -6,8 +6,10 @@ import { revalidatePath } from "next/cache";
 import { hashAccessKey, newAccessKey, query } from "../../lib/db";
 import { encryptSecret, keyHint } from "../../lib/secrets";
 import { esc } from "../../lib/messages";
+import { fetchWithTimeout } from "../../lib/http";
 import { sendTelegram } from "../../lib/notify";
-import { verifyTotp } from "../../lib/totp";
+import { verifyTotpStep } from "../../lib/totp";
+import { clientIp as clientIpFromHeaders } from "../../lib/ip";
 import {
   cookieName,
   isAdmin,
@@ -22,26 +24,53 @@ async function requireAdmin() {
 }
 
 const MaxLoginFails = 5;
+const MaxGlobalLoginFails = 30;
 const LoginWindowMinutes = 15;
 
 async function clientIp() {
   try {
-    const forwarded = String((await headers()).get("x-forwarded-for") ?? "");
-    return forwarded.split(",")[0]?.trim() ?? "";
+    return clientIpFromHeaders(await headers());
   } catch {
     return "";
   }
 }
 
-/** Five failed tries in a quarter of an hour lock the door for everyone (and by IP when known). */
+/**
+ * Five failed tries in a quarter of an hour lock the door per IP; a separate global cap
+ * still protects the login when the IP header is missing, without sharing an empty-IP
+ * bucket between every visitor.
+ */
 async function loginThrottled(ip) {
-  const rows = await query(
+  if (ip) {
+    const rows = await query(
+      `select count(*)::int as n from login_attempts
+        where ok = false and at > now() - make_interval(mins => $1) and ip = $2`,
+      [LoginWindowMinutes, ip],
+    );
+    if ((rows[0]?.n ?? 0) >= MaxLoginFails) {
+      return true;
+    }
+  }
+  const globalRows = await query(
     `select count(*)::int as n from login_attempts
-      where ok = false and at > now() - make_interval(mins => $1)
-        and ($2 = '' or ip = $2)`,
-    [LoginWindowMinutes, ip],
+      where ok = false and at > now() - make_interval(mins => $1)`,
+    [LoginWindowMinutes],
   );
-  return (rows[0]?.n ?? 0) >= MaxLoginFails;
+  return (globalRows[0]?.n ?? 0) >= MaxGlobalLoginFails;
+}
+
+/** Verifies the TOTP code and atomically burns its time step so it cannot be replayed. */
+async function consumeTotp(secret, code) {
+  const step = verifyTotpStep(secret, code);
+  if (step === null) {
+    return false;
+  }
+  const rows = await query(
+    `insert into admin_totp_used (step) values ($1)
+     on conflict (step) do nothing returning step`,
+    [step],
+  );
+  return rows.length > 0;
 }
 
 export async function login(formData) {
@@ -54,7 +83,9 @@ export async function login(formData) {
 
   const passwordOk = passwordMatches(formData.get("password"));
   const totpSecret = process.env.ADMIN_TOTP_SECRET ?? "";
-  const totpOk = !totpSecret || verifyTotp(totpSecret, String(formData.get("code") ?? ""));
+  const totpOk =
+    !totpSecret ||
+    (passwordOk && (await consumeTotp(totpSecret, String(formData.get("code") ?? ""))));
 
   if (!passwordOk || !totpOk) {
     await query(`insert into login_attempts (ip, ok) values ($1, false)`, [ip]);
@@ -62,7 +93,8 @@ export async function login(formData) {
     redirect(`/admin?error=${!passwordOk ? "password" : "totp"}`);
   }
 
-  await query(`delete from login_attempts where ok = false`);
+  // Failed attempts stay in the table as an audit trail and age out by the window.
+  await query(`insert into login_attempts (ip, ok) values ($1, true)`, [ip]);
   await audit("вход в панель", ip || "ip неизвестен");
   (await cookies()).set(sessionCookie());
   redirect("/admin");
@@ -248,12 +280,12 @@ export async function rotateAccessKey(formData) {
   const admin = Number(process.env.TELEGRAM_ADMIN_ID ?? "0");
   if (token && admin) {
     try {
-      await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      await fetchWithTimeout(`https://api.telegram.org/bot${token}/sendMessage`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           chat_id: admin,
-          text: `<b>Ключ перевыпущен</b>\n«${rows[0].label}»\n<code>${key}</code>\nПередайте клиенту.`,
+          text: `<b>Ключ перевыпущен</b>\n«${esc(rows[0].label)}»\n<code>${key}</code>\nПередайте клиенту.`,
           parse_mode: "HTML",
         }),
       });
@@ -439,7 +471,7 @@ export async function checkBot() {
     if (!token) {
       throw new Error("нет TELEGRAM_BOT_TOKEN");
     }
-    const response = await fetch(`https://api.telegram.org/bot${token}/getWebhookInfo`);
+    const response = await fetchWithTimeout(`https://api.telegram.org/bot${token}/getWebhookInfo`);
     const data = await response.json();
     const info = data?.result;
     status = info?.url
