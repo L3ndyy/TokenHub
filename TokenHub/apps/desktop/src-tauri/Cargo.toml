@@ -23,7 +23,7 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 base64 = "0.21"
 rand = "0.8"
 zeroize = "1"
-dirs = "5"
+dirs = "7"
 once_cell = "1"
 sha2 = "0.10"
 axum = "0.8"
