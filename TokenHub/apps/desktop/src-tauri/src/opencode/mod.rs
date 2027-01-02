@@ -111,22 +111,13 @@ fn read_node(path: &Path) -> Result<Value, String> {
     let raw = match std::fs::read_to_string(path) {
         Ok(raw) => raw,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(json!({})),
-        Err(err) => {
-            return Err(format!(
-                "Не удалось прочитать {}: {err}",
-                path.display()
-            ))
-        }
+        Err(err) => return Err(format!("Не удалось прочитать {}: {err}", path.display())),
     };
     if raw.trim().is_empty() {
         return Ok(json!({}));
     }
-    serde_json::from_str::<Value>(&strip_comments(&raw)).map_err(|err| {
-        format!(
-            "Файл {} содержит некорректный JSON: {err}",
-            path.display()
-        )
-    })
+    serde_json::from_str::<Value>(&strip_comments(&raw))
+        .map_err(|err| format!("Файл {} содержит некорректный JSON: {err}", path.display()))
 }
 
 /// `opencode.json` allows comments and trailing commas; be forgiving before parsing.
@@ -235,12 +226,8 @@ fn backup(path: &Path, dir: &Path) -> Result<Option<PathBuf>, String> {
         target = dir.join(format!("opencode.json.backup-{stamp}-{suffix}"));
         suffix += 1;
     }
-    std::fs::copy(path, &target).map_err(|e| {
-        format!(
-            "Не удалось сделать резервную копию {}: {e}",
-            path.display()
-        )
-    })?;
+    std::fs::copy(path, &target)
+        .map_err(|e| format!("Не удалось сделать резервную копию {}: {e}", path.display()))?;
     prune_backups(dir);
     Ok(Some(target))
 }

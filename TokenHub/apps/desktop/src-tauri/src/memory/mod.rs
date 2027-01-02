@@ -97,11 +97,7 @@ fn preserve_corrupt(dir: &std::path::Path, corrupt: &[String]) {
     }
 }
 
-fn write(
-    dir: &std::path::Path,
-    notes: &[MemoryNote],
-    corrupt: &[String],
-) -> Result<(), String> {
+fn write(dir: &std::path::Path, notes: &[MemoryNote], corrupt: &[String]) -> Result<(), String> {
     preserve_corrupt(dir, corrupt);
     let mut sorted = notes.to_vec();
     sorted.sort_by(|a, b| a.at.cmp(&b.at));
@@ -121,10 +117,7 @@ fn write(
     ));
     if let Err(err) = std::fs::write(&tmp, text) {
         let _ = std::fs::remove_file(&tmp);
-        return Err(format!(
-            "Не удалось записать {}: {err}",
-            path.display()
-        ));
+        return Err(format!("Не удалось записать {}: {err}", path.display()));
     }
     let mut last_err = None;
     for attempt in 0..5u64 {

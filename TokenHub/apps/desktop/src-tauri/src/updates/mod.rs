@@ -425,11 +425,7 @@ pub async fn install(
             response.status().as_u16()
         ));
     }
-    let name = safe_installer_name(
-        info.asset_name
-            .as_deref()
-            .unwrap_or("TokenHub-setup.exe"),
-    );
+    let name = safe_installer_name(info.asset_name.as_deref().unwrap_or("TokenHub-setup.exe"));
     let path = std::env::temp_dir().join(name);
     let mut file = tokio::fs::File::create(&path)
         .await
@@ -670,9 +666,15 @@ mod tests {
 
     #[test]
     fn installer_name_is_sanitized() {
-        assert_eq!(safe_installer_name("TokenHub_1.15.0_x64-setup.exe"), "TokenHub_1.15.0_x64-setup.exe");
+        assert_eq!(
+            safe_installer_name("TokenHub_1.15.0_x64-setup.exe"),
+            "TokenHub_1.15.0_x64-setup.exe"
+        );
         assert_eq!(safe_installer_name("..\\..\\evil.exe"), "evil.exe");
-        assert_eq!(safe_installer_name("dir/sub/TokenHub-setup.exe"), "TokenHub-setup.exe");
+        assert_eq!(
+            safe_installer_name("dir/sub/TokenHub-setup.exe"),
+            "TokenHub-setup.exe"
+        );
         assert_eq!(safe_installer_name("..\\..\\"), "TokenHub-setup.exe");
         assert_eq!(safe_installer_name("evil.bat"), "TokenHub-setup.exe");
         assert_eq!(safe_installer_name("a..b.exe"), "TokenHub-setup.exe");

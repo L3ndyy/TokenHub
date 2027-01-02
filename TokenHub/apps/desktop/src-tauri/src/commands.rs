@@ -108,9 +108,7 @@ pub async fn update_settings(
                         crate::logs::error(&app.dir, "update_settings", &save_err);
                     }
                     if before.use_pool {
-                        if let Err(restart_err) =
-                            proxy::start(app.inner().clone(), None).await
-                        {
+                        if let Err(restart_err) = proxy::start(app.inner().clone(), None).await {
                             crate::logs::error(&app.dir, "update_settings", &restart_err);
                             return Err(format!(
                                 "{err} Настройки возвращены, но прокси не восстановился: {restart_err}"

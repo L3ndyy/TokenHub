@@ -63,8 +63,7 @@ fn scrub_bearer(text: &str) -> String {
         let candidate: String = chars[index..].iter().take(6).collect();
         if candidate.eq_ignore_ascii_case("bearer") {
             let prev_ok = index == 0 || !chars[index - 1].is_ascii_alphanumeric();
-            let next_ok =
-                index + 6 >= chars.len() || !chars[index + 6].is_ascii_alphanumeric();
+            let next_ok = index + 6 >= chars.len() || !chars[index + 6].is_ascii_alphanumeric();
             if prev_ok && next_ok {
                 out.extend(&chars[index..index + 6]);
                 index += 6;
@@ -254,7 +253,8 @@ mod tests {
         assert_eq!(scrub_secrets("nvapi-abcdef1234567890"), "nvapi-••••7890");
         assert_eq!(scrub_secrets("thk_pool_abcdef123456"), "thk_pool_••••3456");
         assert_eq!(scrub_secrets("Bearer abcdef1234567890"), "Bearer ••••7890");
-        assert!(!scrub_secrets("token=ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890").contains("ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890"));
+        assert!(!scrub_secrets("token=ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890")
+            .contains("ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890"));
         // Already masked values stay readable.
         assert_eq!(scrub_secrets("ключ sk-••••1234"), "ключ sk-••••1234");
         let dir = temp_dir("scrub");
