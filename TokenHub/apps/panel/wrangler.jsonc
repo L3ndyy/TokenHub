@@ -21,7 +21,9 @@
   "observability": {
     "enabled": true
   },
-  // Daily cron: /api/cron/daily (deliveries, Platega reconciliation, health, reminders).
+  // Single scheduler for the whole project: /api/cron/daily (deliveries, Platega
+  // reconciliation, daily housekeeping + Monday digest, reminders). Do not add cron
+  // triggers to the relay — that caused duplicate messages.
   "triggers": {
     "crons": ["0 7 * * *"]
   },

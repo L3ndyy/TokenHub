@@ -16,6 +16,3 @@ routes = [
 UPSTREAM_ORIGIN = "https://tokenharbor.ai"
 NVIDIA_ORIGIN = "https://integrate.api.nvidia.com"
 PANEL_ORIGIN = "https://panel.postroenie.online"
-
-[triggers]
-crons = ["0 7 * * *", "0 9 * * *"]

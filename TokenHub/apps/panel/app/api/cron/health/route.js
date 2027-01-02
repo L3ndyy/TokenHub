@@ -1,36 +1,12 @@
 import { query } from "../../../../lib/db";
 import { esc } from "../../../../lib/messages";
+import { notifyOnce } from "../../../../lib/notify";
 import { cronRoute } from "../../../../lib/cron";
-import { fetchWithTimeout } from "../../../../lib/http";
 
-// Daily health digest for the administrator: nobody is online, keys are about to lapse,
-// or a handed key is failing. Called by the unified /api/cron/daily cron and messages the bot.
+// Health check for the administrator: nobody is online, keys are about to lapse,
+// or a handed key is failing. Housekeeping runs daily; the digest is sent once a
+// week (Monday) and notifyOnce guards against a duplicate send on the same day.
 export const dynamic = "force-dynamic";
-
-const TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? "";
-const ADMIN = Number(process.env.TELEGRAM_ADMIN_ID ?? "0");
-
-async function send(text) {
-  if (!TOKEN || !ADMIN) {
-    return false;
-  }
-
-  try {
-    const response = await fetchWithTimeout(`https://api.telegram.org/bot${TOKEN}/sendMessage`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        chat_id: ADMIN,
-        text,
-        parse_mode: "HTML",
-        disable_web_page_preview: true,
-      }),
-    });
-    return response.ok;
-  } catch {
-    return false;
-  }
-}
 
 export const GET = cronRoute("health", async () => {
   // Housekeeping: old rate-limit windows, used TOTP steps and other short-lived rows.
@@ -152,10 +128,20 @@ export const GET = cronRoute("health", async () => {
     }
   }
 
+  // Weekly digest only: Monday (cron runs at 07:00 UTC). Other days still run
+  // housekeeping above, but do not message the administrator.
+  if (new Date().getUTCDay() !== 1) {
+    return Response.json({ ok: true, sent: false, reason: "not_digest_day" });
+  }
+
   if (lines.length === 0) {
     return Response.json({ ok: true, sent: false, reason: "all good" });
   }
 
-  const sent = await send("<b>Token Hub — сводка</b>\n" + lines.join("\n"));
+  const sent = await notifyOnce(
+    "weekly-digest",
+    "<b>Token Hub — сводка</b>\n" + lines.join("\n"),
+    query,
+  );
   return Response.json({ ok: true, sent });
 });

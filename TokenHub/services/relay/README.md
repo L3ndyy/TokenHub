@@ -21,7 +21,7 @@
 | Публичные пути панели | закрыты (404) | закрыты (404) |
 | `/status` | без секрета | без секрета |
 | `/health` | только с секретом | только с секретом |
-| Cron-задачи | Vercel Cron | Cloudflare Cron Triggers (`scheduled`) |
+| Cron-задачи | нет | нет (только cron панели) |
 
 ## Переменные окружения
 
@@ -31,8 +31,7 @@
 | `PROXY_SECRET_PREVIOUS` | старые секреты для ротации (`запятая/пробел/точка с запятой`) | — |
 | `UPSTREAM_ORIGIN` | Token Harbor | `https://tokenharbor.ai` |
 | `NVIDIA_ORIGIN` | NVIDIA API | `https://integrate.api.nvidia.com` |
-| `PANEL_ORIGIN` | панель для `/app`, `/panel/...` и cron | `https://tokenhub-panel.vercel.app` |
-| `CRON_SECRET` | только Cloudflare Worker: Bearer для `/api/cron/*` | — |
+| `PANEL_ORIGIN` | панель для `/app`, `/panel/...` | `https://tokenhub-panel.vercel.app` |
 
 ## Vercel: `th.postroenie.online`
 
@@ -56,16 +55,14 @@ vercel env add UPSTREAM_ORIGIN production --value "https://tokenharbor.ai" --pro
 
 Модульный формат (`main = "worker.mjs"`), конфиг — `cloudflare/wrangler.toml`: домен
 `relay.postroenie.online`, `workers_dev = true`, `global_fetch_strictly_public`, переменные
-`UPSTREAM_ORIGIN`, `NVIDIA_ORIGIN`, `PANEL_ORIGIN` и cron-триггеры `0 7 * * *` (health) и
-`0 9 * * *` (напоминания). Cron вызывает `/api/cron/health` или `/api/cron/reminders` панели с
-`Authorization: Bearer $CRON_SECRET`; при отсутствии переменных или ошибке ответа пишется
-структурный лог, обработчик не падает.
+`UPSTREAM_ORIGIN`, `NVIDIA_ORIGIN`, `PANEL_ORIGIN`. Cron-триггеров у релея нет: все
+задачи по расписанию запускает только Worker панели (`tokenhub-panel` →
+`/api/cron/daily`), иначе сводка и напоминания приходят дважды.
 
 ```powershell
 cd services\relay
 wrangler secret put PROXY_SECRET --config cloudflare\wrangler.toml
 wrangler secret put PROXY_SECRET_PREVIOUS --config cloudflare\wrangler.toml
-wrangler secret put CRON_SECRET --config cloudflare\wrangler.toml
 wrangler deploy --config cloudflare\wrangler.toml
 ```
 

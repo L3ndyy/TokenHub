@@ -427,66 +427,8 @@ test('Cloudflare worker fetch uses manual redirects and an upstream timeout', as
   assert.equal(calls[0].init.signal instanceof AbortSignal, true);
 });
 
-test('Cloudflare worker scheduled logs missing env and non-ok cron responses', async () => {
-  const warnings = [];
-  const errors = [];
-  const originalWarn = console.warn;
-  const originalError = console.error;
-  console.warn = (...args) => warnings.push(args.join(' '));
-  console.error = (...args) => errors.push(args.join(' '));
-  try {
-    await worker.scheduled({ cron: '0 7 * * *' }, {}, { waitUntil: (task) => task });
-    assert.equal(warnings.length, 1);
-    const skipped = JSON.parse(warnings[0]);
-    assert.equal(skipped.msg, 'cron_skipped');
-    assert.deepEqual(skipped.missing.sort(), ['CRON_SECRET', 'PANEL_ORIGIN']);
-
-    const calls = mockFetch(() => new Response('bad', { status: 503 }));
-    await worker.scheduled(
-      { cron: '0 7 * * *' },
-      { PANEL_ORIGIN: 'https://panel.example/', CRON_SECRET: 'cron-token' },
-      { waitUntil: (task) => task },
-    );
-    assert.equal(calls.length, 1);
-    assert.equal(calls[0].url, 'https://panel.example/api/cron/health');
-    assert.equal(calls[0].init.headers.authorization, 'Bearer cron-token');
-    assert.equal(calls[0].init.redirect, 'manual');
-    assert.equal(calls[0].init.signal instanceof AbortSignal, true);
-    assert.equal(errors.length, 1);
-    const failed = JSON.parse(errors[0]);
-    assert.equal(failed.msg, 'cron_failed');
-    assert.equal(failed.status, 503);
-    assert.equal(errors[0].includes('cron-token'), false);
-  } finally {
-    console.warn = originalWarn;
-    console.error = originalError;
-  }
-});
-
-test('Cloudflare worker scheduled logs fetch failures without throwing', async () => {
-  const errors = [];
-  const originalError = console.error;
-  console.error = (...args) => errors.push(args.join(' '));
-  try {
-    globalThis.fetch = async () => {
-      const error = new Error('connect failed');
-      error.cause = { code: 'ECONNREFUSED' };
-      throw error;
-    };
-    await worker.scheduled(
-      { cron: '0 9 * * *' },
-      { PANEL_ORIGIN: 'https://panel.example', CRON_SECRET: 'cron-token' },
-      { waitUntil: (task) => task },
-    );
-    assert.equal(errors.length, 1);
-    const failed = JSON.parse(errors[0]);
-    assert.equal(failed.msg, 'cron_failed');
-    assert.equal(failed.path, '/api/cron/reminders');
-    assert.equal(failed.error, 'Error');
-    assert.equal(failed.code, 'ECONNREFUSED');
-  } finally {
-    console.error = originalError;
-  }
+test('Cloudflare worker has no scheduled cron handler (panels own cron only)', async () => {
+  assert.equal(worker.scheduled, undefined);
 });
 
 test('json sets JSON content type', async () => {
