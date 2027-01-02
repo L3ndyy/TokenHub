@@ -18,8 +18,8 @@ function clampPct(value) {
   return Math.min(100, Math.max(0, Math.round(number)));
 }
 
-function summarise(answers) {
-  if (!answers.length) return { available: false, keyCount: 0 };
+function summarise(answers, totalKeys = answers.length) {
+  if (!answers.length) return { available: false, keyCount: totalKeys };
   let usedSum = 0;
   let remaining = 0;
   let resetAt = null;
@@ -34,13 +34,16 @@ function summarise(answers) {
       resetAt = reset;
     }
   }
-  const keyCount = answers.length;
+  const keyCount = Math.max(answers.length, totalKeys);
+  // Keys whose upstream check failed still count toward the limit and are treated as
+  // exhausted for the estimate, so a partial outage never overstates the remainder.
+  const missing = keyCount - answers.length;
   return {
     available: true,
     keyCount,
     limitTokens: keyCount * WEEKLY_LIMIT_PER_KEY,
     remainingTokens: Math.max(0, Math.round(remaining)),
-    usedPct: Math.min(100, Math.round(usedSum / keyCount)),
+    usedPct: Math.min(100, Math.round((usedSum + missing * 100) / keyCount)),
     resetAt,
     exhausted,
   };
@@ -82,11 +85,13 @@ export async function getWeeklyAllowance(accessKeyId) {
       })
       .filter(Boolean);
   } catch {
-    keys = [];
+    // A database hiccup is not an answer: never cache it as "no keys".
+    return { available: false, keyCount: 0 };
   }
 
   if (!keys.length) {
     const value = { available: false, keyCount: 0 };
+    if (cache.size >= 500) cache.clear();
     cache.set(id, { at: Date.now(), value });
     return value;
   }
@@ -108,7 +113,10 @@ export async function getWeeklyAllowance(accessKeyId) {
     // Upstream hiccup: keep showing the last known figures instead of an empty counter.
     return cached.value;
   }
-  const value = answers.length ? summarise(answers) : { available: false, keyCount: keys.length };
+  const value = answers.length
+    ? summarise(answers, keys.length)
+    : { available: false, keyCount: keys.length };
+  if (cache.size >= 500) cache.clear();
   cache.set(id, { at: Date.now(), value });
   return value;
 }

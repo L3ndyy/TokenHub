@@ -52,13 +52,22 @@ export async function POST(request) {
     return Response.json({ ok: true, matched: false });
   }
 
-  const payment = rows[0];
+  let payment = rows[0];
   if (!payment.platega_id && plategaId) {
-    await query(
-      `update payments set platega_id = $2 where id = $1 and platega_id is null`,
-      [payment.id, plategaId],
-    );
-    payment.platega_id = plategaId;
+    try {
+      await query(
+        `update payments set platega_id = $2 where id = $1 and platega_id is null`,
+        [payment.id, plategaId],
+      );
+      payment = { ...payment, platega_id: plategaId };
+    } catch (error) {
+      // A concurrent callback already linked this transaction to another order.
+      if (error?.code !== "23505") throw error;
+      const linked = await query(`select * from payments where platega_id = $1 limit 1`, [
+        plategaId,
+      ]);
+      if (linked.length) payment = linked[0];
+    }
   }
 
   const outcome = await processPlategaStatus(payment, body);

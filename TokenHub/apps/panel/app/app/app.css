@@ -18,8 +18,15 @@ body:has(.tgapp) {
   --tg-accent-soft: #2a2340;
   --tg-link: #b9a8ff;
   --tg-ok: #34d399;
+  --tg-ok-soft: rgba(52, 211, 153, 0.12);
+  --tg-ok-border: rgba(52, 211, 153, 0.28);
+  --tg-on-ok: #052e16;
   --tg-warn: #fbbf24;
+  --tg-warn-soft: rgba(251, 191, 36, 0.12);
+  --tg-warn-border: rgba(251, 191, 36, 0.28);
   --tg-danger: #f87171;
+  --tg-danger-soft: rgba(248, 113, 113, 0.12);
+  --tg-danger-border: rgba(248, 113, 113, 0.28);
   --tg-subtle: #202634;
   --tg-track: #262b37;
   --tg-glow: rgba(139, 92, 246, 0.22);
@@ -322,22 +329,22 @@ body:has(.tgapp) {
 .tg-status.ok,
 .tg-pill.ok {
   color: var(--tg-ok);
-  border-color: rgba(52, 211, 153, 0.28);
-  background: rgba(52, 211, 153, 0.1);
+  border-color: var(--tg-ok-border);
+  background: var(--tg-ok-soft);
 }
 
 .tg-status.warn,
 .tg-pill.warn {
   color: var(--tg-warn);
-  border-color: rgba(251, 191, 36, 0.28);
-  background: rgba(251, 191, 36, 0.1);
+  border-color: var(--tg-warn-border);
+  background: var(--tg-warn-soft);
 }
 
 .tg-status.danger,
 .tg-pill.danger {
   color: var(--tg-danger);
-  border-color: rgba(248, 113, 113, 0.28);
-  background: rgba(248, 113, 113, 0.1);
+  border-color: var(--tg-danger-border);
+  background: var(--tg-danger-soft);
 }
 
 .tg-status.off,
@@ -351,16 +358,16 @@ body:has(.tgapp) {
   display: flex;
   gap: 10px;
   padding: 12px 14px;
-  border: 1px solid rgba(251, 191, 36, 0.24);
+  border: 1px solid var(--tg-warn-border);
   border-radius: 12px;
-  background: rgba(251, 191, 36, 0.08);
+  background: var(--tg-warn-soft);
   color: var(--tg-warn-text);
   font-size: 13px;
 }
 
 .tg-alert.danger {
-  border-color: rgba(248, 113, 113, 0.26);
-  background: rgba(248, 113, 113, 0.08);
+  border-color: var(--tg-danger-border);
+  background: var(--tg-danger-soft);
   color: var(--tg-danger-text);
 }
 
@@ -571,7 +578,7 @@ body:has(.tgapp) {
   padding: 2px 7px;
   border-radius: 999px;
   background: var(--tg-ok);
-  color: var(--tg-accent-text, #fff);
+  color: var(--tg-on-ok, #052e16);
   font-size: 10px;
   font-weight: 700;
   line-height: 1.4;

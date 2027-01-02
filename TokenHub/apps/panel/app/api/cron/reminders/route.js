@@ -76,7 +76,7 @@ export const GET = cronRoute("reminders", async () => {
     const days = row.days_left;
     const until = new Date(row.valid_until).toLocaleDateString("ru-RU");
 
-    if (row.expired && row.reminder_stage < 2) {
+    if (row.expired && row.reminder_stage !== 2) {
       const text =
         `<b>Доступ закончился</b>\n` +
         `«${esc(row.label)}» больше не работает. Продлите его, чтобы OpenCode снова отвечал.`;

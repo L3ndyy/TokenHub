@@ -1,6 +1,7 @@
 import { query } from "../../../../lib/db";
 import { sameSecret } from "../../../../lib/secrets";
 import { fetchWithTimeout } from "../../../../lib/http";
+import { hitRateLimit } from "../../../../lib/rate-limit";
 
 // Бот поддержки: клиент пишет → вопрос уходит администратору (с быстрыми действиями),
 // ответ администратора приходит клиенту. История — в support_tickets. Клиенту ничего не
@@ -76,25 +77,8 @@ async function clearReplyingTo() {
 
 /** Простой антиспам: не больше 10 сообщений в минуту с одного чата. */
 async function rateLimited(chatId) {
-  const key = `support_rate:${chatId}`;
-  const now = Date.now();
-  const row = (await query(`select value from config where key = $1`, [key]))[0];
-  let state = { start: now, count: 0 };
-  try {
-    const parsed = JSON.parse(row?.value ?? "");
-    if (parsed && now - Number(parsed.start) < 60000) {
-      state = { start: Number(parsed.start), count: Number(parsed.count) || 0 };
-    }
-  } catch {
-    // повреждённое значение — начинаем окно заново
-  }
-  state.count += 1;
-  await query(
-    `insert into config (key, value) values ($1, $2)
-     on conflict (key) do update set value = excluded.value`,
-    [key, JSON.stringify(state)],
-  );
-  return state.count > 10;
+  const limit = await hitRateLimit(`support:${chatId}`, 10, 60);
+  return limit.limited;
 }
 
 /** Один активный тикет на клиента: сообщение обновляет его, а не создаёт дубль. */
@@ -359,6 +343,9 @@ export async function POST(request) {
   } catch {
     return Response.json({ ok: false }, { status: 400 });
   }
+  if (!update || typeof update !== "object") {
+    return Response.json({ ok: false }, { status: 400 });
+  }
 
   const from = update.message?.from ?? update.callback_query?.from;
   if (!from) {
@@ -366,6 +353,7 @@ export async function POST(request) {
   }
 
   const updateId = Number(update.update_id ?? 0);
+  let claimedUpdate = false;
   if (Number.isFinite(updateId) && updateId > 0) {
     const claimed = await query(
       `insert into processed_updates (update_id, bot) values ($1, 'support')
@@ -375,6 +363,7 @@ export async function POST(request) {
     if (!claimed.length) {
       return Response.json({ ok: true });
     }
+    claimedUpdate = true;
 
     if (updateId % 100 === 0) {
       await query(`delete from processed_updates where received_at < now() - interval '7 days'`);
@@ -489,6 +478,12 @@ export async function POST(request) {
         (text ? ` (${String(text).length} симв.)` : ", вложение"),
     ]);
   } catch (error) {
+    if (claimedUpdate) {
+      await query(
+        `delete from processed_updates where update_id = $1 and bot = 'support'`,
+        [updateId],
+      ).catch(() => {});
+    }
     const chatId = update.message?.chat?.id ?? update.callback_query?.message?.chat?.id;
     if (chatId) {
       await send(

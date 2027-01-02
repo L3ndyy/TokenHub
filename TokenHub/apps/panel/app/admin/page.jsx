@@ -31,21 +31,41 @@ const ERRORS = {
 
 const POOL_STATUSES = ["all", "active", "off", "soon"];
 
-const pageUrl = (q, sortField, sortDir, pages, target) => {
-  const search = new URLSearchParams();
-  if (q) search.set("q", q);
-  search.set("sort", sortField);
-  search.set("dir", sortDir);
-  return `/admin?${search.toString()}&page=${Math.max(1, Math.min(pages, target))}`;
-};
+const pageUrl = (params, sortField, sortDir, pages, target) =>
+  adminHref(
+    params,
+    {
+      sort: sortField,
+      dir: sortDir,
+      page: Math.max(1, Math.min(pages, target)),
+    },
+    "#accounts",
+  );
 
-const sortUrl = (q, sortField, sortDir, field) => {
-  const search = new URLSearchParams();
-  if (q) search.set("q", q);
-  search.set("sort", field);
-  search.set("dir", sortField === field && sortDir === "asc" ? "desc" : "asc");
-  return `/admin?${search.toString()}`;
-};
+const sortUrl = (params, sortField, sortDir, field) =>
+  adminHref(
+    params,
+    {
+      sort: field,
+      dir: sortField === field && sortDir === "asc" ? "desc" : "asc",
+      page: undefined,
+    },
+    "#accounts",
+  );
+
+/** Runs async work with bounded concurrency, preserving the input order. */
+async function mapLimited(items, limit, worker) {
+  const results = new Array(items.length);
+  let next = 0;
+  const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const index = next++;
+      results[index] = await worker(items[index], index);
+    }
+  });
+  await Promise.all(runners);
+  return results;
+}
 
 const rub = (value) =>
   Number(value || 0).toLocaleString("ru-RU", { maximumFractionDigits: 0 }) + " ₽";
@@ -150,6 +170,11 @@ export default async function AdminPage({ searchParams }) {
              or coalesce(a.hint, '') ilike $1
              or coalesce(a.app_version, '') ilike $1)`;
 
+  const accountCount = (
+    await query(`select count(*)::int as n from access_keys a where ${accountFilter}`, [like])
+  )[0].n;
+  const pages = Math.max(1, Math.ceil(accountCount / pageSize));
+  const safePage = Math.min(page, pages);
   const accessKeysRaw = await query(
     `select a.id, a.label, a.enabled, a.app_version, a.last_seen_at, a.valid_until,
             a.hint, a.key_cipher, a.telegram_id,
@@ -160,21 +185,21 @@ export default async function AdminPage({ searchParams }) {
      where ${accountFilter}
      order by ${orderBy} ${sortDir} nulls last, a.created_at desc
      limit $2 offset $3`,
-    [like, pageSize, (page - 1) * pageSize],
+    [like, pageSize, (safePage - 1) * pageSize],
   );
-  // Remaining weekly allowance for the accounts visible on this page. Failures fall back
-  // to "—" inside the card instead of failing the whole dashboard.
-  const allowances = await Promise.all(
-    accessKeysRaw.map((row) => getWeeklyAllowance(row.id).catch(() => ({ available: false }))),
-  );
+  // Remaining weekly allowance for the accounts visible on this page. Calls to upstream
+  // are bounded in time and concurrency so a slow provider cannot hang the dashboard;
+  // anything not answered in time falls back to "—" inside the card.
+  const allowances = await Promise.race([
+    mapLimited(accessKeysRaw, 4, (row) =>
+      getWeeklyAllowance(row.id).catch(() => ({ available: false })),
+    ),
+    new Promise((resolve) => setTimeout(() => resolve(null), 4000)),
+  ]);
   const accessKeys = accessKeysRaw.map((row, index) => ({
     ...row,
-    weekly: allowances[index],
+    weekly: allowances?.[index] ?? { available: false },
   }));
-  const accountCount = (
-    await query(`select count(*)::int as n from access_keys a where ${accountFilter}`, [like])
-  )[0].n;
-  const pages = Math.max(1, Math.ceil(accountCount / pageSize));
 
   // Dropdowns need every account, not just the current page.
   const allAccounts = await query(
@@ -227,7 +252,8 @@ export default async function AdminPage({ searchParams }) {
     `select p.id, p.label, p.provider, p.hint, p.enabled, p.expires_at,
            (select count(*) from key_assignments x where x.pool_key_id = p.id)::int as assigned_count
        from private.key_pool p
-      order by p.created_at desc`,
+      order by p.created_at desc
+      limit 500`,
   );
 
   // ---- overview numbers and alerts
@@ -312,9 +338,17 @@ export default async function AdminPage({ searchParams }) {
       alerts.push({
         tone: "warn",
         title: "Cron давно не запускался",
-        detail: `Последний успешный запуск: ${new Date(cron.at).toLocaleString("ru-RU")}.`,
+        detail: `Последний успешный запуск: ${new Date(cron.at).toLocaleString("ru-RU", {
+          timeZone: "Europe/Moscow",
+        })}.`,
       });
     }
+  } else {
+    alerts.push({
+      tone: "warn",
+      title: "Cron ещё не запускался",
+      detail: "Ежедневные задачи (напоминания, сверка оплат, доставка) ещё не отчитывались.",
+    });
   }
 
   // ---- assignments: filter + pagination
@@ -340,6 +374,15 @@ export default async function AdminPage({ searchParams }) {
       [assignLike, assignAccount || null],
     )
   )[0].n;
+  const assignmentCount = (
+    await query(`select count(*)::int as n from key_assignments`)
+  )[0].n;
+  if (assignAccount && !allAccounts.some((row) => row.id === assignAccount)) {
+    const filtered = (
+      await query(`select id, label, enabled from access_keys where id = $1`, [assignAccount])
+    )[0];
+    if (filtered) allAccounts.push(filtered);
+  }
   const assignPages = Math.max(1, Math.ceil(assignmentTotal / assignPageSize));
   const safeAssignPage = Math.min(assignPage, assignPages);
   const assignments = await query(
@@ -349,7 +392,7 @@ export default async function AdminPage({ searchParams }) {
        join private.key_pool p on p.id = s.pool_key_id
        join access_keys a on a.id = s.access_key_id
       where ${assignFilter}
-      order by a.label, p.created_at
+      order by a.label, p.created_at, s.id
       limit $3 offset $4`,
     [assignLike, assignAccount || null, assignPageSize, (safeAssignPage - 1) * assignPageSize],
   );
@@ -370,15 +413,15 @@ export default async function AdminPage({ searchParams }) {
   const newKey = params?.created ? jar.get("th_new_key")?.value : null;
   const botStatus = params?.bot ? jar.get("th_bot_status")?.value : null;
 
-  const pUrl = (target) => pageUrl(q, sortField, sortDir, pages, target);
-  const sUrl = (field) => sortUrl(q, sortField, sortDir, field);
+  const pUrl = (target) => pageUrl(params, sortField, sortDir, pages, target);
+  const sUrl = (field) => sortUrl(params, sortField, sortDir, field);
 
   // Hidden parameters keep other filters intact when a filter form is submitted.
   const poolHidden = Object.fromEntries(
     Object.entries({
       sort: params?.sort,
       dir: params?.dir,
-      page: params?.page,
+      page: safePage,
       assign_account: assignAccount,
       assign_q: assignQ,
       assign_page: params?.assign_page,
@@ -388,7 +431,7 @@ export default async function AdminPage({ searchParams }) {
     Object.entries({
       sort: params?.sort,
       dir: params?.dir,
-      page: params?.page,
+      page: safePage,
       pool_status: poolStatus === "all" ? undefined : poolStatus,
       pool_page: params?.pool_page,
       q,
@@ -420,7 +463,7 @@ export default async function AdminPage({ searchParams }) {
       counts={{
         accounts: overview.accounts,
         pool: overview.pool,
-        assignments: assignmentTotal,
+        assignments: assignmentCount,
         content: messages.length + skills.length,
         apiKeys: apiKeys.length,
         archive: archived.length,
@@ -520,7 +563,11 @@ export default async function AdminPage({ searchParams }) {
       )}
 
       {params?.resent && (
-        <p className="notice">Ключ отправлен клиенту в Telegram.</p>
+        <p className="notice">
+          {params.resent === "admin"
+            ? "Telegram не привязан — ключ отправлен администратору в Telegram."
+            : "Ключ отправлен клиенту в Telegram."}
+        </p>
       )}
 
       {params?.error && !params?.created && (
@@ -534,7 +581,7 @@ export default async function AdminPage({ searchParams }) {
         q={q}
         sortField={sortField}
         sortDir={sortDir}
-        page={page}
+        page={safePage}
         pages={pages}
         accountCount={accountCount}
         pageUrl={pUrl}

@@ -129,6 +129,10 @@ function rgbString(rgb, alpha = 1) {
     : `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${alpha})`;
 }
 
+function rgbHex(rgb) {
+  return `#${rgb.map((value) => Math.max(0, Math.min(255, value)).toString(16).padStart(2, "0")).join("")}`;
+}
+
 /** Mixes `weight` of a into b; used to derive borders and soft surfaces from themeParams. */
 function mixRgb(a, b, weight) {
   return a.map((value, index) => Math.round(value * weight + b[index] * (1 - weight)));
@@ -163,8 +167,8 @@ function telegramTheme() {
   const linkRgb = parseHex(p.link_color) || accentRgb;
   const dangerRgb =
     parseHex(p.destructive_text_color) || (light ? [220, 38, 38] : [248, 113, 113]);
-  const okRgb = light ? [5, 150, 105] : [52, 211, 153];
-  const warnRgb = light ? [217, 119, 6] : [251, 191, 36];
+  const okRgb = light ? [4, 120, 87] : [52, 211, 153];
+  const warnRgb = light ? [180, 83, 9] : [251, 191, 36];
 
   const borderRgb = mixRgb(textRgb, bgRgb, light ? 0.14 : 0.16);
   const text2 = mixRgb(textRgb, bgRgb, light ? 0.8 : 0.78);
@@ -187,8 +191,15 @@ function telegramTheme() {
     "--tg-accent-soft": rgbString(accentSoft),
     "--tg-link": rgbString(linkRgb),
     "--tg-ok": rgbString(okRgb),
+    "--tg-ok-soft": rgbString(okRgb, light ? 0.1 : 0.12),
+    "--tg-ok-border": rgbString(okRgb, light ? 0.32 : 0.28),
+    "--tg-on-ok": light ? "#ffffff" : "#052e16",
     "--tg-warn": rgbString(warnRgb),
+    "--tg-warn-soft": rgbString(warnRgb, light ? 0.1 : 0.12),
+    "--tg-warn-border": rgbString(warnRgb, light ? 0.32 : 0.28),
     "--tg-danger": rgbString(dangerRgb),
+    "--tg-danger-soft": rgbString(dangerRgb, light ? 0.1 : 0.12),
+    "--tg-danger-border": rgbString(dangerRgb, light ? 0.32 : 0.28),
     "--tg-subtle": rgbString(subtle),
     "--tg-track": rgbString(mixRgb(textRgb, bgRgb, light ? 0.12 : 0.18)),
     "--tg-glow": rgbString(accentRgb, light ? 0.1 : 0.22),
@@ -211,8 +222,8 @@ function telegramTheme() {
   };
 
   try {
-    tg?.setHeaderColor?.(bg);
-    tg?.setBackgroundColor?.(bg);
+    tg?.setHeaderColor?.(rgbHex(bgRgb));
+    tg?.setBackgroundColor?.(rgbHex(bgRgb));
   } catch {
     // Older Telegram clients may not support every appearance method.
   }
@@ -308,7 +319,6 @@ export default function AppPage() {
       } catch {
         // Older Telegram clients may not support every appearance method.
       }
-      setTgTheme(telegramTheme());
       const initData = tg?.initData || readInitData();
       if (!initData) {
         setPhase("done");
@@ -382,6 +392,52 @@ export default function AppPage() {
       window.removeEventListener("focus", onVisible);
     };
   }, [refreshKey]);
+
+  // Theme can only be read once the Telegram SDK script has loaded (it is injected after
+  // hydration), and it changes when the user flips Telegram's appearance setting.
+  useEffect(() => {
+    let timer = null;
+    let timeout = null;
+    let subscribed = null;
+    const onChange = () => setTgTheme(telegramTheme());
+    const apply = () => {
+      const tg = window.Telegram?.WebApp;
+      if (!tg) return false;
+      setTgTheme(telegramTheme());
+      if (subscribed !== tg) {
+        try {
+          tg.onEvent?.("themeChanged", onChange);
+          subscribed = tg;
+        } catch {
+          // Older clients do not expose theme events.
+        }
+      }
+      return true;
+    };
+    if (!apply()) {
+      timer = setInterval(() => {
+        if (apply()) {
+          clearInterval(timer);
+          timer = null;
+        }
+      }, 150);
+      timeout = setTimeout(() => {
+        if (timer) {
+          clearInterval(timer);
+          timer = null;
+        }
+      }, 5000);
+    }
+    return () => {
+      if (timer) clearInterval(timer);
+      if (timeout) clearTimeout(timeout);
+      try {
+        subscribed?.offEvent?.("themeChanged", onChange);
+      } catch {
+        // ignore older clients
+      }
+    };
+  }, []);
 
   // Telegram BackButton: on a secondary tab it returns to Главная, on Главная it hides.
   useEffect(() => {
@@ -776,19 +832,26 @@ export default function AppPage() {
 
 function WeeklyCard({ weekly }) {
   if (!weekly?.available || !weekly.keyCount) return null;
-  const leftPct = Math.max(0, Math.min(100, 100 - (weekly.usedPct ?? 0)));
-  const millions = (value) =>
-    (Number(value) / 1_000_000).toLocaleString("ru-RU", { maximumFractionDigits: 1 });
+  const usedPct = Number(weekly.usedPct);
+  const hasPct = Number.isFinite(usedPct);
+  const leftPct = hasPct ? Math.max(0, Math.min(100, Math.round(100 - usedPct))) : 0;
+  const millions = (value) => {
+    const n = Number(value);
+    if (n > 0 && n < 100_000) return "меньше 0,1";
+    return (n / 1_000_000).toLocaleString("ru-RU", { maximumFractionDigits: 1 });
+  };
   const total = millions(weekly.limitTokens);
   const left = millions(weekly.remainingTokens);
   return (
     <section className="tg-card tg-weekly" aria-label="Недельный лимит">
       <div className="tg-pay-top">
         <h3>Недельный лимит</h3>
-        <span className={`tg-pill ${weekly.exhausted ? "warn" : "ok"}`}>{leftPct}%</span>
+        <span className={`tg-pill ${weekly.exhausted ? "warn" : "ok"}`}>
+          {hasPct ? `${leftPct}%` : "—"}
+        </span>
       </div>
       <p className="tg-weekly-value">
-        осталось <b>{leftPct}%</b> ≈ <b>{left} млн</b> из {total} млн
+        осталось <b>{hasPct ? `${leftPct}%` : "—"}</b> ≈ <b>{left} млн</b> из {total} млн
       </p>
       <div
         className="tg-progress tg-progress-lg"

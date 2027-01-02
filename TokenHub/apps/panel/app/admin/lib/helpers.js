@@ -1,3 +1,5 @@
+export const MSK = "Europe/Moscow";
+
 export const when = (value) =>
   value
     ? new Date(value).toLocaleString("ru-RU", {
@@ -5,6 +7,7 @@ export const when = (value) =>
         month: "2-digit",
         hour: "2-digit",
         minute: "2-digit",
+        timeZone: MSK,
       })
     : "—";
 
@@ -14,7 +17,11 @@ export const quotaText = (row) => {
   const parts = [];
   if (row.models) parts.push(`модели: ${row.models}`);
   if (row.daily_limit > 0) parts.push(`${row.daily_limit}/день`);
-  if (row.expires_at) parts.push(`до ${new Date(row.expires_at).toLocaleDateString("ru-RU")}`);
+  if (row.expires_at) {
+    parts.push(
+      `до ${new Date(row.expires_at).toLocaleDateString("ru-RU", { timeZone: MSK })}`,
+    );
+  }
   return parts.length ? parts.join(" · ") : "без ограничений";
 };
 

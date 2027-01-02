@@ -36,7 +36,7 @@ const pending = {
 
 beforeEach(() => {
   mocks.query.mockReset();
-  mocks.transaction.mockReset();
+  mocks.transaction.mockReset().mockImplementation(async (fn) => fn(mocks.query));
   mocks.notify.mockReset();
 });
 
@@ -65,11 +65,10 @@ describe("processPlategaStatus CONFIRMED fail-closed", () => {
     const q = vi
       .fn()
       .mockResolvedValueOnce([renewal])
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([
         { label: "Order", valid_until: new Date("2027-01-30T00:00:00Z"), telegram_id: 123 },
-      ]);
+      ])
+      .mockResolvedValueOnce([]);
     mocks.transaction.mockImplementation(async (fn) => fn(q));
 
     const result = await processPlategaStatus(renewal, {
@@ -80,6 +79,25 @@ describe("processPlategaStatus CONFIRMED fail-closed", () => {
     expect(result.outcome).toBe("paid");
     expect(result.key).toBeNull();
     expect(mocks.transaction).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not mark a renewal paid when the linked account was deleted", async () => {
+    mocks.query.mockResolvedValue([]);
+    const renewal = { ...pending, renew_access_key_id: "gone" };
+    const q = vi.fn().mockResolvedValueOnce([renewal]).mockResolvedValueOnce([]);
+    mocks.transaction.mockImplementation(async (fn) => fn(q));
+
+    const result = await processPlategaStatus(renewal, {
+      status: "CONFIRMED",
+      currency: "RUB",
+      amount: 500,
+    });
+
+    expect(result.outcome).toBe("account_missing");
+    expect(q.mock.calls.some(([sql]) => sql.includes("update payments set status = 'paid'"))).toBe(
+      false,
+    );
+    expect(mocks.notify).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -126,6 +144,16 @@ describe("processPlategaStatus chargebacks", () => {
     expect(result.outcome).toBe("already_handled");
     expect(mocks.notify).not.toHaveBeenCalled();
     expect(mocks.query.mock.calls.some(([sql]) => sql.includes("update access_keys"))).toBe(false);
+    expect(mocks.transaction).toHaveBeenCalledTimes(1);
+  });
+
+  it("rolls back the status change when revocation fails so a retry can revoke", async () => {
+    mocks.transaction.mockRejectedValueOnce(new Error("db_down"));
+    const paid = { ...pending, status: "paid", renew_access_key_id: "a1" };
+    await expect(processPlategaStatus(paid, { status: "CHARGEBACKED" })).rejects.toThrow(
+      "db_down",
+    );
+    expect(mocks.notify).not.toHaveBeenCalled();
   });
 
   it("still notifies the admin when no account is linked", async () => {

@@ -13,7 +13,7 @@ import {
   extendAccessKey,
   clearAccessKeyExpiry,
 } from "../actions";
-import { when, dayValue } from "../lib/helpers";
+import { MSK, when, dayValue } from "../lib/helpers";
 
 function weeklyText(weekly) {
   if (!weekly?.available || !weekly.keyCount) return "лимит: —";
@@ -26,7 +26,7 @@ function weeklyText(weekly) {
 function extraKeyText(extraUntil) {
   if (!extraUntil) return "доп. ключа нет";
   const until = new Date(extraUntil);
-  const date = until.toLocaleDateString("ru-RU");
+  const date = until.toLocaleDateString("ru-RU", { timeZone: MSK });
   return until.getTime() > Date.now() ? `доп. ключ до ${date}` : `доп. ключ истёк ${date}`;
 }
 
@@ -75,7 +75,9 @@ export default function AccountRow({ row }) {
           <span className="cell-sub">{when(row.last_seen_at)}</span>
         </td>
         <td>
-          {row.valid_until ? new Date(row.valid_until).toLocaleDateString("ru-RU") : "бессрочно"}
+          {row.valid_until
+            ? new Date(row.valid_until).toLocaleDateString("ru-RU", { timeZone: MSK })
+            : "бессрочно"}
           <span className="cell-sub">{weeklyText(row.weekly)}</span>
           <span className="cell-sub">
             {extraKeyText(row.extra_until)}

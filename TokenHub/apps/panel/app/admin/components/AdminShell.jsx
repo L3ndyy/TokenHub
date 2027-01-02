@@ -5,6 +5,7 @@ import CloudMark from "../../components/CloudMark";
 import {
   Archive,
   BarChart3,
+  BookOpen,
   Database,
   KeyRound,
   LayoutDashboard,
@@ -61,6 +62,9 @@ export default async function AdminShell({ title, subtitle, active = "", actions
           <a href="/admin#messages" className={linkClass("content")}>
             <MessageSquare size={15} aria-hidden="true" /> Контент
             {counts?.content !== undefined && <span className="count">{counts.content}</span>}
+          </a>
+          <a href="/admin#skills">
+            <BookOpen size={15} aria-hidden="true" /> Скиллы
           </a>
           <span className="side-label">Аналитика</span>
           <a href="/admin/analytics" className={linkClass("analytics")}>

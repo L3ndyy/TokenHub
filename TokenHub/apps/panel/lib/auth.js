@@ -66,7 +66,7 @@ export function passwordMatches(value) {
     return false;
   }
 
-  const a = Buffer.from(String(value ?? ""));
-  const b = Buffer.from(expected);
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
+  const a = crypto.createHash("sha256").update(String(value ?? "")).digest();
+  const b = crypto.createHash("sha256").update(expected).digest();
+  return crypto.timingSafeEqual(a, b);
 }

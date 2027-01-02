@@ -381,6 +381,15 @@ section,
   color: var(--text-2);
 }
 
+.side-nav a.active {
+  background: var(--card-hover);
+  color: var(--text);
+}
+
+.side-nav a.active svg {
+  color: var(--accent);
+}
+
 .side-nav a .count {
   margin-left: auto;
   min-width: 20px;

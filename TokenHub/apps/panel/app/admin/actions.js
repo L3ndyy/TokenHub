@@ -3,7 +3,7 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { hashAccessKey, newAccessKey, query } from "../../lib/db";
+import { hashAccessKey, newAccessKey, query, transaction } from "../../lib/db";
 import { decryptSecret, encryptSecret, keyHint } from "../../lib/secrets";
 import { esc } from "../../lib/messages";
 import { fetchWithTimeout } from "../../lib/http";
@@ -36,9 +36,8 @@ async function clientIp() {
 }
 
 /**
- * Five failed tries in a quarter of an hour lock the door per IP; a separate global cap
- * still protects the login when the IP header is missing, without sharing an empty-IP
- * bucket between every visitor.
+ * Five failed tries in a quarter of an hour lock the door per IP. The global cap only
+ * applies when the IP header is missing, so one attacker cannot lock every admin out.
  */
 async function loginThrottled(ip) {
   if (ip) {
@@ -47,9 +46,7 @@ async function loginThrottled(ip) {
         where ok = false and at > now() - make_interval(mins => $1) and ip = $2`,
       [LoginWindowMinutes, ip],
     );
-    if ((rows[0]?.n ?? 0) >= MaxLoginFails) {
-      return true;
-    }
+    return (rows[0]?.n ?? 0) >= MaxLoginFails;
   }
   const globalRows = await query(
     `select count(*)::int as n from login_attempts
@@ -88,9 +85,24 @@ export async function login(formData) {
     (passwordOk && (await consumeTotp(totpSecret, String(formData.get("code") ?? ""))));
 
   if (!passwordOk || !totpOk) {
-    await query(`insert into login_attempts (ip, ok) values ($1, false)`, [ip]);
+    // Serialise failures per IP so a burst of parallel guesses cannot slip past the cap.
+    const locked = await transaction(async (q) => {
+      await q(`select pg_advisory_xact_lock(hashtext($1))`, [`login:${ip || "global"}`]);
+      await q(`insert into login_attempts (ip, ok) values ($1, false)`, [ip]);
+      const rows = await q(
+        `select count(*)::int as n from login_attempts
+          where ok = false and at > now() - make_interval(mins => $1)
+            and ($2 = '' or ip = $2)`,
+        [LoginWindowMinutes, ip],
+      );
+      return (rows[0]?.n ?? 0) > (ip ? MaxLoginFails : MaxGlobalLoginFails);
+    });
     await audit("неудачный вход", `${ip || "ip неизвестен"}${totpSecret ? " · 2FA" : ""}`);
-    redirect(`/admin?error=${!passwordOk ? "password" : "totp"}`);
+    redirect(
+      locked
+        ? "/admin?error=blocked"
+        : `/admin?error=${!passwordOk ? "password" : "totp"}`,
+    );
   }
 
   // Failed attempts stay in the table as an audit trail and age out by the window.
@@ -153,7 +165,12 @@ export async function createAccessKey(formData) {
   const label = text(formData, "label", 120) || "Ключ доступа";
   const key = newAccessKey();
 
-  const days = Math.max(0, Number.parseInt(text(formData, "days", 10) || "0", 10));
+  const rawDays = text(formData, "days", 10);
+  const parsedDays = rawDays ? Number.parseInt(rawDays, 10) : 0;
+  if (!Number.isFinite(parsedDays) || parsedDays < 0 || parsedDays > 3650) {
+    redirect("/admin?error=account");
+  }
+  const days = parsedDays;
   const until = days > 0 ? new Date(Date.now() + days * 86400000).toISOString() : null;
 
   await query(
@@ -199,7 +216,7 @@ export async function deleteAccessKey(formData) {
 export async function restoreAccessKey(formData) {
   await requireAdmin();
   const id = text(formData, "id", 40);
-  await query(`update access_keys set deleted_at = null where id = $1`, [id]);
+  await query(`update access_keys set deleted_at = null, reminder_stage = 0 where id = $1`, [id]);
   await audit("аккаунт восстановлен", id);
   revalidatePath("/admin");
 }
@@ -304,13 +321,16 @@ export async function resendAccessKey(formData) {
   const id = text(formData, "id", 40);
   const account = (
     await query(
-      `select label, telegram_id, valid_until, key_cipher
+      `select label, enabled, telegram_id, valid_until, key_cipher
          from access_keys where id = $1 and deleted_at is null`,
       [id],
     )
   )[0];
   if (!account) {
     redirect("/admin#accounts");
+  }
+  if (!account.enabled) {
+    redirect("/admin?error=resend#accounts");
   }
 
   let key = "";
@@ -341,22 +361,28 @@ export async function resendAccessKey(formData) {
     `${account.label}: ${sent ? (linked ? "клиенту" : "администратору") : "ошибка отправки"}`,
   );
   revalidatePath("/admin");
-  redirect(sent ? "/admin?resent=1#accounts" : "/admin?error=resend#accounts");
+  redirect(
+    sent
+      ? `/admin?resent=${linked ? "1" : "admin"}#accounts`
+      : "/admin?error=resend#accounts",
+  );
 }
 
 // ---------------------------------------------------------------- api keys
 
 export async function toggleApiKey(formData) {
   await requireAdmin();
-  await query(`update api_keys set enabled = not enabled where id = $1`, [
-    text(formData, "id", 40),
-  ]);
+  const id = text(formData, "id", 40);
+  await query(`update api_keys set enabled = not enabled where id = $1`, [id]);
+  await audit("переключён API-ключ", id);
   revalidatePath("/admin");
 }
 
 export async function deleteApiKey(formData) {
   await requireAdmin();
-  await query(`delete from api_keys where id = $1`, [text(formData, "id", 40)]);
+  const id = text(formData, "id", 40);
+  await query(`delete from api_keys where id = $1`, [id]);
+  await audit("API-ключ удалён", id);
   revalidatePath("/admin");
 }
 
@@ -401,15 +427,17 @@ export async function createPoolKey(formData) {
 
 export async function togglePoolKey(formData) {
   await requireAdmin();
-  await query(`update private.key_pool set enabled = not enabled where id = $1`, [
-    text(formData, "id", 40),
-  ]);
+  const id = text(formData, "id", 40);
+  await query(`update private.key_pool set enabled = not enabled where id = $1`, [id]);
+  await audit("переключён ключ хранилища", id);
   revalidatePath("/admin");
 }
 
 export async function deletePoolKey(formData) {
   await requireAdmin();
-  await query(`delete from private.key_pool where id = $1`, [text(formData, "id", 40)]);
+  const id = text(formData, "id", 40);
+  await query(`delete from private.key_pool where id = $1`, [id]);
+  await audit("ключ хранилища удалён", id);
   revalidatePath("/admin");
 }
 
@@ -502,7 +530,13 @@ export async function bulkAccounts(formData) {
     );
   } else if (op === "on" || op === "off") {
     await query(`update access_keys set enabled = $2 where id = any($1::uuid[])`, [ids, op === "on"]);
+  } else {
+    redirect("/admin?error=selection");
   }
+  await audit(
+    op === "delete" ? "аккаунты в архив" : op === "on" ? "аккаунты включены" : "аккаунты выключены",
+    `${ids.length}: ${ids.join(", ").slice(0, 300)}`,
+  );
 
   revalidatePath("/admin");
 }
@@ -611,15 +645,17 @@ export async function saveMessage(formData) {
 
 export async function toggleMessage(formData) {
   await requireAdmin();
-  await query(`update messages set active = not active where id = $1`, [
-    text(formData, "id", 40),
-  ]);
+  const id = text(formData, "id", 40);
+  await query(`update messages set active = not active where id = $1`, [id]);
+  await audit("переключено сообщение", id);
   revalidatePath("/admin");
 }
 
 export async function deleteMessage(formData) {
   await requireAdmin();
-  await query(`delete from messages where id = $1`, [text(formData, "id", 40)]);
+  const id = text(formData, "id", 40);
+  await query(`delete from messages where id = $1`, [id]);
+  await audit("сообщение удалено", id);
   revalidatePath("/admin");
 }
 
@@ -659,14 +695,16 @@ export async function saveSkill(formData) {
 
 export async function toggleSkill(formData) {
   await requireAdmin();
-  await query(`update skills set active = not active where id = $1`, [
-    text(formData, "id", 40),
-  ]);
+  const id = text(formData, "id", 40);
+  await query(`update skills set active = not active where id = $1`, [id]);
+  await audit("переключён скилл", id);
   revalidatePath("/admin");
 }
 
 export async function deleteSkill(formData) {
   await requireAdmin();
-  await query(`delete from skills where id = $1`, [text(formData, "id", 40)]);
+  const id = text(formData, "id", 40);
+  await query(`delete from skills where id = $1`, [id]);
+  await audit("скилл удалён", id);
   revalidatePath("/admin");
 }

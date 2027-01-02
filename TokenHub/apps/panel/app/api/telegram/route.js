@@ -24,6 +24,7 @@ import {
 } from "../../../lib/platega";
 import { extraKeyState } from "../../../lib/extra-key";
 import { getWeeklyAllowance } from "../../../lib/allowance";
+import { hitRateLimit } from "../../../lib/rate-limit";
 
 // Telegram admin bot for the panel. Telegram calls this webhook; every update is checked
 // against the shared secret header and the single admin user id, so a stranger who finds
@@ -365,7 +366,7 @@ async function sendClients(chatId, messageId) {
       text: `${row.enabled ? "🟢" : "🔴"} ${row.label}${row.telegram_id ? " · TG" : ""}${
         row.valid_until ? ` · до ${dateText(row.valid_until)}` : ""
       }`,
-      callback_data: `acc:key:${row.id}`,
+      callback_data: `acc:key:${row.id}:clients`,
     },
   ]);
   buttons.push([{ text: "« Меню", callback_data: "menu" }]);
@@ -687,18 +688,26 @@ async function applyPromo(chatId, code) {
       const discounted = Math.max(1, Math.round((payment.amount * (100 - promo.discount_pct)) / 100));
       // Сумма изменилась — старую ссылку Platega больше нельзя использовать,
       // поэтому заказ снова попросит выбрать способ оплаты.
-      await q(
+      const updated = await q(
         `update payments
             set amount = $2, promo_code = $3, discount_pct = $4,
                 platega_id = null, platega_url = null, platega_status = null, payment_method = null
-          where id = $1 and status = 'pending' and promo_code is null`,
+          where id = $1 and status = 'pending' and promo_code is null
+          returning id`,
         [payment.id, discounted, promo.code, promo.discount_pct],
       );
+      if (!updated.length) {
+        throw new Error("promo_payment_changed");
+      }
       applied = { ...promo, discounted };
     });
   } catch (error) {
-    if (String(error?.message ?? error) === "promo_unavailable") {
+    const message = String(error?.message ?? error);
+    if (message === "promo_unavailable") {
       return reply(chatId, "Промокод не найден, истёк или уже использован.");
+    }
+    if (message === "promo_payment_changed") {
+      return reply(chatId, "Заказ уже изменился. Создайте его заново и примените промокод.");
     }
     throw error;
   }
@@ -1060,13 +1069,16 @@ function shortDateText(value) {
 
 function weeklyLine(weekly) {
   if (!weekly?.available || !weekly.keyCount) return "";
-  const leftPct = Math.max(0, Math.min(100, 100 - (weekly.usedPct ?? 0)));
+  const usedPct = Number(weekly.usedPct);
+  const hasPct = Number.isFinite(usedPct);
+  const leftPct = hasPct ? Math.max(0, Math.min(100, Math.round(100 - usedPct))) : 0;
   const filled = Math.max(0, Math.min(8, Math.round((leftPct / 100) * 8)));
   const bar = "▰".repeat(filled) + "▱".repeat(8 - filled);
   const total = Math.round(weekly.limitTokens / 1_000_000);
-  const left = Math.round(weekly.remainingTokens / 1_000_000);
+  const leftM = weekly.remainingTokens / 1_000_000;
+  const left = leftM > 0 && leftM < 1 ? "<1" : String(Math.round(leftM));
   const reset = weekly.resetAt ? ` · сброс ${shortDateText(weekly.resetAt)}` : "";
-  return `${bar} ${leftPct}% · ~${left} млн из ${total} млн${reset}`;
+  return `${bar} ${hasPct ? `${leftPct}%` : "—"} · ~${left} млн из ${total} млн${reset}`;
 }
 
 const ACTIVATION_PROMISE =
@@ -1250,14 +1262,18 @@ async function clientDeleteData(chatId, from) {
     [chatId],
   );
   await query(`delete from support_tickets where user_chat_id = $1`, [chatId]);
-  await query(`delete from config where key in ($1, $2, 'support_replying_to')`, [
+  await query(`delete from config where key in ($1, $2)`, [
     `support_rate:${chatId}`,
     `pending_link:${chatId}`,
   ]);
+  await query(`delete from config where key = 'support_replying_to' and value = $1`, [
+    String(chatId),
+  ]);
   if (from?.username) {
     await query(
-      `delete from audit where position(lower($1) in lower(detail)) > 0`,
-      [`@${from.username}`],
+      `delete from audit
+        where lower(detail) ~ ('(^|[^a-z0-9_])@' || lower($1) || '([^a-z0-9_]|$)')`,
+      [from.username],
     );
   }
   return reply(
@@ -1679,7 +1695,15 @@ async function clientBuy(chatId, from, daysWanted, messageId = null) {
   const requested = Number.parseInt(daysWanted || "", 10);
   const days = requested > 0 ? requested : base.days;
   const exact = planForDays(plans, days);
-  const amount = exact?.price ?? Math.max(1, Math.round((base.price * days) / base.days));
+  if (!exact) {
+    return answer(
+      chatId,
+      messageId,
+      `Тариф на ${days} дн. не найден. Выберите тариф из списка.`,
+      await supportBotRows([[{ text: "« Тарифы", callback_data: "c:buy" }]]),
+    );
+  }
+  const amount = exact.price;
   const label = account?.label || clientLabel(from);
   const link = await paymentLink();
   if (!plategaConfigured()) {
@@ -2092,6 +2116,17 @@ async function handleClientCallback(callback) {
   const chatId = callback.message?.chat?.id;
   const messageId = callback.message?.message_id;
   const data = String(callback.data ?? "");
+  if (chatId) {
+    const limit = await hitRateLimit(`bot:client:cb:${chatId}`, 30, 60);
+    if (limit.limited) {
+      await telegram("answerCallbackQuery", {
+        callback_query_id: callback.id,
+        text: "Слишком много действий подряд. Подождите минуту.",
+        show_alert: true,
+      });
+      return;
+    }
+  }
   const payBlocked =
     !plategaConfigured() &&
     (data === "c:buy" || data.startsWith("c:buy:") || data === "c:extra");
@@ -2223,6 +2258,10 @@ async function handleClientMessage(message) {
   if (!chatId) {
     return;
   }
+  const msgLimit = await hitRateLimit(`bot:client:msg:${chatId}`, 20, 60);
+  if (msgLimit.limited) {
+    return reply(chatId, "Слишком много сообщений подряд. Подождите минуту и повторите.");
+  }
 
   if (!text) {
     const supportRows = await supportBotRows();
@@ -2296,7 +2335,7 @@ async function handleClientMessage(message) {
   );
 }
 
-async function showKey(chatId, id, messageId) {
+async function showKey(chatId, id, messageId, from = "") {
   const rows = await query(
     `select label, key_cipher, hint, enabled, valid_until, telegram_id, created_at, last_seen_at
        from access_keys where id = $1 and deleted_at is null`,
@@ -2356,7 +2395,11 @@ async function showKey(chatId, id, messageId) {
     { text: "✉️ В приложение", callback_data: `acc:msg:${id}` },
   ]);
   buttons.push([{ text: "🗑 Удалить аккаунт", callback_data: `acc:del:${id}` }]);
-  buttons.push([{ text: "« Аккаунты", callback_data: "accs" }]);
+  buttons.push([
+    from === "clients"
+      ? { text: "« Клиенты", callback_data: "clients" }
+      : { text: "« Аккаунты", callback_data: "accs" },
+  ]);
 
   await answer(
     chatId,
@@ -2575,7 +2618,7 @@ async function handleCallback(callback) {
 
   if (area === "acc") {
     if (action === "key") {
-      return showKey(chatId, a, messageId);
+      return showKey(chatId, a, messageId, b);
     }
     if (action === "msg") {
       const rows = await query(
@@ -2881,6 +2924,9 @@ export async function POST(request) {
   } catch {
     return Response.json({ ok: false }, { status: 400 });
   }
+  if (!update || typeof update !== "object") {
+    return Response.json({ ok: false }, { status: 400 });
+  }
 
   const from = update.message?.from ?? update.callback_query?.from;
   if (!from) {
@@ -2888,8 +2934,10 @@ export async function POST(request) {
   }
 
   // Telegram repeats an update when the answer is slow. Every update_id is claimed once,
-  // so a repeat cannot create a second payment or extend a subscription twice.
+  // so a repeat cannot create a second payment or extend a subscription twice. A failed
+  // handler releases the claim so Telegram's retry can try again.
   const updateId = Number(update.update_id ?? 0);
+  let claimedUpdate = false;
   if (Number.isFinite(updateId) && updateId > 0) {
     const claimed = await query(
       `insert into processed_updates (update_id, bot) values ($1, 'main')
@@ -2899,6 +2947,7 @@ export async function POST(request) {
     if (!claimed.length) {
       return Response.json({ ok: true });
     }
+    claimedUpdate = true;
 
     if (updateId % 100 === 0) {
       await query(`delete from processed_updates where received_at < now() - interval '7 days'`);
@@ -2912,6 +2961,12 @@ export async function POST(request) {
       await handleMessage(update.message);
     }
   } catch (error) {
+    if (claimedUpdate) {
+      await query(
+        `delete from processed_updates where update_id = $1 and bot = 'main'`,
+        [updateId],
+      ).catch(() => {});
+    }
     const chatId = update.message?.chat?.id ?? update.callback_query?.message?.chat?.id;
     const isAdmin = Number(from.id) === ADMIN_ID;
     if (chatId) {

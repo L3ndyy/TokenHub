@@ -34,6 +34,9 @@ export default function AssignmentsTable({
   const [pending, start] = useTransition();
   const [accountId, setAccountId] = useState("");
   const [picked, setPicked] = useState([]);
+  const accountOptions = allAccounts.some((row) => row.id === filterAccount)
+    ? allAccounts
+    : [...allAccounts, { id: filterAccount, label: "Текущий фильтр" }];
 
   const maskHint = (hint) => (hint ? `••••${hint}` : "••••");
 
@@ -150,7 +153,7 @@ export default function AssignmentsTable({
         ))}
         <select name="assign_account" defaultValue={filterAccount} aria-label="Фильтр по аккаунту">
           <option value="">Все аккаунты</option>
-          {allAccounts.map((row) => (
+          {accountOptions.map((row) => (
             <option key={row.id} value={row.id}>
               {row.label}
             </option>

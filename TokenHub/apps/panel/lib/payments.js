@@ -99,23 +99,25 @@ export async function fulfillPendingPayment(paymentId) {
       if (current.renew_access_key_id) {
         // Продление не включает ключ, выключенный администратором: он остаётся под
         // контролем админа, иначе оплата обходила бы блокировку.
-        await q(
+        const updated = await q(
           `update access_keys
               set valid_until = greatest(coalesce(valid_until, now()), now()) + ($2 || ' days')::interval,
                   reminder_stage = 0
-            where id = $1`,
+            where id = $1 and deleted_at is null
+            returning id, label, valid_until, telegram_id`,
           [current.renew_access_key_id, String(current.days)],
         );
+        if (!updated.length) {
+          // The account disappeared between checkout and payment: roll the order back
+          // instead of marking a deleted key as paid.
+          throw new Error("renew_account_missing");
+        }
         await q(`update payments set status = 'paid', paid_at = now() where id = $1`, [current.id]);
-        const acc = (
-          await q(`select label, valid_until, telegram_id from access_keys where id = $1`, [
-            current.renew_access_key_id,
-          ])
-        )[0];
+        const acc = updated[0];
         result = {
           payment: current,
-          account: acc ?? { label: current.label, telegram_id: current.telegram_id },
-          until: acc?.valid_until ? new Date(acc.valid_until) : null,
+          account: acc,
+          until: acc.valid_until ? new Date(acc.valid_until) : null,
           key: null,
         };
         return;
@@ -147,8 +149,12 @@ export async function fulfillPendingPayment(paymentId) {
       };
     });
   } catch (error) {
-    if (String(error?.message ?? error) === "already_processed") {
+    const message = String(error?.message ?? error);
+    if (message === "already_processed") {
       return null;
+    }
+    if (message === "renew_account_missing") {
+      return { missingAccount: true };
     }
     throw error;
   }
@@ -213,6 +219,14 @@ export async function processPlategaStatus(payment, tx) {
     if (!result) {
       return { outcome: "already_paid", payment };
     }
+    if (result.missingAccount) {
+      await notify(
+        `<b>Platega: оплата по удалённому ключу</b>\n` +
+          `Заказ #${payment.id} · ${esc(payment.label ?? "")} · ${esc(orderTotalText(payment))}\n` +
+          `Связанный аккаунт удалён — доступ не выдан. Проверьте платёж вручную.`,
+      );
+      return { outcome: "account_missing", payment };
+    }
     return { outcome: "paid", ...result };
   }
 
@@ -233,35 +247,83 @@ export async function processPlategaStatus(payment, tx) {
 
   if (status === "CHARGEBACKED" || status === "PARTIALLY_REFUNDED") {
     const nextStatus = status === "CHARGEBACKED" ? "chargebacked" : "refunded";
-    // A status transition is the idempotency guard: repeated callbacks do nothing.
-    const updated = await query(
-      `update payments set status = $2
-        where id = $1 and status is distinct from $2
-        returning id`,
-      [payment.id, nextStatus],
-    );
-    if (!updated.length) {
-      return { outcome: "already_handled", payment, status };
-    }
+    // The status transition and the revocation commit together: a repeated callback sees
+    // the new status and does nothing, while a failure mid-way rolls back and lets the
+    // next retry finish the job instead of leaving the access active.
+    let result = null;
+    await transaction(async (q) => {
+      const updated = await q(
+        `update payments set status = $2
+          where id = $1 and status is distinct from $2
+          returning id`,
+        [payment.id, nextStatus],
+      );
+      if (!updated.length) {
+        return;
+      }
 
-    if (payment.extra_key) {
-      let revokedExtra = null;
-      if (payment.renew_access_key_id) {
-        revokedExtra =
+      if (payment.extra_key) {
+        let revokedExtra = null;
+        if (payment.renew_access_key_id) {
+          revokedExtra =
+            (
+              await q(
+                `update key_assignments
+                    set expires_at = least(coalesce(expires_at, now()), now())
+                  where access_key_id = $1 and expires_at is not null and expires_at > now()
+                  returning id`,
+                [payment.renew_access_key_id],
+              )
+            )[0] ?? null;
+        }
+        result = { revokedExtra };
+        return;
+      }
+
+      let keyId = payment.renew_access_key_id ?? payment.access_key_id ?? null;
+      if (!keyId && payment.telegram_id) {
+        keyId =
           (
-            await query(
-              `update key_assignments
-                  set expires_at = least(coalesce(expires_at, now()), now())
-                where access_key_id = $1 and expires_at is not null and expires_at > now()
-                returning id`,
-              [payment.renew_access_key_id],
+            await q(
+              `select id from access_keys
+                where telegram_id = $1 and deleted_at is null
+                order by created_at desc limit 1`,
+              [payment.telegram_id],
+            )
+          )[0]?.id ?? null;
+      }
+
+      let revoked = null;
+      if (keyId) {
+        revoked =
+          (
+            await q(
+              `update access_keys
+                  set enabled = false,
+                      valid_until = case
+                        when valid_until is null then null
+                        else least(valid_until, now())
+                      end
+                where id = $1 and deleted_at is null
+                returning id, label, telegram_id`,
+              [keyId],
             )
           )[0] ?? null;
       }
+      result = { revoked };
+    });
+    if (!result) {
+      return { outcome: "already_handled", payment, status };
+    }
+
+    const reason = status === "CHARGEBACKED" ? "chargeback (возврат платежа)" : "частичный возврат";
+    const headline =
+      `<b>Platega: ${reason}</b>\n` +
+      `Заказ #${esc(payment.id)} · ${esc(payment.label ?? "")} · ${esc(orderTotalText(payment))}\n`;
+    if (payment.extra_key) {
       await notify(
-        `<b>Platega: ${status === "CHARGEBACKED" ? "chargeback (возврат платежа)" : "частичный возврат"}</b>\n` +
-          `Заказ #${esc(payment.id)} · ${esc(payment.label ?? "")} · ${esc(orderTotalText(payment))}\n` +
-          (revokedExtra
+        headline +
+          (result.revokedExtra
             ? "Дополнительный ключ отключён."
             : "Активный дополнительный ключ не найден — проверьте платёж вручную."),
       );
@@ -269,53 +331,21 @@ export async function processPlategaStatus(payment, tx) {
         outcome: status === "CHARGEBACKED" ? "chargeback" : "refund",
         payment,
         status,
-        revokedExtra,
+        revokedExtra: result.revokedExtra,
       };
     }
 
-    let keyId = payment.renew_access_key_id ?? payment.access_key_id ?? null;
-    if (!keyId && payment.telegram_id) {
-      keyId =
-        (
-          await query(
-            `select id from access_keys
-              where telegram_id = $1 and deleted_at is null
-              order by created_at desc limit 1`,
-            [payment.telegram_id],
-          )
-        )[0]?.id ?? null;
-    }
-
-    let revoked = null;
-    if (keyId) {
-      revoked =
-        (
-          await query(
-            `update access_keys
-                set enabled = false,
-                    valid_until = case
-                      when valid_until is null then null
-                      else least(valid_until, now())
-                    end
-              where id = $1 and deleted_at is null
-              returning id, label, telegram_id`,
-            [keyId],
-          )
-        )[0] ?? null;
-    }
-
     await notify(
-      `<b>Platega: ${status === "CHARGEBACKED" ? "chargeback (возврат платежа)" : "частичный возврат"}</b>\n` +
-        `Заказ #${esc(payment.id)} · ${esc(payment.label ?? "")} · ${esc(orderTotalText(payment))}\n` +
-        (revoked
-          ? `Доступ отозван: аккаунт «${esc(revoked.label)}» выключен.`
+      headline +
+        (result.revoked
+          ? `Доступ отозван: аккаунт «${esc(result.revoked.label)}» выключен.`
           : "Связанный аккаунт не найден — проверьте платёж вручную."),
     );
     return {
       outcome: status === "CHARGEBACKED" ? "chargeback" : "refund",
       payment,
       status,
-      revoked,
+      revoked: result.revoked,
     };
   }
 

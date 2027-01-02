@@ -1,4 +1,4 @@
-import { query } from "../../../../lib/db";
+import { query, transaction } from "../../../../lib/db";
 import { parsePlans, planForDays } from "../../../../lib/plans";
 import { createPlategaPayment, METHOD_LABELS, plategaConfigured } from "../../../../lib/platega";
 import { MAX_PAYMENT_RUB } from "../../../../lib/payments";
@@ -90,36 +90,6 @@ export async function POST(request) {
     });
   }
 
-  if (ip) {
-    const pendingIp = (
-      await query(
-        `select count(*)::int as n from payments
-          where status = 'pending' and label = 'Покупка с сайта' and client_ip = $1
-            and created_at > now() - interval '1 day'`,
-        [ip],
-      )
-    )[0]?.n ?? 0;
-    if (pendingIp >= MAX_PENDING_PER_IP) {
-      return rateLimitResponse(
-        "У вас уже есть несколько неоплаченных заказов. Оплатите или отмените их, затем попробуйте снова.",
-        300,
-      );
-    }
-  }
-  const pendingTotal = (
-    await query(
-      `select count(*)::int as n from payments
-        where status = 'pending' and label = 'Покупка с сайта'
-          and created_at > now() - interval '1 day'`,
-    )
-  )[0]?.n ?? 0;
-  if (pendingTotal >= MAX_PENDING_SITE) {
-    return rateLimitResponse(
-      "Оформление заказов временно перегружено. Попробуйте через пару минут.",
-      300,
-    );
-  }
-
   const method = String(body?.method ?? "sbp");
   if (!METHOD_LABELS[method]) {
     return Response.json(
@@ -130,12 +100,48 @@ export async function POST(request) {
 
   let paymentId = null;
   try {
-    const created = await query(
-      `insert into payments (label, amount, kopecks, days, client_ip)
-       values ($1, $2, $3, $4, $5) returning id`,
-      ["Покупка с сайта", plan.price, 0, plan.days, ip || null],
-    );
-    paymentId = created[0].id;
+    // Count and insert under one lock so parallel requests cannot exceed the pending caps.
+    const reservation = await transaction(async (q) => {
+      await q(`select pg_advisory_xact_lock(hashtext('pay:order'))`);
+      if (ip) {
+        const pendingIp = (
+          await q(
+            `select count(*)::int as n from payments
+              where status = 'pending' and label = 'Покупка с сайта' and client_ip = $1
+                and created_at > now() - interval '1 day'`,
+            [ip],
+          )
+        )[0]?.n ?? 0;
+        if (pendingIp >= MAX_PENDING_PER_IP) {
+          return {
+            limited:
+              "У вас уже есть несколько неоплаченных заказов. Оплатите или отмените их, затем попробуйте снова.",
+          };
+        }
+      }
+      const pendingTotal = (
+        await q(
+          `select count(*)::int as n from payments
+            where status = 'pending' and label = 'Покупка с сайта'
+              and created_at > now() - interval '1 day'`,
+        )
+      )[0]?.n ?? 0;
+      if (pendingTotal >= MAX_PENDING_SITE) {
+        return {
+          limited: "Оформление заказов временно перегружено. Попробуйте через пару минут.",
+        };
+      }
+      const created = await q(
+        `insert into payments (label, amount, kopecks, days, client_ip)
+         values ($1, $2, $3, $4, $5) returning id`,
+        ["Покупка с сайта", plan.price, 0, plan.days, ip || null],
+      );
+      return { id: created[0].id };
+    });
+    if (reservation.limited) {
+      return rateLimitResponse(reservation.limited, 300);
+    }
+    paymentId = reservation.id;
     const payment = {
       id: paymentId,
       label: "Покупка с сайта",
