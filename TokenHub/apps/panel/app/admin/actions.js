@@ -4,7 +4,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { hashAccessKey, newAccessKey, query } from "../../lib/db";
-import { encryptSecret, keyHint } from "../../lib/secrets";
+import { decryptSecret, encryptSecret, keyHint } from "../../lib/secrets";
 import { esc } from "../../lib/messages";
 import { fetchWithTimeout } from "../../lib/http";
 import { sendTelegram } from "../../lib/notify";
@@ -295,6 +295,53 @@ export async function rotateAccessKey(formData) {
   }
 
   revalidatePath("/admin");
+}
+
+/** Sends the account key to the client's Telegram chat again (or to the admin when not linked). */
+export async function resendAccessKey(formData) {
+  await requireAdmin();
+
+  const id = text(formData, "id", 40);
+  const account = (
+    await query(
+      `select label, telegram_id, valid_until, key_cipher
+         from access_keys where id = $1 and deleted_at is null`,
+      [id],
+    )
+  )[0];
+  if (!account) {
+    redirect("/admin#accounts");
+  }
+
+  let key = "";
+  try {
+    key = decryptSecret(account.key_cipher);
+  } catch {
+    key = "";
+  }
+  if (!key) {
+    redirect("/admin?error=resend#accounts");
+  }
+
+  const until = account.valid_until
+    ? new Date(account.valid_until).toLocaleDateString("ru-RU")
+    : "бессрочно";
+  const linked = Boolean(account.telegram_id);
+  const chat = account.telegram_id ?? Number(process.env.TELEGRAM_ADMIN_ID ?? "0");
+  const body = linked
+    ? `<b>Ваш ключ доступа</b>\nАккаунт «${esc(account.label)}»\n<code>${esc(key)}</code>\n\n` +
+      `Действует до <b>${esc(until)}</b>. Вставьте ключ в TokenHub на экране активации.`
+    : `<b>Ключ клиента «${esc(account.label)}»</b>\nTelegram не привязан — передайте клиенту вручную:\n<code>${esc(key)}</code>`;
+
+  const sent = await sendTelegram(chat, body, [
+    ...(linked ? [[{ text: "Мой доступ", callback_data: "c:home" }]] : []),
+  ]);
+  await audit(
+    "ключ отправлен повторно",
+    `${account.label}: ${sent ? (linked ? "клиенту" : "администратору") : "ошибка отправки"}`,
+  );
+  revalidatePath("/admin");
+  redirect(sent ? "/admin?resent=1#accounts" : "/admin?error=resend#accounts");
 }
 
 // ---------------------------------------------------------------- api keys

@@ -92,6 +92,137 @@ function dateText(value, short = false) {
   );
 }
 
+function haptic(kind = "light") {
+  try {
+    const hf = window.Telegram?.WebApp?.HapticFeedback;
+    if (!hf) return;
+    if (kind === "success" || kind === "error" || kind === "warning") {
+      hf.notificationOccurred?.(kind);
+    } else {
+      hf.impactOccurred?.(kind);
+    }
+  } catch {
+    // Haptics are optional: old clients and browsers without Telegram just ignore them.
+  }
+}
+
+function parseHex(value) {
+  const match = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(value || "").trim());
+  if (!match) return null;
+  let hex = match[1];
+  if (hex.length === 3) {
+    hex = hex
+      .split("")
+      .map((char) => char + char)
+      .join("");
+  }
+  return [
+    Number.parseInt(hex.slice(0, 2), 16),
+    Number.parseInt(hex.slice(2, 4), 16),
+    Number.parseInt(hex.slice(4, 6), 16),
+  ];
+}
+
+function rgbString(rgb, alpha = 1) {
+  return alpha >= 1
+    ? `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`
+    : `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${alpha})`;
+}
+
+/** Mixes `weight` of a into b; used to derive borders and soft surfaces from themeParams. */
+function mixRgb(a, b, weight) {
+  return a.map((value, index) => Math.round(value * weight + b[index] * (1 - weight)));
+}
+
+/**
+ * Telegram passes the client palette in themeParams. The cabinet follows it (light or
+ * dark), and falls back to its own dark palette when the app is opened outside Telegram.
+ */
+function telegramTheme() {
+  const tg = window.Telegram?.WebApp;
+  const p = tg?.themeParams || {};
+  const bgRgb = parseHex(p.bg_color) || parseHex(p.secondary_bg_color) || [15, 17, 21];
+  const bg = rgbString(bgRgb);
+  const luminance = (bgRgb[0] * 0.299 + bgRgb[1] * 0.587 + bgRgb[2] * 0.114) / 255;
+  const light = luminance > 0.55;
+
+  const cardRgb =
+    parseHex(p.section_bg_color) ||
+    parseHex(p.secondary_bg_color) ||
+    (light ? [255, 255, 255] : [26, 30, 39]);
+  const textRgb = parseHex(p.text_color) || (light ? [24, 27, 34] : [232, 234, 240]);
+  const mutedRgb =
+    parseHex(p.subtitle_text_color) ||
+    parseHex(p.hint_color) ||
+    (light ? [95, 102, 118] : [153, 161, 179]);
+  const accentRgb =
+    parseHex(p.button_color) ||
+    parseHex(p.accent_text_color) ||
+    parseHex(p.link_color) ||
+    (light ? [109, 40, 217] : [139, 92, 246]);
+  const linkRgb = parseHex(p.link_color) || accentRgb;
+  const dangerRgb =
+    parseHex(p.destructive_text_color) || (light ? [220, 38, 38] : [248, 113, 113]);
+  const okRgb = light ? [5, 150, 105] : [52, 211, 153];
+  const warnRgb = light ? [217, 119, 6] : [251, 191, 36];
+
+  const borderRgb = mixRgb(textRgb, bgRgb, light ? 0.14 : 0.16);
+  const text2 = mixRgb(textRgb, bgRgb, light ? 0.8 : 0.78);
+  const subtle = mixRgb(textRgb, bgRgb, light ? 0.06 : 0.08);
+  const strong = mixRgb(textRgb, bgRgb, light ? 0.24 : 0.24);
+  const cardRgbSafe = cardRgb;
+  const accentSoft = mixRgb(accentRgb, cardRgbSafe, light ? 0.14 : 0.22);
+
+  const vars = {
+    "--tg-bg": bg,
+    "--tg-card": rgbString(cardRgbSafe),
+    "--tg-border": rgbString(borderRgb),
+    "--tg-border-strong": rgbString(strong),
+    "--tg-text": rgbString(textRgb),
+    "--tg-text-2": rgbString(text2),
+    "--tg-muted": rgbString(mutedRgb),
+    "--tg-accent": rgbString(accentRgb),
+    "--tg-accent-strong": rgbString(mixRgb(accentRgb, [0, 0, 0], 0.82)),
+    "--tg-accent-text": p.button_text_color || "#fff",
+    "--tg-accent-soft": rgbString(accentSoft),
+    "--tg-link": rgbString(linkRgb),
+    "--tg-ok": rgbString(okRgb),
+    "--tg-warn": rgbString(warnRgb),
+    "--tg-danger": rgbString(dangerRgb),
+    "--tg-subtle": rgbString(subtle),
+    "--tg-track": rgbString(mixRgb(textRgb, bgRgb, light ? 0.12 : 0.18)),
+    "--tg-glow": rgbString(accentRgb, light ? 0.1 : 0.22),
+    "--tg-hero-border": rgbString(mixRgb(accentRgb, bgRgb, light ? 0.35 : 0.55)),
+    "--tg-hero-bg": `radial-gradient(90% 90% at 100% 0%, ${rgbString(
+      accentRgb,
+      light ? 0.14 : 0.28,
+    )}, transparent 60%), linear-gradient(145deg, ${rgbString(
+      mixRgb(accentRgb, cardRgbSafe, light ? 0.12 : 0.22),
+    )} 0%, ${rgbString(cardRgbSafe)} 58%, ${rgbString(mixRgb(cardRgbSafe, bgRgb, 0.5))} 100%)`,
+    "--tg-hero-danger-bg": `radial-gradient(90% 90% at 100% 0%, ${rgbString(
+      dangerRgb,
+      light ? 0.12 : 0.18,
+    )}, transparent 60%), linear-gradient(145deg, ${rgbString(
+      mixRgb(dangerRgb, cardRgbSafe, light ? 0.08 : 0.18),
+    )} 0%, ${rgbString(cardRgbSafe)} 58%, ${rgbString(mixRgb(cardRgbSafe, bgRgb, 0.5))} 100%)`,
+    "--tg-nav-bg": rgbString(mixRgb(cardRgbSafe, bgRgb, 0.94), 0.92),
+    "--tg-warn-text": light ? "#92400e" : "#fde68a",
+    "--tg-danger-text": light ? "#991b1b" : "#fecaca",
+  };
+
+  try {
+    tg?.setHeaderColor?.(bg);
+    tg?.setBackgroundColor?.(bg);
+  } catch {
+    // Older Telegram clients may not support every appearance method.
+  }
+  if (typeof document !== "undefined") {
+    document.body.style.background = bg;
+    document.documentElement.style.background = bg;
+  }
+  return { mode: light ? "light" : "dark", vars };
+}
+
 function statusInfo(account) {
   const days = account.days_left;
   if (!account.enabled) {
@@ -160,6 +291,7 @@ export default function AppPage() {
   const [notice, setNotice] = useState("");
   const [loadError, setLoadError] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
+  const [tgTheme, setTgTheme] = useState({ mode: "dark", vars: {} });
   const modalRef = useRef(null);
 
   useEffect(() => {
@@ -173,11 +305,10 @@ export default function AppPage() {
       try {
         tg?.ready?.();
         tg?.expand?.();
-        tg?.setHeaderColor?.("#0f1115");
-        tg?.setBackgroundColor?.("#0f1115");
       } catch {
         // Older Telegram clients may not support every appearance method.
       }
+      setTgTheme(telegramTheme());
       const initData = tg?.initData || readInitData();
       if (!initData) {
         setPhase("done");
@@ -252,6 +383,37 @@ export default function AppPage() {
     };
   }, [refreshKey]);
 
+  // Telegram BackButton: on a secondary tab it returns to Главная, on Главная it hides.
+  useEffect(() => {
+    const back = window.Telegram?.WebApp?.BackButton;
+    if (!back) return;
+    if (tab === "home") {
+      try {
+        back.hide?.();
+      } catch {
+        // ignore older clients
+      }
+      return;
+    }
+    const onBack = () => {
+      haptic("light");
+      setTab("home");
+    };
+    try {
+      back.show?.();
+      back.onClick?.(onBack);
+    } catch {
+      // ignore older clients
+    }
+    return () => {
+      try {
+        back.offClick?.(onBack);
+      } catch {
+        // ignore older clients
+      }
+    };
+  }, [tab]);
+
   const bot = data?.bot_username || DEFAULT_BOT;
   const support = data?.support_bot_username || DEFAULT_SUPPORT;
   const plans = data?.plans?.length > 0 ? data.plans : FALLBACK_PLANS;
@@ -276,6 +438,7 @@ export default function AppPage() {
   const refresh = () => setRefreshKey((value) => value + 1);
 
   const buy = async (days, paymentMethod) => {
+    haptic("medium");
     setBuying(true);
     setBuyError("");
     setNotice("");
@@ -290,6 +453,7 @@ export default function AppPage() {
         });
         const result = await response.json().catch(() => ({}));
         if (!response.ok || !result.ok) {
+          haptic("error");
           setBuyError(
             result.message ||
               "Не удалось оформить заказ. Попробуйте ещё раз или напишите в поддержку.",
@@ -297,6 +461,7 @@ export default function AppPage() {
           return;
         }
         if (result.mode === "redirect" && result.redirect) {
+          haptic("success");
           openLink(result.redirect);
           return;
         }
@@ -314,6 +479,7 @@ export default function AppPage() {
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok || !result.ok) {
+        haptic("error");
         setBuyError(
           result.message ||
             "Не удалось создать заказ. Попробуйте ещё раз или напишите в поддержку.",
@@ -321,6 +487,7 @@ export default function AppPage() {
         return;
       }
       if (result.mode === "redirect" && result.redirect) {
+        haptic("success");
         openLink(result.redirect);
         return;
       }
@@ -330,6 +497,7 @@ export default function AppPage() {
       }
       setBuyError("Не удалось перейти к оплате. Попробуйте ещё раз.");
     } catch {
+      haptic("error");
       setBuyError("Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.");
     } finally {
       setBuying(false);
@@ -337,6 +505,7 @@ export default function AppPage() {
   };
 
   const buyExtra = async () => {
+    haptic("medium");
     setBuying(true);
     setBuyError("");
     setNotice("");
@@ -420,7 +589,7 @@ export default function AppPage() {
   return (
     <>
       <Script src="https://telegram.org/js/telegram-web-app.js" strategy="afterInteractive" />
-      <div className="tgapp">
+      <div className="tgapp" data-tg-theme={tgTheme.mode} style={tgTheme.vars}>
         <h1 className="tg-visually-hidden">Token Hub — личный кабинет</h1>
         <header className="tg-top">
           <div className="tg-brand">
@@ -545,7 +714,10 @@ export default function AppPage() {
               type="button"
               className={`tg-tab${tab === item.id ? " active" : ""}`}
               aria-current={tab === item.id ? "page" : undefined}
-              onClick={() => setTab(item.id)}
+              onClick={() => {
+                haptic("light");
+                setTab(item.id);
+              }}
             >
               <Icon name={item.icon} size={20} />
               {item.label}
@@ -604,21 +776,22 @@ export default function AppPage() {
 
 function WeeklyCard({ weekly }) {
   if (!weekly?.available || !weekly.keyCount) return null;
-  const leftPct = Math.max(0, 100 - (weekly.usedPct ?? 0));
+  const leftPct = Math.max(0, Math.min(100, 100 - (weekly.usedPct ?? 0)));
   const millions = (value) =>
     (Number(value) / 1_000_000).toLocaleString("ru-RU", { maximumFractionDigits: 1 });
+  const total = millions(weekly.limitTokens);
+  const left = millions(weekly.remainingTokens);
   return (
-    <section className="tg-card" aria-label="Недельный лимит">
+    <section className="tg-card tg-weekly" aria-label="Недельный лимит">
       <div className="tg-pay-top">
         <h3>Недельный лимит</h3>
-        <span className={`tg-pill ${weekly.exhausted ? "warn" : "ok"}`}>осталось {leftPct}%</span>
+        <span className={`tg-pill ${weekly.exhausted ? "warn" : "ok"}`}>{leftPct}%</span>
       </div>
-      <p style={{ marginTop: 8 }}>
-        ≈ <b>{millions(weekly.remainingTokens)}</b> из {millions(weekly.limitTokens)} млн токенов
-        {weekly.keyCount > 1 ? ` · ключей: ${weekly.keyCount}` : ""}
+      <p className="tg-weekly-value">
+        осталось <b>{leftPct}%</b> ≈ <b>{left} млн</b> из {total} млн
       </p>
       <div
-        className="tg-progress"
+        className="tg-progress tg-progress-lg"
         role="progressbar"
         aria-valuemin={0}
         aria-valuemax={100}
@@ -627,11 +800,14 @@ function WeeklyCard({ weekly }) {
       >
         <span style={{ width: `${leftPct}%` }} />
       </div>
-      <p className="tg-note" style={{ marginTop: 10 }}>
-        {weekly.resetAt
-          ? `Обновление ключа и лимита: ${dateText(weekly.resetAt)}.`
-          : "Ключ обновляется раз в неделю."}
-      </p>
+      <div className="tg-weekly-foot">
+        <span>
+          {weekly.resetAt
+            ? `Сброс лимита: ${dateText(weekly.resetAt)}`
+            : "Ключ обновляется раз в неделю"}
+        </span>
+        {weekly.keyCount > 1 && <span>ключей: {weekly.keyCount}</span>}
+      </div>
     </section>
   );
 }
@@ -848,6 +1024,8 @@ function HomeTab({
         </div>
       </section>
 
+      <WeeklyCard weekly={data.weekly} />
+
       {info.tone !== "ok" && (
         <div className={`tg-alert${urgent ? " danger" : ""}`}>
           <div>
@@ -857,7 +1035,6 @@ function HomeTab({
         </div>
       )}
 
-      <WeeklyCard weekly={data.weekly} />
       <ExtraKeyCard
         extra={data.extra_key}
         account={account}
@@ -964,11 +1141,13 @@ function PlansTab({
 }) {
   const basePlan = plans[0];
   const activePlan = plans.find((p) => p.days === selectedDays) ?? basePlan;
+  const bestDiscount = Math.max(0, ...plans.map((plan) => planDiscount(plan, basePlan)));
 
   const onPlanKeyDown = (event, index) => {
     const keys = ["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"];
     if (!keys.includes(event.key) || plans.length < 2) return;
     event.preventDefault();
+    haptic("light");
     const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : -1;
     const next = (index + step + plans.length) % plans.length;
     setSelectedDays(plans[next].days);
@@ -997,6 +1176,11 @@ function PlansTab({
       <div className="tg-plans" role="radiogroup" aria-label="Тарифы">
         {plans.map((plan, index) => {
           const discount = planDiscount(plan, basePlan);
+          const savings = Math.max(
+            0,
+            Math.round((basePlan.price / basePlan.days) * plan.days - plan.price),
+          );
+          const featured = discount > 0 && discount === bestDiscount;
           const selected = plan.days === activePlan.days;
           return (
             <button
@@ -1005,17 +1189,30 @@ function PlansTab({
               role="radio"
               aria-checked={selected}
               tabIndex={selected ? 0 : -1}
-              className={`tg-plan tg-plan-btn${selected ? " tg-plan-selected" : ""}`}
-              onClick={() => setSelectedDays(plan.days)}
+              className={`tg-plan tg-plan-btn${featured ? " tg-plan-featured" : ""}${
+                selected ? " tg-plan-selected" : ""
+              }`}
+              onClick={() => {
+                haptic("light");
+                setSelectedDays(plan.days);
+              }}
               onKeyDown={(event) => onPlanKeyDown(event, index)}
             >
               <span className="tg-plan-main">
-                <span className="tg-plan-days">
-                  {plan.days} {plural(plan.days, ["день", "дня", "дней"])}
+                <span className="tg-plan-days-row">
+                  <span className="tg-plan-days">
+                    {plan.days} {plural(plan.days, ["день", "дня", "дней"])}
+                  </span>
+                  {discount > 0 && (
+                    <span className="tg-plan-badge">−{discount}% · выгодно</span>
+                  )}
                 </span>
-                <span className="tg-plan-per">
-                  {planPerMonth(plan)} ₽/мес{discount > 0 ? ` · −${discount}%` : ""}
-                </span>
+                <span className="tg-plan-per">{planPerMonth(plan)} ₽/мес</span>
+                {savings > 0 && (
+                  <span className="tg-plan-save">
+                    экономия {savings.toLocaleString("ru-RU")} ₽
+                  </span>
+                )}
               </span>
               <span className="tg-plan-side">
                 <span className="tg-plan-price">{plan.price} ₽</span>
@@ -1080,7 +1277,10 @@ function PlansTab({
                 type="button"
                 className={`tg-method${method === id ? " active" : ""}`}
                 aria-pressed={method === id}
-                onClick={() => setMethod(id)}
+                onClick={() => {
+                  haptic("light");
+                  setMethod(id);
+                }}
               >
                 {label}
               </button>
@@ -1199,6 +1399,7 @@ function ProfileTab({ data, account, openBot, openSupport, buying, buyExtra }) {
           </button>
         </section>
         <SupportCard openSupport={openSupport} />
+        <HowtoCard openBot={openBot} />
         <AboutCard />
       </>
     );
@@ -1302,8 +1503,31 @@ function ProfileTab({ data, account, openBot, openSupport, buying, buyExtra }) {
         </button>
       </section>
 
+      <HowtoCard openBot={openBot} />
+
       <AboutCard />
     </>
+  );
+}
+
+function HowtoCard({ openBot }) {
+  return (
+    <section className="tg-card tg-steps">
+      <h3>Как подключить</h3>
+      <ol>
+        <li>Скопируйте ключ <code>thub_…</code> из чата с ботом — в кабинете он не показывается.</li>
+        <li>Откройте TokenHub → экран активации.</li>
+        <li>Вставьте ключ и нажмите «Активировать» — приложение подтянет настройки само.</li>
+      </ol>
+      <button
+        type="button"
+        className="tg-btn tg-btn-secondary tg-btn-sm"
+        style={{ marginTop: 12 }}
+        onClick={() => openBot()}
+      >
+        Открыть бота
+      </button>
+    </section>
   );
 }
 

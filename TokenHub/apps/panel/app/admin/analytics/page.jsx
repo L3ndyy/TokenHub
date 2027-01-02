@@ -1,8 +1,7 @@
 import { redirect } from "next/navigation";
 import { isAdmin } from "../../../lib/auth";
 import { query } from "../../../lib/db";
-import { logout } from "../actions";
-import CloudMark from "../../components/CloudMark";
+import AdminShell from "../components/AdminShell";
 
 // A read-only view over payments and assignments. Nothing here writes: it answers
 // "how much comes in, who leaves and who spends the pool".
@@ -192,32 +191,21 @@ export default async function AnalyticsPage({ searchParams }) {
   const chartMax = Math.max(1, ...byDay.map((row) => row.total));
 
   return (
-    <main className="shell">
-      <div className="topbar">
-        <div className="brand">
-          <div className="mark">
-            <CloudMark />
-          </div>
-          <div>
-            <h1>Аналитика</h1>
-            <p className="sub">Деньги, подписки и расход ключей</p>
-          </div>
-        </div>
-        <div className="row" style={{ margin: 0, gap: 8 }}>
-          <a className="buttonlink" href="/admin">
-            ← Панель
-          </a>
+    <AdminShell
+      title="Аналитика"
+      subtitle="Деньги, подписки и расход ключей"
+      active="analytics"
+      actions={
+        <>
           <a className="buttonlink" href={`/api/admin/analytics/export?range=${range}`}>
             Экспорт CSV
           </a>
-          <form action={logout}>
-            <button className="ghost" type="submit">
-              Выйти
-            </button>
-          </form>
-        </div>
-      </div>
-
+          <a className="buttonlink" href="/admin">
+            ← Панель
+          </a>
+        </>
+      }
+    >
       <div className="row" style={{ gap: 8, margin: "0 0 18px" }}>
         <span className="hint" style={{ margin: 0 }}>
           Период:
@@ -456,7 +444,7 @@ export default async function AnalyticsPage({ searchParams }) {
         MRR считается по последней оплате каждого активного аккаунта, приведённой к 30 дням.
         Отток — аккаунты, у которых срок истёк за выбранный период и после этого не было оплаты.
       </p>
-    </main>
+    </AdminShell>
   );
 }
 

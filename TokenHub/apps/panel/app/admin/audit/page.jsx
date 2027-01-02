@@ -1,8 +1,7 @@
 import { redirect } from "next/navigation";
 import { isAdmin } from "../../../lib/auth";
 import { query } from "../../../lib/db";
-import { logout } from "../actions";
-import CloudMark from "../../components/CloudMark";
+import AdminShell from "../components/AdminShell";
 
 // Every administrative action, newest first. Read-only: it is the "who changed what"
 // trail for accounts, keys, payments and settings.
@@ -53,35 +52,24 @@ export default async function AuditPage({ searchParams }) {
   );
 
   return (
-    <main className="shell">
-      <div className="topbar">
-        <div className="brand">
-          <div className="mark">
-            <CloudMark />
-          </div>
-          <div>
-            <h1>Журнал действий</h1>
-            <p className="sub">Кто и что менял в панели</p>
-          </div>
-        </div>
-        <div className="row" style={{ margin: 0, gap: 8 }}>
-          <a className="buttonlink" href="/admin">
-            ← Панель
-          </a>
+    <AdminShell
+      title="Журнал действий"
+      subtitle="Кто и что менял в панели"
+      active="audit"
+      actions={
+        <>
           <a
             className="buttonlink"
             href={`/api/admin/audit/export?range=${range}&q=${encodeURIComponent(search)}`}
           >
             Экспорт CSV
           </a>
-          <form action={logout}>
-            <button className="ghost" type="submit">
-              Выйти
-            </button>
-          </form>
-        </div>
-      </div>
-
+          <a className="buttonlink" href="/admin">
+            ← Панель
+          </a>
+        </>
+      }
+    >
       <div className="row" style={{ gap: 8, margin: "0 0 14px", alignItems: "center" }}>
         <span className="hint" style={{ margin: 0 }}>
           Период:
@@ -155,6 +143,6 @@ export default async function AuditPage({ searchParams }) {
           </table>
         )}
       </section>
-    </main>
+    </AdminShell>
   );
 }

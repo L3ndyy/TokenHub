@@ -8,11 +8,27 @@ import {
   toggleAccessKey,
   deleteAccessKey,
   rotateAccessKey,
+  resendAccessKey,
   saveAccessKey,
   extendAccessKey,
   clearAccessKeyExpiry,
 } from "../actions";
 import { when, dayValue } from "../lib/helpers";
+
+function weeklyText(weekly) {
+  if (!weekly?.available || !weekly.keyCount) return "лимит: —";
+  const leftPct = Math.max(0, Math.min(100, 100 - (weekly.usedPct ?? 0)));
+  const left = Math.round(weekly.remainingTokens / 1_000_000);
+  const total = Math.round(weekly.limitTokens / 1_000_000);
+  return `лимит: ${leftPct}% · ~${left} из ${total} млн`;
+}
+
+function extraKeyText(extraUntil) {
+  if (!extraUntil) return "доп. ключа нет";
+  const until = new Date(extraUntil);
+  const date = until.toLocaleDateString("ru-RU");
+  return until.getTime() > Date.now() ? `доп. ключ до ${date}` : `доп. ключ истёк ${date}`;
+}
 
 /**
  * One account row plus its editor. Editing used to be a link to `?edit=…`, which reloaded
@@ -60,7 +76,11 @@ export default function AccountRow({ row }) {
         </td>
         <td>
           {row.valid_until ? new Date(row.valid_until).toLocaleDateString("ru-RU") : "бессрочно"}
-          <span className="cell-sub">{row.key_count ?? 0} API</span>
+          <span className="cell-sub">{weeklyText(row.weekly)}</span>
+          <span className="cell-sub">
+            {extraKeyText(row.extra_until)}
+            {row.telegram_id ? " · TG" : ""} · {row.key_count ?? 0} API
+          </span>
         </td>
         <td className="actions">
           <button
@@ -74,7 +94,7 @@ export default function AccountRow({ row }) {
           <form className="inline" action={toggleAccessKey}>
             <input type="hidden" name="id" value={row.id} />
             <button className="ghost" type="submit">
-              {row.enabled ? "Выключить" : "Включить"}
+              {row.enabled ? "Заблокировать" : "Разблокировать"}
             </button>
           </form>
         </td>
@@ -107,16 +127,25 @@ export default function AccountRow({ row }) {
 
             <div className="edit-tools">
               <div className="row" style={{ gap: 8 }}>
-                <span className="hint">Продлить:</span>
-                {[30, 90].map((days) => (
-                  <form key={days} className="inline" action={extendAccessKey}>
-                    <input type="hidden" name="id" value={row.id} />
-                    <input type="hidden" name="days" value={days} />
-                    <button className="ghost" type="submit">
-                      +{days} дней
-                    </button>
-                  </form>
-                ))}
+                <form className="inline" action={extendAccessKey}>
+                  <input type="hidden" name="id" value={row.id} />
+                  <label className="hint" htmlFor={`days-${row.id}`}>
+                    Продлить на
+                  </label>
+                  <input
+                    id={`days-${row.id}`}
+                    className="days-input"
+                    type="number"
+                    name="days"
+                    min="1"
+                    max="3650"
+                    defaultValue="30"
+                    aria-label={`На сколько дней продлить ${row.label}`}
+                  />
+                  <button className="ghost" type="submit">
+                    Продлить вручную
+                  </button>
+                </form>
                 <form className="inline" action={clearAccessKeyExpiry}>
                   <input type="hidden" name="id" value={row.id} />
                   <button className="ghost" type="submit">
@@ -126,6 +155,16 @@ export default function AccountRow({ row }) {
               </div>
 
               <div className="row" style={{ gap: 8 }}>
+                <form
+                  className="inline"
+                  action={resendAccessKey}
+                  title="Отправить ключ клиенту в Telegram ещё раз"
+                >
+                  <input type="hidden" name="id" value={row.id} />
+                  <button className="ghost" type="submit">
+                    Переотправить ключ
+                  </button>
+                </form>
                 <form
                   className="inline"
                   action={rotateAccessKey}

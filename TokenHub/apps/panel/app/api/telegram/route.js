@@ -10,7 +10,9 @@ import {
   orderTotalText,
   paymentTotal,
   processPlategaStatus,
+  reconcilePendingPlatega,
   releasePromo,
+  retryUndeliveredPayments,
   sendPaidNotice,
 } from "../../../lib/payments";
 import {
@@ -148,9 +150,14 @@ async function answer(chatId, messageId, text, rows) {
 }
 
 const menuRows = [
-  [{ text: "👤 Аккаунты", callback_data: "accs" }, { text: "🗄 Хранилище", callback_data: "pool" }],
-  [{ text: "📊 Статистика", callback_data: "stats" }, { text: "🔄 Версии", callback_data: "vers" }],
-  [{ text: "💰 Оплаты", callback_data: "pay" }, { text: "✉️ Сообщение всем", callback_data: "msg" }],
+  [{ text: "👥 Клиенты", callback_data: "clients" }, { text: "📊 Сводка", callback_data: "health" }],
+  [{ text: "💳 Оплаты", callback_data: "pay" }, { text: "🗄 Хранилище", callback_data: "pool" }],
+  [{ text: "👤 Аккаунты", callback_data: "accs" }, { text: "📈 Статистика", callback_data: "stats" }],
+  [{ text: "✉️ Рассылка", callback_data: "msg" }, { text: "🔄 Версии", callback_data: "vers" }],
+  [
+    { text: "🧪 Тест доставки", callback_data: "test:delivery" },
+    { text: "🖥 Админка", web_app: { url: `${PANEL_URL}/admin` } },
+  ],
 ];
 
 async function mainMenu(chatId, messageId) {
@@ -316,6 +323,9 @@ async function sendPayments(chatId, messageId) {
     `select id, label, amount, kopecks, days, renew_access_key_id, extra_key from payments
       where status = 'pending' order by created_at desc limit 20`,
   );
+  const pendingCount = (
+    await query(`select count(*)::int as n from payments where status = 'pending'`)
+  )[0].n;
 
   const buttons = rows.map((row) => [
     {
@@ -324,18 +334,144 @@ async function sendPayments(chatId, messageId) {
     },
     { text: "✖", callback_data: `pay:no:${row.id}` },
   ]);
+  buttons.push([{ text: "🔄 Сверить с Platega", callback_data: "pay:reconcile" }]);
   buttons.push([{ text: "➕ Новый заказ", callback_data: "pay:new" }]);
   buttons.push([{ text: "« Меню", callback_data: "menu" }]);
 
   const text = rows.length
-    ? `<b>Ожидают оплаты</b> (${rows.length})\nНажмите ✅, когда деньги пришли на счёт.`
-    : "<b>Оплат нет</b>";
+    ? `<b>Ожидают оплаты</b> (${pendingCount})\nНажмите ✅, когда деньги пришли на счёт.`
+    : `<b>Оплат нет</b>${pendingCount ? ` · ожидают: ${pendingCount}` : ""}`;
 
   if (messageId) {
     await edit(chatId, messageId, text, buttons);
   } else {
     await reply(chatId, text, buttons);
   }
+}
+
+/** Clients list for the admin bot: a tap opens the usual account card. */
+async function sendClients(chatId, messageId) {
+  const rows = await query(
+    `select id, label, enabled, valid_until, telegram_id
+       from access_keys where deleted_at is null
+      order by created_at desc limit 15`,
+  );
+  const total = (
+    await query(`select count(*)::int as n from access_keys where deleted_at is null`)
+  )[0].n;
+
+  const buttons = rows.map((row) => [
+    {
+      text: `${row.enabled ? "🟢" : "🔴"} ${row.label}${row.telegram_id ? " · TG" : ""}${
+        row.valid_until ? ` · до ${dateText(row.valid_until)}` : ""
+      }`,
+      callback_data: `acc:key:${row.id}`,
+    },
+  ]);
+  buttons.push([{ text: "« Меню", callback_data: "menu" }]);
+
+  const text = rows.length
+    ? `<b>Клиенты</b> (${total})\nНажмите на клиента — продление, сообщение и карточка доступа.\nПоиск: <code>/find имя</code>`
+    : "<b>Клиентов нет</b>";
+
+  if (messageId) {
+    await edit(chatId, messageId, text, buttons);
+  } else {
+    await reply(chatId, text, buttons);
+  }
+}
+
+/** Manual health digest: the same numbers as the weekly summary, on demand. */
+async function sendHealthSummary(chatId, messageId) {
+  const data = (
+    await query(
+      `select
+         (select count(*)::int from access_keys
+           where deleted_at is null and enabled
+             and (valid_until is null or valid_until > now())) as active,
+         (select count(*)::int from access_keys
+           where deleted_at is null and enabled
+             and (last_seen_at is null or last_seen_at < now() - interval '1 day')) as offline,
+         (select count(*)::int from access_keys
+           where deleted_at is null and enabled and valid_until is not null
+             and valid_until > now() and valid_until < now() + interval '7 days') as lapsing,
+         (select count(*)::int from private.key_pool
+           where expires_at is not null and expires_at > now()
+             and expires_at < now() + interval '3 days') as pool_soon,
+         (select count(*)::int from payments where status = 'pending') as pending,
+         (select count(*)::int from payments
+           where status = 'paid' and delivered_at is null
+             and paid_at > now() - interval '3 days') as undelivered,
+         (select coalesce(sum(amount + kopecks / 100.0), 0)::float from payments
+           where status = 'paid' and paid_at > now() - interval '7 days') as rev7,
+         (select count(*)::int from payments
+           where status = 'paid' and paid_at > now() - interval '7 days') as n7,
+         (select coalesce(sum(amount + kopecks / 100.0), 0)::float from payments
+           where status = 'paid' and paid_at > now() - interval '30 days') as rev30,
+         (select count(*)::int from payments
+           where status = 'paid' and paid_at > now() - interval '30 days') as n30`,
+    )
+  )[0];
+  const rub = (value) =>
+    Number(value || 0).toLocaleString("ru-RU", { maximumFractionDigits: 0 });
+
+  const text =
+    `<b>Сводка Token Hub</b>\n\n` +
+    `<blockquote>💰 Выручка 7 дн.: <b>${rub(data.rev7)} ₽</b> (${data.n7})\n` +
+    `💰 Выручка 30 дн.: <b>${rub(data.rev30)} ₽</b> (${data.n30})\n` +
+    `🔑 Активных доступов: <b>${data.active}</b>\n` +
+    `⏳ Не выходили сутки: <b>${data.offline}</b>\n` +
+    `📅 Доступ истекает за 7 дн.: <b>${data.lapsing}</b>\n` +
+    `🗄 Ключи пула истекают за 3 дн.: <b>${data.pool_soon}</b>\n` +
+    `💳 Ждут оплаты: <b>${data.pending}</b>\n` +
+    `📨 Не доставлено ключей: <b>${data.undelivered}</b></blockquote>`;
+
+  await answer(chatId, messageId, text, [
+    [{ text: "🔄 Обновить", callback_data: "health" }],
+    [{ text: "« Меню", callback_data: "menu" }],
+  ]);
+}
+
+async function runDeliveryTest(chatId, messageId) {
+  const result = await retryUndeliveredPayments(5);
+  const lines = [
+    `<b>🧪 Тест доставки</b>`,
+    `Проверено: ${result.checked}`,
+    `Доставлено: ${result.delivered}`,
+    `Ошибок: ${result.failed}`,
+    `Застряло: ${result.stuck}`,
+  ];
+  if (result.checked === 0) {
+    lines.push("", "Недоставленных оплат нет — доставка в порядке.");
+  }
+  await answer(chatId, messageId, lines.join("\n"), [
+    [{ text: "🔄 Повторить", callback_data: "test:delivery" }],
+    [{ text: "« Меню", callback_data: "menu" }],
+  ]);
+}
+
+async function reconcileFromBot(chatId, messageId) {
+  const result = await reconcilePendingPlatega();
+  if (!result.configured) {
+    return answer(
+      chatId,
+      messageId,
+      "<b>Сверка с Platega</b>\n\nПлатёжная система не подключена — сверять нечего.",
+      [[{ text: "« К оплатам", callback_data: "pay" }]],
+    );
+  }
+  return answer(
+    chatId,
+    messageId,
+    "<b>Сверка с Platega</b>\n\n" +
+      `Проверено заказов: <b>${result.checked}</b>\n` +
+      `Оплачено: <b>${result.paid}</b>\n` +
+      `Ошибок: <b>${result.failed}</b>`,
+    [
+      [{ text: "🔄 Повторить", callback_data: "pay:reconcile" }],
+      [{ text: "« К оплатам", callback_data: "pay" }],
+    ],
+  );
 }
 
 async function paymentLink() {
@@ -396,7 +532,7 @@ async function supportBotUsername() {
 const supportBotRows = async (extra = []) => {
   const username = await supportBotUsername();
   return username
-    ? [...extra, [{ text: "💬 Написать в поддержку", url: `https://t.me/${username}` }]]
+    ? [...extra, [{ text: "💬 Поддержка", url: `https://t.me/${username}` }]]
     : extra;
 };
 
@@ -523,7 +659,7 @@ async function applyPromo(chatId, code) {
   )[0];
 
   if (!payment) {
-    return reply(chatId, "Сначала создайте заказ кнопкой «Продлить», затем отправьте промокод.");
+    return reply(chatId, "Сначала выберите тариф и создайте заказ, затем отправьте промокод.");
   }
 
   if (payment.promo_code) {
@@ -816,7 +952,7 @@ async function cancelPayment(chatId, messageId, id) {
       payment.telegram_id,
       `<b>Заказ отменён</b>\n${esc(payment.label)} · ${payment.days} дн.\n\n` +
         `Деньги не списывались. Открыть новый заказ можно в любой момент.`,
-      [[{ text: "Продлить доступ", callback_data: "c:home" }]],
+      [[{ text: "« Мой доступ", callback_data: "c:home" }]],
     );
   }
 
@@ -916,15 +1052,21 @@ async function adminPlans(chatId, rest) {
   return reply(chatId, `Тарифы сохранены: <code>${value}</code>`);
 }
 
+function shortDateText(value) {
+  return value
+    ? new Date(value).toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit" })
+    : "";
+}
+
 function weeklyLine(weekly) {
   if (!weekly?.available || !weekly.keyCount) return "";
+  const leftPct = Math.max(0, Math.min(100, 100 - (weekly.usedPct ?? 0)));
+  const filled = Math.max(0, Math.min(8, Math.round((leftPct / 100) * 8)));
+  const bar = "▰".repeat(filled) + "▱".repeat(8 - filled);
   const total = Math.round(weekly.limitTokens / 1_000_000);
-  const left = (weekly.remainingTokens / 1_000_000).toFixed(1).replace(".", ",");
-  const reset = weekly.resetAt ? `, сброс ${dateText(weekly.resetAt)}` : "";
-  return (
-    `📊 Недельный лимит: осталось ≈ <b>${left} из ${total} млн</b> токенов ` +
-    `(${100 - weekly.usedPct}%)${reset}\n`
-  );
+  const left = Math.round(weekly.remainingTokens / 1_000_000);
+  const reset = weekly.resetAt ? ` · сброс ${shortDateText(weekly.resetAt)}` : "";
+  return `${bar} ${leftPct}% · ~${left} млн из ${total} млн${reset}`;
 }
 
 const ACTIVATION_PROMISE =
@@ -966,20 +1108,11 @@ async function clientHome(chatId, messageId, from, options = {}) {
     }
   };
 
-  const supportRows = await supportBotRows();
-  const supportButton = supportRows[supportRows.length - 1]?.[0] ?? null;
-  const docsSupportRow = supportButton
-    ? [
-        { text: "📄 Документы", callback_data: "c:docs" },
-        supportButton,
-      ]
-    : [{ text: "📄 Документы", callback_data: "c:docs" }];
-
   if (!account) {
     const base = plans[0];
     const text =
       `<b>Token Hub</b> — доступ к OpenCode\n\n` +
-      `Здравствуйте, ${esc(clientName(from))}! Здесь можно купить доступ и продлить его. ` +
+      `Здравствуйте, ${esc(clientName(from))}! Здесь можно оформить доступ. ` +
       `${ACTIVATION_PROMISE}\n\n` +
       `<blockquote><b>Почему выбирают Token Hub</b>\n` +
       `• Ключи переключаются сами, когда заканчивается лимит\n` +
@@ -989,16 +1122,15 @@ async function clientHome(chatId, messageId, from, options = {}) {
       `<blockquote><b>Тарифы</b>\n${planLines}</blockquote>\n\n` +
       `Кодовое слово сервиса для согласования оплаты: <b>Platega test</b>.`;
     const buttons = [
-      [{ text: `💳 Купить доступ — ${base.price} ₽`, callback_data: `c:buy:${base.days}` }],
+      [{ text: `💳 Купить — ${base.price} ₽`, callback_data: `c:buy:${base.days}` }],
       [
         { text: "📋 Тарифы", callback_data: "c:plans" },
-        { text: "🌐 Веб-кабинет", web_app: { url: WEBAPP_URL } },
+        { text: "🌐 Кабинет", web_app: { url: WEBAPP_URL } },
       ],
       [
-        { text: "🔑 У меня уже есть ключ", callback_data: "c:link" },
+        { text: "🔑 Есть ключ", callback_data: "c:link" },
         { text: "❓ Помощь", callback_data: "c:help" },
       ],
-      docsSupportRow,
     ];
     await send(text, buttons);
     return;
@@ -1014,6 +1146,7 @@ async function clientHome(chatId, messageId, from, options = {}) {
         : `осталось ${left} дн.`;
   const weekly = await getWeeklyAllowance(account.id);
   const extra = await extraKeyState(account.id);
+  const weeklyText = weeklyLine(weekly);
 
   const history = await query(
     `select amount, kopecks, days, status, paid_at, created_at
@@ -1027,11 +1160,11 @@ async function clientHome(chatId, messageId, from, options = {}) {
     : "оплат пока не было";
 
   const text =
-    `<b>Личный кабинет</b>\n\n` +
-    `<blockquote>👤 <b>${esc(clientName(from))}</b>\n` +
+    `<b>Личный кабинет</b>\n` +
+    (weeklyText ? `${weeklyText}\n` : "") +
+    `\n<blockquote>👤 <b>${esc(clientName(from))}</b>\n` +
     `🔑 Аккаунт: <b>${esc(account.label)}</b>\n` +
     `⏳ Срок: <b>${state}</b>${account.valid_until ? ` до ${dateText(account.valid_until)}` : ""}\n` +
-    (weeklyLine(weekly) || "") +
     (extra.expiresAt
       ? `➕ Доп. ключ: <b>до ${dateText(extra.expiresAt)}</b>\n`
       : "") +
@@ -1041,32 +1174,33 @@ async function clientHome(chatId, messageId, from, options = {}) {
       : `\n\n<blockquote>⚠️ Доступ приостановлен администратором. Оплата не включит его автоматически — напишите в поддержку.</blockquote>`) +
     `\n\nКодовое слово сервиса для согласования оплаты: <b>Platega test</b>.`;
 
-  const base = plans[0];
   const buttons = [];
   if (account.enabled) {
     buttons.push([
-      { text: `💳 Продлить доступ — ${base.price} ₽`, callback_data: `c:buy:${base.days}` },
+      { text: "💳 Тарифы", callback_data: "c:plans" },
+      { text: "🌐 Кабинет", web_app: { url: WEBAPP_URL } },
     ]);
     if (extra.available && (left === null || left >= 0)) {
       buttons.push([
         {
           text: extra.renewal
-            ? `➕ Продлить доп. ключ — ${extra.price} ₽/мес`
-            : `➕ Доп. ключ — ${extra.price} ₽ первый месяц`,
+            ? `➕ Доп. ключ — ${extra.price} ₽/мес`
+            : `➕ Доп. ключ — ${extra.price} ₽`,
           callback_data: "c:extra",
         },
       ]);
     }
+    buttons.push([
+      { text: "📜 История", callback_data: "c:hist" },
+      { text: "❓ Помощь", callback_data: "c:help" },
+    ]);
+  } else {
+    buttons.push([
+      { text: "🌐 Кабинет", web_app: { url: WEBAPP_URL } },
+      { text: "❓ Помощь", callback_data: "c:help" },
+    ]);
+    buttons.push([{ text: "📜 История", callback_data: "c:hist" }]);
   }
-  buttons.push([
-    { text: "📋 Тарифы", callback_data: "c:plans" },
-    { text: "🌐 Веб-кабинет", web_app: { url: WEBAPP_URL } },
-  ]);
-  buttons.push([
-    { text: "📜 История", callback_data: "c:hist" },
-    { text: "❓ Помощь", callback_data: "c:help" },
-  ]);
-  buttons.push(docsSupportRow);
 
   await send(text, buttons);
 }
@@ -1089,9 +1223,7 @@ async function clientPlans(chatId, messageId) {
     const suffix = discount > 0 ? ` · −${discount}%` : "";
     return [
       {
-        text: plategaConfigured()
-          ? `${p.days} дн. — ${p.price} ₽ · ${planPerMonth(p)} ₽/мес${suffix}`
-          : `💳 Оплатить ${p.days} дн. — ${p.price} ₽${suffix}`,
+        text: `${p.days} дн. — ${p.price} ₽${suffix}`,
         callback_data: `c:buy:${p.days}`,
       },
     ];
@@ -1136,7 +1268,24 @@ async function clientDeleteData(chatId, from) {
         ? "Записи аудита с вашим @username также удалены.\n"
         : "Записи аудита без @username обезличены не полностью — если нужно, укажите username в Telegram и повторите.\n") +
       "Сам ключ доступа продолжает работать — если он вам не нужен, попросите администратора его удалить.",
-    [[{ text: "« Назад", callback_data: "c:home" }]],
+    [[{ text: "« Приватность", callback_data: "c:privacy" }]],
+  );
+}
+
+/** Privacy screen: the data-deletion action lives one level below "Помощь". */
+async function clientPrivacy(chatId, messageId) {
+  return answer(
+    chatId,
+    messageId,
+    "<b>Приватность</b>\n\n" +
+      "Мы храним Telegram ID, чтобы связать оплату с доступом, историю платежей и обращения в поддержку. " +
+      "Ключ доступа хранится в зашифрованном виде.\n\n" +
+      "Данные можно удалить: Telegram отвяжется от аккаунта, история оплат обезличится, обращения в поддержку удалятся. " +
+      "Сам ключ доступа продолжит работать.",
+    [
+      [{ text: "🗑 Удалить мои данные", callback_data: "c:delete" }],
+      [{ text: "« Помощь", callback_data: "c:help" }],
+    ],
   );
 }
 
@@ -1147,27 +1296,40 @@ async function clientHelp(chatId, messageId) {
     chatId,
     messageId,
     "<b>Помощь</b>\n\n" +
-      "<blockquote><b>Как подключить?</b>\n" +
-      "Скопируйте ключ <code>thub_…</code> из этого чата и вставьте в TokenHub на экране активации.</blockquote>\n" +
-      "<blockquote><b>Как продлить?</b>\n" +
-      "«Мой доступ» → «Продлить» → выберите тариф и способ оплаты (СБП или криптовалюта). " +
-      "Доступ активируется автоматически.</blockquote>\n" +
+      "<blockquote>Подключение за 3 шага, частые вопросы, документы, о сервисе и приватность — по кнопкам ниже.</blockquote>\n" +
       "<blockquote><b>Когда придёт ключ?</b>\n" +
-      `${ACTIVATION_PROMISE} Он придёт в этот чат.</blockquote>\n` +
-      "<blockquote><b>Ключ не подходит?</b>\n" +
-      "Проверьте, что скопирован целиком; если не помогло — напишите в поддержку.</blockquote>",
+      `${ACTIVATION_PROMISE} Он придёт в этот чат.</blockquote>`,
     [
+      [{ text: "🚀 Как подключить за 3 шага", callback_data: "c:howto" }],
       [
         { text: "❓ Частые вопросы", callback_data: "c:faq" },
-        { text: "ℹ️ О сервисе", callback_data: "c:about" },
+        { text: "🔑 Привязать ключ", callback_data: "c:link" },
       ],
       [
         { text: "📄 Документы", callback_data: "c:docs" },
-        { text: "🔑 Привязать ключ", callback_data: "c:link" },
+        { text: "ℹ️ О сервисе", callback_data: "c:about" },
       ],
+      [{ text: "🔐 Приватность", callback_data: "c:privacy" }],
       ...supportRows,
-      [{ text: "🗑 Удалить мои данные", callback_data: "c:delete" }],
       [{ text: "« Назад", callback_data: "c:home" }],
+    ],
+  );
+}
+
+/** Three steps from a chat key to a running OpenCode. */
+async function clientHowto(chatId, messageId) {
+  const supportRows = await supportBotRows();
+  return answer(
+    chatId,
+    messageId,
+    "<b>Как подключить за 3 шага</b>\n\n" +
+      "<blockquote>1️⃣ Скопируйте ключ <code>thub_…</code> из этого чата.\n" +
+      "2️⃣ Откройте TokenHub → экран активации.\n" +
+      "3️⃣ Вставьте ключ и нажмите «Активировать» — приложение само подтянет настройки.</blockquote>\n\n" +
+      "Ключ также можно вставить прямо в этот чат — он привяжется к вашему Telegram автоматически.",
+    [
+      ...supportRows,
+      [{ text: "« Помощь", callback_data: "c:help" }],
     ],
   );
 }
@@ -1222,8 +1384,8 @@ const FAQ = {
     "c:faq",
   ],
   pay: [
-    "Как продлить?",
-    "«Мой доступ» → выберите тариф → выберите способ оплаты (СБП или криптовалюта) и оплатите. Доступ активируется автоматически после подтверждения платежа. " +
+    "Как оплатить доступ?",
+    "«Мой доступ» → «Тарифы» → выберите срок → выберите способ оплаты (СБП или криптовалюта) и оплатите. Доступ активируется автоматически после подтверждения платежа. " +
       "Ключ приходит в чат сразу после подтверждения, обычно 1–2 минуты; при ручной проверке — до часа.",
     "c:faq",
   ],
@@ -1655,7 +1817,7 @@ async function clientCancel(chatId, messageId, paymentId) {
 async function clientPaid(chatId, messageId, from, paymentId) {
   const payment = await loadClientPayment(chatId, paymentId);
   if (!payment) {
-    return answer(chatId, messageId, "Заказ не найден. Создайте его заново кнопкой «Продлить».", [
+    return answer(chatId, messageId, "Заказ не найден. Создайте его заново в разделе «Тарифы».", [
       [{ text: "« Мой доступ", callback_data: "c:home" }],
     ]);
   }
@@ -1670,7 +1832,7 @@ async function clientPaid(chatId, messageId, from, paymentId) {
   }
 
   if (payment.status !== "pending") {
-    return answer(chatId, messageId, "Этот заказ отменён. Создайте новый кнопкой «Продлить».", [
+    return answer(chatId, messageId, "Этот заказ отменён. Создайте новый в разделе «Тарифы».", [
       [{ text: "« Мой доступ", callback_data: "c:home" }],
     ]);
   }
@@ -1719,7 +1881,7 @@ async function loadClientPayment(chatId, paymentId) {
 async function clientMethod(chatId, messageId, from, method, paymentId) {
   const payment = await loadClientPayment(chatId, paymentId);
   if (!payment) {
-    return answer(chatId, messageId, "Заказ не найден. Создайте его заново кнопкой «Продлить».", [
+    return answer(chatId, messageId, "Заказ не найден. Создайте его заново в разделе «Тарифы».", [
       [{ text: "« Мой доступ", callback_data: "c:home" }],
     ]);
   }
@@ -1793,7 +1955,7 @@ async function clientMethod(chatId, messageId, from, method, paymentId) {
 async function clientCheck(chatId, messageId, paymentId) {
   const payment = await loadClientPayment(chatId, paymentId);
   if (!payment) {
-    return answer(chatId, messageId, "Заказ не найден. Создайте его заново кнопкой «Продлить».", [
+    return answer(chatId, messageId, "Заказ не найден. Создайте его заново в разделе «Тарифы».", [
       [{ text: "« Мой доступ", callback_data: "c:home" }],
     ]);
   }
@@ -1894,7 +2056,7 @@ async function clientCheck(chatId, messageId, paymentId) {
 async function clientMethods(chatId, messageId, paymentId) {
   const payment = await loadClientPayment(chatId, paymentId);
   if (!payment) {
-    return answer(chatId, messageId, "Заказ не найден. Создайте его заново кнопкой «Продлить».", [
+    return answer(chatId, messageId, "Заказ не найден. Создайте его заново в разделе «Тарифы».", [
       [{ text: "« Мой доступ", callback_data: "c:home" }],
     ]);
   }
@@ -1977,6 +2139,12 @@ async function handleClientCallback(callback) {
   if (data === "c:help") {
     return clientHelp(chatId, messageId);
   }
+  if (data === "c:howto") {
+    return clientHowto(chatId, messageId);
+  }
+  if (data === "c:privacy") {
+    return clientPrivacy(chatId, messageId);
+  }
   if (data === "c:docs") {
     return clientDocs(chatId, messageId);
   }
@@ -1991,7 +2159,7 @@ async function handleClientCallback(callback) {
       [
         [
           { text: "🔑 Как подключить", callback_data: "c:faq:key" },
-          { text: "💳 Как продлить", callback_data: "c:faq:pay" },
+          { text: "💳 Как оплатить", callback_data: "c:faq:pay" },
         ],
         [{ text: "⚙️ OpenCode не отвечает", callback_data: "c:faq:howto" }],
         [{ text: "« Помощь", callback_data: "c:help" }],
@@ -2015,7 +2183,7 @@ async function handleClientCallback(callback) {
         "Telegram будет отвязан от аккаунтов, история оплат — обезличена, обращения в поддержку удалены. Ключ продолжит работать.",
       [
         [{ text: "Да, удалить", callback_data: "c:delete:yes" }],
-        [{ text: "« Отмена", callback_data: "c:home" }],
+        [{ text: "« Отмена", callback_data: "c:privacy" }],
       ],
     );
   }
@@ -2184,7 +2352,7 @@ async function showKey(chatId, id, messageId) {
     },
   ]);
   buttons.push([
-    { text: "💰 Продлить", callback_data: `acc:renew:${id}` },
+    { text: "💰 Продление", callback_data: `acc:renew:${id}` },
     { text: "✉️ В приложение", callback_data: `acc:msg:${id}` },
   ]);
   buttons.push([{ text: "🗑 Удалить аккаунт", callback_data: `acc:del:${id}` }]);
@@ -2348,6 +2516,15 @@ async function handleCallback(callback) {
   if (data === "accs") {
     return sendAccounts(chatId, messageId);
   }
+  if (data === "clients") {
+    return sendClients(chatId, messageId);
+  }
+  if (data === "health") {
+    return sendHealthSummary(chatId, messageId);
+  }
+  if (data === "test:delivery") {
+    return runDeliveryTest(chatId, messageId);
+  }
   if (data === "pool") {
     return sendPool(chatId, messageId);
   }
@@ -2385,6 +2562,9 @@ async function handleCallback(callback) {
   }
 
   if (area === "pay") {
+    if (action === "reconcile") {
+      return reconcileFromBot(chatId, messageId);
+    }
     if (action === "ok") {
       return confirmPayment(chatId, messageId, a);
     }
@@ -2675,6 +2855,12 @@ async function handleMessage(message) {
   }
   if (text.startsWith("/stats")) {
     return sendStats(chatId, null);
+  }
+  if (text.startsWith("/clients")) {
+    return sendClients(chatId, null);
+  }
+  if (text.startsWith("/summary")) {
+    return sendHealthSummary(chatId, null);
   }
 
   return mainMenu(chatId);

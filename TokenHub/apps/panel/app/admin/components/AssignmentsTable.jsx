@@ -14,7 +14,20 @@ import SubmitButton from "./SubmitButton";
  * The form uses a checkbox grid instead of a multi-select: a list of keys is visible at
  * once, unavailable keys are marked and cannot be picked, and the button names the count.
  */
-export default function AssignmentsTable({ assignments, allAccounts, poolKeys }) {
+export default function AssignmentsTable({
+  assignments,
+  allAccounts,
+  poolKeys,
+  total = assignments.length,
+  page = 1,
+  pages = 1,
+  filterAccount = "",
+  filterQ = "",
+  hidden = {},
+  prevUrl = null,
+  nextUrl = null,
+  resetUrl = "/admin#assignments",
+}) {
   const [rows, removeRow] = useOptimistic(assignments, (state, id) =>
     state.filter((row) => row.id !== id),
   );
@@ -47,7 +60,7 @@ export default function AssignmentsTable({ assignments, allAccounts, poolKeys })
     <Fold
       id="assignments"
       title="Выдача ключей"
-      count={rows.length}
+      count={total}
       defaultOpen
       hint="Выберите аккаунт и отметьте ключи из хранилища — приложение получит их при следующей синхронизации. Владелец увидит ключ как «выдан панелью» и не сможет его скопировать."
     >
@@ -128,8 +141,37 @@ export default function AssignmentsTable({ assignments, allAccounts, poolKeys })
       </form>
 
       <h3 className="subhead">
-        Уже выдано <span className="fold-count">{rows.length}</span>
+        Уже выдано <span className="fold-count">{total}</span>
       </h3>
+
+      <form method="get" action="/admin" className="filter-row">
+        {Object.entries(hidden).map(([name, value]) => (
+          <input key={name} type="hidden" name={name} value={String(value)} />
+        ))}
+        <select name="assign_account" defaultValue={filterAccount} aria-label="Фильтр по аккаунту">
+          <option value="">Все аккаунты</option>
+          {allAccounts.map((row) => (
+            <option key={row.id} value={row.id}>
+              {row.label}
+            </option>
+          ))}
+        </select>
+        <input
+          name="assign_q"
+          defaultValue={filterQ}
+          placeholder="Аккаунт или ключ"
+          aria-label="Поиск по выданным ключам"
+        />
+        <button className="ghost" type="submit">
+          Применить
+        </button>
+        {(filterAccount || filterQ) && (
+          <a className="hint" href={resetUrl}>
+            сбросить
+          </a>
+        )}
+      </form>
+
       <table>
         <thead>
           <tr>
@@ -164,12 +206,32 @@ export default function AssignmentsTable({ assignments, allAccounts, poolKeys })
           {rows.length === 0 && (
             <tr>
               <td colSpan={4} className="hint empty-cell">
-                Пока никому ничего не выдано.
+                {filterAccount || filterQ
+                  ? "Ничего не найдено — измените фильтр."
+                  : "Пока никому ничего не выдано."}
               </td>
             </tr>
           )}
         </tbody>
       </table>
+
+      {pages > 1 && (
+        <div className="table-foot">
+          <span className="hint">
+            стр. {page} из {pages} · всего {total}
+          </span>
+          {prevUrl && (
+            <a className="buttonlink" href={prevUrl}>
+              ← назад
+            </a>
+          )}
+          {nextUrl && (
+            <a className="buttonlink" href={nextUrl}>
+              вперёд →
+            </a>
+          )}
+        </div>
+      )}
     </Fold>
   );
 }

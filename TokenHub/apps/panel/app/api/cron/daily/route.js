@@ -1,4 +1,5 @@
 import { cronRoute, cronStep } from "../../../../lib/cron";
+import { query } from "../../../../lib/db";
 import { notify } from "../../../../lib/notify";
 import { esc } from "../../../../lib/messages";
 import { reconcilePendingPlatega, retryUndeliveredPayments } from "../../../../lib/payments";
@@ -31,6 +32,22 @@ export const GET = cronRoute("daily", async () => {
     reminders: await cronStep("reminders", () => runRoute(remindersCron)),
   };
   const failures = Object.values(results).filter((step) => !step.ok);
+  try {
+    // Kept in config so the admin overview can show the last run and its errors.
+    await query(
+      `insert into config (key, value) values ('cron_daily', $1)
+       on conflict (key) do update set value = excluded.value`,
+      [
+        JSON.stringify({
+          at: new Date().toISOString(),
+          ok: failures.length === 0,
+          failures: failures.map((step) => ({ job: step.job, error: step.error })),
+        }),
+      ],
+    );
+  } catch {
+    // The run result is already reported to Telegram; the dashboard copy is optional.
+  }
   if (failures.length) {
     await notify(
       "<b>Token Hub — cron: есть ошибки</b>\n" +

@@ -1,5 +1,5 @@
-﻿/* Token Hub Mini App. Fixed dark brand tokens so the cabinet looks the same even if the
-   main panel is switched to the light theme. */
+﻿/* Token Hub Mini App. Follows Telegram themeParams (light or dark), with the brand dark
+   palette as the fallback when the page is opened outside Telegram. */
 body:has(.tgapp) {
   background: #0f1115;
 }
@@ -8,13 +8,29 @@ body:has(.tgapp) {
   --tg-bg: #0f1115;
   --tg-card: #1a1e27;
   --tg-border: #272d3a;
+  --tg-border-strong: #3a4356;
   --tg-text: #e8eaf0;
+  --tg-text-2: #c4c8d4;
   --tg-muted: #99a1b3;
   --tg-accent: #8b5cf6;
+  --tg-accent-strong: #6d28d9;
+  --tg-accent-text: #fff;
   --tg-accent-soft: #2a2340;
+  --tg-link: #b9a8ff;
   --tg-ok: #34d399;
   --tg-warn: #fbbf24;
   --tg-danger: #f87171;
+  --tg-subtle: #202634;
+  --tg-track: #262b37;
+  --tg-glow: rgba(139, 92, 246, 0.22);
+  --tg-hero-border: #3a3160;
+  --tg-hero-bg: radial-gradient(90% 90% at 100% 0%, rgba(139, 92, 246, 0.28), transparent 60%),
+    linear-gradient(145deg, #24203c 0%, #1a1e27 58%, #171b24 100%);
+  --tg-hero-danger-bg: radial-gradient(90% 90% at 100% 0%, rgba(248, 113, 113, 0.18), transparent 60%),
+    linear-gradient(145deg, #2a1c22 0%, #1a1e27 58%, #171b24 100%);
+  --tg-nav-bg: rgba(21, 24, 31, 0.92);
+  --tg-warn-text: #fde68a;
+  --tg-danger-text: #fecaca;
 
   display: flex;
   flex-direction: column;
@@ -25,7 +41,7 @@ body:has(.tgapp) {
   padding: calc(14px + env(safe-area-inset-top)) 16px calc(12px + env(safe-area-inset-bottom));
   color: var(--tg-text);
   background:
-    radial-gradient(110% 42% at 50% 0%, rgba(109, 40, 217, 0.22), transparent 62%),
+    radial-gradient(110% 42% at 50% 0%, var(--tg-glow), transparent 62%),
     var(--tg-bg);
   font: 14px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   -webkit-tap-highlight-color: transparent;
@@ -74,10 +90,10 @@ body:has(.tgapp) {
   display: grid;
   place-items: center;
   border-radius: 12px;
-  color: #fff;
+  color: var(--tg-accent-text, #fff);
   font-size: 13px;
   font-weight: 700;
-  background: linear-gradient(150deg, #a78bfa, #6d28d9);
+  background: linear-gradient(150deg, var(--tg-accent), var(--tg-accent-strong));
   box-shadow: 0 8px 20px rgba(109, 40, 217, 0.3);
 }
 
@@ -104,9 +120,9 @@ body:has(.tgapp) {
   display: grid;
   place-items: center;
   border-radius: 50%;
-  border: 1px solid #3c3558;
+  border: 1px solid var(--tg-border-strong);
   background: var(--tg-accent-soft);
-  color: #c4b5fd;
+  color: var(--tg-accent);
   font-size: 14px;
   font-weight: 700;
 }
@@ -123,19 +139,15 @@ body:has(.tgapp) {
   position: relative;
   overflow: hidden;
   padding: 20px;
-  border: 1px solid #3a3160;
+  border: 1px solid var(--tg-hero-border);
   border-radius: 20px;
-  background:
-    radial-gradient(90% 90% at 100% 0%, rgba(139, 92, 246, 0.28), transparent 60%),
-    linear-gradient(145deg, #24203c 0%, #1a1e27 58%, #171b24 100%);
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.28);
+  background: var(--tg-hero-bg);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.18);
 }
 
 .tg-hero.tg-hero-danger {
-  border-color: #4d2727;
-  background:
-    radial-gradient(90% 90% at 100% 0%, rgba(248, 113, 113, 0.18), transparent 60%),
-    linear-gradient(145deg, #2a1c22 0%, #1a1e27 58%, #171b24 100%);
+  border-color: var(--tg-danger);
+  background: var(--tg-hero-danger-bg);
 }
 
 .tg-hero-head {
@@ -146,7 +158,7 @@ body:has(.tgapp) {
 }
 
 .tg-kicker {
-  color: #c4b5fd;
+  color: var(--tg-accent);
   font-size: 12px;
   font-weight: 600;
 }
@@ -172,7 +184,7 @@ body:has(.tgapp) {
 
 .tg-hero-text {
   margin-top: 10px;
-  color: #c4c8d4;
+  color: var(--tg-text-2);
   font-size: 13px;
 }
 
@@ -196,7 +208,7 @@ body:has(.tgapp) {
   gap: 8px;
   border-radius: 12px;
   border: 1px solid var(--tg-border);
-  background: #202634;
+  background: var(--tg-subtle);
   color: var(--tg-text);
   font: inherit;
   font-weight: 600;
@@ -206,7 +218,7 @@ body:has(.tgapp) {
 }
 
 .tg-btn:hover {
-  border-color: #3a4356;
+  border-color: var(--tg-border-strong);
 }
 
 .tg-btn:active {
@@ -216,15 +228,15 @@ body:has(.tgapp) {
 .tg-btn:focus-visible,
 .tg-link-row:focus-visible,
 .tg-tab:focus-visible {
-  outline: 2px solid #a78bfa;
+  outline: 2px solid var(--tg-accent);
   outline-offset: 2px;
 }
 
 .tg-btn-primary {
   flex: 1 1 160px;
   border-color: transparent;
-  background: linear-gradient(135deg, #9b7bff, #7c4dff);
-  color: #fff;
+  background: linear-gradient(135deg, var(--tg-accent), var(--tg-accent-strong));
+  color: var(--tg-accent-text);
   box-shadow: 0 8px 20px rgba(124, 77, 255, 0.24);
 }
 
@@ -272,7 +284,7 @@ body:has(.tgapp) {
 }
 
 .tg-card p {
-  color: #c4c8d4;
+  color: var(--tg-text-2);
   font-size: 13px;
 }
 
@@ -342,14 +354,14 @@ body:has(.tgapp) {
   border: 1px solid rgba(251, 191, 36, 0.24);
   border-radius: 12px;
   background: rgba(251, 191, 36, 0.08);
-  color: #fde68a;
+  color: var(--tg-warn-text);
   font-size: 13px;
 }
 
 .tg-alert.danger {
   border-color: rgba(248, 113, 113, 0.26);
   background: rgba(248, 113, 113, 0.08);
-  color: #fecaca;
+  color: var(--tg-danger-text);
 }
 
 .tg-alert b {
@@ -409,7 +421,7 @@ body:has(.tgapp) {
   justify-content: space-between;
   gap: 12px;
   border: 0;
-  border-bottom: 1px solid #20252f;
+  border-bottom: 1px solid var(--tg-border);
   border-radius: 0;
   background: transparent;
   color: var(--tg-text);
@@ -423,7 +435,7 @@ body:has(.tgapp) {
 }
 
 .tg-link-row:hover {
-  color: #c4b5fd;
+  color: var(--tg-accent);
 }
 
 .tg-link-row-main {
@@ -446,7 +458,7 @@ body:has(.tgapp) {
 
 .tg-link-row .tg-chevron {
   flex: none;
-  color: #6f7789;
+  color: var(--tg-muted);
 }
 
 .tg-benefits {
@@ -461,7 +473,7 @@ body:has(.tgapp) {
   display: flex;
   align-items: flex-start;
   gap: 9px;
-  color: #c4c8d4;
+  color: var(--tg-text-2);
   font-size: 13px;
 }
 
@@ -473,7 +485,7 @@ body:has(.tgapp) {
   margin-top: 7px;
   border-radius: 50%;
   background: var(--tg-accent);
-  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.16);
+  box-shadow: 0 0 0 3px var(--tg-accent-soft);
 }
 
 .tg-support {
@@ -484,7 +496,7 @@ body:has(.tgapp) {
   padding: 14px 16px;
   border: 1px solid var(--tg-border);
   border-radius: 16px;
-  background: #161a22;
+  background: var(--tg-subtle);
 }
 
 .tg-support h3 {
@@ -500,7 +512,7 @@ body:has(.tgapp) {
   padding: 12px 14px;
   border-left: 2px solid var(--tg-accent);
   border-radius: 0 12px 12px 0;
-  background: rgba(139, 92, 246, 0.07);
+  background: var(--tg-accent-soft);
   color: var(--tg-muted);
   font-size: 12px;
 }
@@ -535,15 +547,42 @@ body:has(.tgapp) {
 }
 
 .tg-plan.tg-plan-featured {
-  border-color: #5b4aa0;
+  border-color: var(--tg-hero-border);
   background:
-    radial-gradient(80% 120% at 100% 0%, rgba(139, 92, 246, 0.18), transparent 65%),
+    radial-gradient(80% 120% at 100% 0%, rgba(139, 92, 246, 0.16), transparent 65%),
     var(--tg-card);
+}
+
+.tg-plan-days-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .tg-plan-days {
   font-size: 15px;
   font-weight: 650;
+}
+
+.tg-plan-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--tg-ok);
+  color: var(--tg-accent-text, #fff);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.tg-plan-save {
+  margin-top: 2px;
+  color: var(--tg-ok);
+  font-size: 11px;
+  font-weight: 600;
 }
 
 .tg-plan-per {
@@ -578,17 +617,17 @@ body:has(.tgapp) {
 }
 
 .tg-plan-btn:hover {
-  border-color: #3a4356;
+  border-color: var(--tg-border-strong);
 }
 
 .tg-plan-btn:focus-visible,
 .tg-method:focus-visible {
-  outline: 2px solid #a78bfa;
+  outline: 2px solid var(--tg-accent);
   outline-offset: 2px;
 }
 
 .tg-plan-selected {
-  border-color: #8b5cf6;
+  border-color: var(--tg-accent);
   background:
     radial-gradient(80% 120% at 100% 0%, rgba(139, 92, 246, 0.2), transparent 65%),
     var(--tg-card);
@@ -607,14 +646,14 @@ body:has(.tgapp) {
   height: 22px;
   display: grid;
   place-items: center;
-  border: 1.5px solid #3a4356;
+  border: 1.5px solid var(--tg-border-strong);
   border-radius: 50%;
-  color: #fff;
+  color: var(--tg-accent-text);
 }
 
 .tg-plan-radio.active {
   border-color: transparent;
-  background: linear-gradient(135deg, #9b7bff, #7c4dff);
+  background: linear-gradient(135deg, var(--tg-accent), var(--tg-accent-strong));
 }
 
 .tg-checkout {
@@ -654,7 +693,7 @@ body:has(.tgapp) {
   padding: 8px 12px;
   border: 1px solid var(--tg-border);
   border-radius: 12px;
-  background: #202634;
+  background: var(--tg-subtle);
   color: var(--tg-muted);
   font: inherit;
   font-size: 13px;
@@ -664,13 +703,13 @@ body:has(.tgapp) {
 }
 
 .tg-method:hover {
-  border-color: #3a4356;
+  border-color: var(--tg-border-strong);
 }
 
 .tg-method.active {
-  border-color: #8b5cf6;
+  border-color: var(--tg-accent);
   background: var(--tg-accent-soft);
-  color: #e9e4ff;
+  color: var(--tg-text);
 }
 
 .tg-activation {
@@ -690,8 +729,8 @@ body:has(.tgapp) {
   display: grid;
   place-items: center;
   border-radius: 10px;
-  background: rgba(139, 92, 246, 0.22);
-  color: #d8ccff;
+  background: var(--tg-accent-soft);
+  color: var(--tg-accent);
 }
 
 .tg-activation b {
@@ -701,9 +740,29 @@ body:has(.tgapp) {
 
 .tg-activation p {
   margin-top: 2px;
-  color: #c4c8d4;
+  color: var(--tg-text-2);
   font-size: 12px;
   line-height: 1.45;
+}
+
+.tg-weekly {
+  border-color: var(--tg-hero-border);
+}
+
+.tg-weekly-value {
+  margin-top: 10px;
+  color: var(--tg-text) !important;
+  font-size: 15px !important;
+}
+
+.tg-weekly-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  color: var(--tg-muted);
+  font-size: 12px;
 }
 
 .tg-progress {
@@ -711,15 +770,20 @@ body:has(.tgapp) {
   height: 8px;
   margin-top: 10px;
   border-radius: 999px;
-  background: #262b37;
+  background: var(--tg-track);
   overflow: hidden;
+}
+
+.tg-progress-lg {
+  height: 14px;
+  margin-top: 12px;
 }
 
 .tg-progress span {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #8b5cf6, #34d399);
+  background: linear-gradient(90deg, var(--tg-accent), var(--tg-ok));
   transition: width 200ms ease;
 }
 
@@ -734,7 +798,7 @@ body:has(.tgapp) {
   gap: 8px;
   margin: 0;
   padding-left: 20px;
-  color: #c4c8d4;
+  color: var(--tg-text-2);
   font-size: 13px;
 }
 
@@ -760,8 +824,8 @@ body:has(.tgapp) {
   display: grid;
   place-items: center;
   border-radius: 10px;
-  background: #202634;
-  color: #c4b5fd;
+  background: var(--tg-subtle);
+  color: var(--tg-accent);
 }
 
 .tg-pay-body {
@@ -805,7 +869,7 @@ body:has(.tgapp) {
   place-items: center;
   border-radius: 12px;
   background: var(--tg-accent-soft);
-  color: #c4b5fd;
+  color: var(--tg-accent);
 }
 
 .tg-empty p {
@@ -869,7 +933,7 @@ body:has(.tgapp) {
 }
 
 .tg-legal a {
-  color: #b9a8ff;
+  color: var(--tg-link);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -894,7 +958,7 @@ body:has(.tgapp) {
   padding: 0;
   border: 0;
   background: none;
-  color: #b9a8ff;
+  color: var(--tg-link);
   font: inherit;
   text-decoration: underline;
   text-underline-offset: 2px;
@@ -902,7 +966,7 @@ body:has(.tgapp) {
 }
 
 .tg-foot-link:focus-visible {
-  outline: 2px solid #b9a8ff;
+  outline: 2px solid var(--tg-link);
   outline-offset: 2px;
   border-radius: 4px;
 }
@@ -922,7 +986,7 @@ body:has(.tgapp) {
   height: 120px;
   border: 1px solid var(--tg-border);
   border-radius: 18px;
-  background: linear-gradient(100deg, #161a22 30%, #202534 50%, #161a22 70%);
+  background: linear-gradient(100deg, var(--tg-subtle) 30%, var(--tg-track) 50%, var(--tg-subtle) 70%);
   background-size: 240% 100%;
   animation: tg-shimmer 1.3s linear infinite;
 }
@@ -951,9 +1015,9 @@ body:has(.tgapp) {
   padding: 6px;
   border: 1px solid var(--tg-border);
   border-radius: 18px;
-  background: rgba(21, 24, 31, 0.92);
+  background: var(--tg-nav-bg);
   backdrop-filter: blur(14px);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.38);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
 }
 
 .tg-tab {
@@ -967,7 +1031,7 @@ body:has(.tgapp) {
   border: 0;
   border-radius: 12px;
   background: transparent;
-  color: #7f8799;
+  color: var(--tg-muted);
   font: inherit;
   font-size: 11px;
   font-weight: 600;
@@ -976,7 +1040,7 @@ body:has(.tgapp) {
 
 .tg-tab.active {
   background: var(--tg-accent-soft);
-  color: #e9e4ff;
+  color: var(--tg-accent);
 }
 
 .tg-tab svg,

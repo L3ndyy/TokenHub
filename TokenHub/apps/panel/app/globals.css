@@ -1215,6 +1215,91 @@ tr.edit-row > td {
   box-shadow: var(--well-shadow);
 }
 
+/* ------------------------------------------------------------------ admin extras */
+
+.top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.alerts {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.alert-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding: 10px 13px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.alert-banner b {
+  font-weight: 600;
+}
+
+.alert-banner span {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.alert-banner.warn {
+  background: var(--warn-bg);
+  border-color: var(--warn-bd);
+}
+
+.alert-banner.warn b {
+  color: var(--warn);
+}
+
+.alert-banner.danger {
+  background: var(--danger-bg);
+  border-color: var(--danger-bd);
+}
+
+.alert-banner.danger b {
+  color: var(--danger);
+}
+
+.filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+.filter-row input,
+.filter-row select {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.table-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 2px 2px;
+}
+
+.table-foot .hint {
+  margin: 0 auto 0 0;
+}
+
+.days-input {
+  width: 76px;
+  padding: 6px 8px;
+  text-align: center;
+}
+
 /* ------------------------------------------------------------------ login */
 
 .login {

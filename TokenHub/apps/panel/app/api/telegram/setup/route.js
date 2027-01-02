@@ -122,6 +122,8 @@ export async function POST(request) {
     { command: "proxy", description: "Адрес релея: /proxy https://... СЕКРЕТ" },
     { command: "promo", description: "Промокод: /promo КОД СКИДКА% [ЛИМИТ]" },
     { command: "stats", description: "Статистика" },
+    { command: "clients", description: "Клиенты и их доступ" },
+    { command: "summary", description: "Сводка и здоровье сервиса" },
     { command: "msg", description: "Сообщение во все приложения" },
   ];
 
